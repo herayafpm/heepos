@@ -487,3 +487,30 @@ Total transaksi harus lebih dari nol, termasuk setelah diskon dan penukaran poin
 Transaksi dengan total nol tidak dapat dibayar. Nomor invoice, PO dan opname tetap
 memiliki minimal empat digit, lalu meningkat menjadi 10000, 10001, dan seterusnya;
 nomor yang melampaui batas integer ditolak agar tidak berulang dari awal.
+
+### Pemeriksaan otomatis dan dependency
+
+Source mematok .NET SDK **10.0.403** lewat `global.json`; pasang versi tersebut untuk
+build lokal. NuGet memakai feed nuget.org dan `packages.lock.json` untuk keempat
+project. Target `win-x64` aplikasi/mesin restore ikut dikunci. Perubahan dependency
+atau target runtime memerlukan regenerasi dan review lock file yang disengaja.
+Script publish menolak perubahan graph dependency yang belum diperbarui pada lock.
+
+```powershell
+dotnet restore HeePOS.slnx --locked-mode
+dotnet build HeePOS.slnx -c Release --no-restore -warnaserror
+pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -Configuration Release -NoBuild
+```
+
+Untuk host pengembangan yang memerlukan loader memori, tambahkan `-FromMemory` pada
+perintah tes. Workflow `.github/workflows/ci.yml` menjalankan restore/build/tes pada
+Windows untuk push kode dan pull request. Load test 10.000 produk/50.000 transaksi
+tersedia melalui **Run workflow** dengan opsi `run_load_test`. CI tidak menerbitkan
+installer dan tidak memerlukan kunci signing privat. SDK/dependency dipatok; hasil
+installer bertanda tangan belum dijamin identik byte per byte.
+
+Tombol **Tambah** pada kasir sekarang memproses barcode yang tepat maupun hasil
+pencarian yang dipilih, sama seperti Enter. Tombol dinonaktifkan saat input kosong.
+Audit perubahan bisnis utama disimpan dalam transaksi yang sama; bila pencatatan
+tersebut gagal, perubahan data ikut dibatalkan. Audit operasional backup/auth dan
+aksi lain yang belum dipindahkan tetap memiliki kebijakan masing-masing.

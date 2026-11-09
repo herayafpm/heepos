@@ -70,6 +70,8 @@ public sealed class MemberRepository
 
         var isNew = member.Id == 0;
         var now = Db.Iso(DateTime.Now);
+        var pendingId = member.Id;
+        var pendingCode = member.Code;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
@@ -81,7 +83,7 @@ public sealed class MemberRepository
                 SELECT id FROM members WHERE phone = $phone AND id <> $id LIMIT 1
                 """;
             check.AddParam("$phone", member.Phone.Trim());
-            check.AddParam("$id", member.Id);
+            check.AddParam("$id", pendingId);
             if (check.ExecuteScalar() is not null)
                 throw new InvalidOperationException("Nomor telepon sudah dipakai member lain.");
         }
@@ -108,7 +110,7 @@ public sealed class MemberRepository
                 """;
             cmd.AddParam("$points", member.Points);
             cmd.AddParam("$spend", member.TotalSpend);
-            cmd.AddParam("$id", member.Id);
+            cmd.AddParam("$id", pendingId);
         }
         cmd.AddParam("$name", member.Name.Trim());
         cmd.AddParam("$phone", member.Phone.Trim());
@@ -123,29 +125,35 @@ public sealed class MemberRepository
             using var idCmd = conn.CreateCommand();
             idCmd.Transaction = tx;
             idCmd.CommandText = "SELECT last_insert_rowid()";
-            member.Id = Convert.ToInt64(idCmd.ExecuteScalar() ?? 0L);
-            member.Code = "M" + member.Id.ToString("000000");
+            pendingId = Convert.ToInt64(idCmd.ExecuteScalar() ?? 0L);
+            pendingCode = "M" + pendingId.ToString("000000");
             using var codeCmd = conn.CreateCommand();
             codeCmd.Transaction = tx;
             codeCmd.CommandText = "UPDATE members SET code = $code WHERE id = $id";
-            codeCmd.AddParam("$code", member.Code);
-            codeCmd.AddParam("$id", member.Id);
+            codeCmd.AddParam("$code", pendingCode);
+            codeCmd.AddParam("$id", pendingId);
             codeCmd.ExecuteNonQuery();
         }
 
+        AuditLog.Write(conn, tx, isNew ? "member.add" : "member.update", $"{pendingCode} · {member.Name.Trim()}");
         tx.Commit();
-        Audit(isNew ? "member.add" : "member.update", $"{member.Code} · {member.Name.Trim()}");
+        member.Id = pendingId; member.Code = pendingCode;
+
     }
 
     public void SetActive(long id, bool active)
     {
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE members SET is_active = $a, updated_at = $u WHERE id = $id";
         cmd.AddParam("$a", active ? 1 : 0);
         cmd.AddParam("$u", Db.Iso(DateTime.Now));
         cmd.AddParam("$id", id);
-        cmd.ExecuteNonQuery();
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Data tidak ditemukan.");
+        AuditLog.Write(conn, tx, "member.active", $"#member {id}, aktif={active}");
+        tx.Commit();
     }
 
     internal static void AddTransactionPoints(SqliteConnection conn, SqliteTransaction tx,
@@ -224,8 +232,4 @@ public sealed class MemberRepository
         UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try { new SettingsRepository().AddAudit(action, detail); } catch { }
-    }
 }

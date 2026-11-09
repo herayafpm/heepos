@@ -84,6 +84,7 @@ public sealed class ProductRepository
     public void Save(Product product)
     {
         var isNew = product.Id == 0;
+        var productId = product.Id;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
@@ -92,14 +93,14 @@ public sealed class ProductRepository
             check.Transaction = tx;
             check.CommandText = "SELECT id FROM products WHERE barcode = $b AND id <> $id LIMIT 1";
             check.AddParam("$b", product.Barcode.Trim());
-            check.AddParam("$id", product.Id);
+            check.AddParam("$id", productId);
             var existing = check.ExecuteScalar();
             if (existing is not null) throw new DuplicateBarcodeException(product.Barcode.Trim());
         }
 
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        if (product.Id == 0)
+        if (productId == 0)
         {
             cmd.CommandText = """
                 INSERT INTO products(barcode, name, category, unit, cost_price, sell_price, stock, min_stock,
@@ -115,7 +116,7 @@ public sealed class ProductRepository
                     updated_at = $updated
                 WHERE id = $id
                 """;
-            cmd.AddParam("$id", product.Id);
+            cmd.AddParam("$id", productId);
         }
 
         cmd.AddParam("$barcode", product.Barcode.Trim());
@@ -127,7 +128,7 @@ public sealed class ProductRepository
         cmd.AddParam("$min", product.MinStock);
         cmd.AddParam("$track", product.TrackExpiry ? 1 : 0);
         cmd.AddParam("$updated", Db.Iso(DateTime.Now));
-        if (product.Id == 0)
+        if (productId == 0)
         {
             cmd.AddParam("$stock", product.Stock);
             cmd.AddParam("$active", 1);
@@ -135,15 +136,15 @@ public sealed class ProductRepository
         }
         cmd.ExecuteNonQuery();
 
-        if (product.Id == 0)
+        if (productId == 0)
         {
             using var idCmd = conn.CreateCommand();
             idCmd.Transaction = tx;
             idCmd.CommandText = "SELECT last_insert_rowid()";
-            product.Id = (long)(idCmd.ExecuteScalar() ?? 0L);
+            productId = (long)(idCmd.ExecuteScalar() ?? 0L);
             if (product.Stock != 0)
-                InsertMovement(conn, product.Id, product.Stock, "opening", "", product.CostPrice, "Stok awal", tx);
-            StockBatchLedger.Add(conn, tx, product.Id, product.Stock, product.CostPrice);
+                InsertMovement(conn, productId, product.Stock, "opening", "", product.CostPrice, "Stok awal", tx);
+            StockBatchLedger.Add(conn, tx, productId, product.Stock, product.CostPrice);
         }
 
         using (var category = conn.CreateCommand())
@@ -153,9 +154,11 @@ public sealed class ProductRepository
             category.AddParam("$name", product.Category.Trim());
             category.ExecuteNonQuery();
         }
-        tx.Commit();
-        Audit(isNew ? "product.add" : "product.update",
+        AuditLog.Write(conn, tx, isNew ? "product.add" : "product.update",
             $"{product.Name.Trim()} ({product.Barcode.Trim()}), harga jual {product.SellPrice:N0}");
+        tx.Commit();
+        product.Id = productId;
+
     }
 
     /// <summary>
@@ -164,7 +167,7 @@ public sealed class ProductRepository
     /// Produk dengan Id 0 akan ditambahkan; produk dengan Id &gt; 0 akan diperbarui tanpa mengubah stok.
     /// </summary>
     public void SaveBatch(IReadOnlyCollection<Product> items, CancellationToken cancellationToken = default,
-        Action<int>? reportProgress = null)
+        Action<int>? reportProgress = null, string? auditDetail = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (items.Count == 0) return;
@@ -299,6 +302,7 @@ public sealed class ProductRepository
 
         reportProgress?.Invoke(processed);
         cancellationToken.ThrowIfCancellationRequested();
+        AuditLog.Write(conn, tx, "product.import", auditDetail ?? $"{processed:N0} produk disimpan dalam batch");
         tx.Commit();
         foreach (var entry in pendingIds) entry.Product.Id = entry.Id;
     }
@@ -419,12 +423,16 @@ public sealed class ProductRepository
     public void SetActive(long id, bool active)
     {
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE products SET is_active = $a, updated_at = $u WHERE id = $id";
         cmd.AddParam("$a", active ? 1 : 0);
         cmd.AddParam("$u", Db.Iso(DateTime.Now));
         cmd.AddParam("$id", id);
-        cmd.ExecuteNonQuery();
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Data tidak ditemukan.");
+        AuditLog.Write(conn, tx, "product.active", $"#product {id}, aktif={active}");
+        tx.Commit();
     }
 
     public void StockIn(long productId, long qty, long unitCost, string supplier, DateTime? expiry, string note)
@@ -466,10 +474,11 @@ public sealed class ProductRepository
             tracking.AddParam("$id", productId); tracking.ExecuteNonQuery();
         }
 
-        tx.Commit();
-        Audit("stock.in", $"{product.Name} +{qty:N0}" +
+        AuditLog.Write(conn, tx, "stock.in", $"{product.Name} +{qty:N0}" +
             (unitCost > 0 ? $", biaya {unitCost:N0}" : "") +
             (expiry.HasValue ? $", kedaluwarsa {expiry.Value:dd/MM/yyyy}" : ""));
+        tx.Commit();
+
     }
 
     public void AdjustStock(long productId, long delta, string note)
@@ -493,9 +502,10 @@ public sealed class ProductRepository
 
         StockBatchLedger.Adjust(conn, tx, product, delta);
         InsertMovement(conn, productId, delta, "adjust", "", product.CostPrice, note, tx);
-        tx.Commit();
-        Audit("stock.adjust", $"{product.Name} {(delta >= 0 ? "+" : "")}{delta:N0}" +
+        AuditLog.Write(conn, tx, "stock.adjust", $"{product.Name} {(delta >= 0 ? "+" : "")}{delta:N0}" +
             (string.IsNullOrWhiteSpace(note) ? "" : $" ({note.Trim()})"));
+        tx.Commit();
+
     }
 
     public List<ProductBatch> GetBatches(long? productId = null, bool onlyAvailable = true, DateTime? expiresBefore = null)
@@ -620,15 +630,4 @@ public sealed class ProductRepository
         UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try
-        {
-            new SettingsRepository().AddAudit(action, detail);
-        }
-        catch
-        {
-            // Audit tidak boleh menggagalkan operasi utama.
-        }
-    }
 }

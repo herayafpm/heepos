@@ -87,6 +87,8 @@ internal static class Program
             TestReportSnapshotsAndCancellation(settings);
             TestBackgroundBackup(settings);
             TestCancelableImport();
+            TestAddSearchButton(settings);
+            TestTransactionalAudit(settings);
             TestBackup(settings);
             TestReceipt(settings);
             TestRestore(settings);
@@ -1810,6 +1812,115 @@ internal static class Program
         Check("Permintaan backup serentak dan keluar tidak menggandakan snapshot", Directory.GetFiles(folder, "pos-*.db").Length == 1 &&
             settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"), "deduplicated automatic backup");
         Check("Backup otomatis hasil worker tetap valid", new RestoreService().Validate(Directory.GetFiles(folder, "pos-*.db").Single()).IsValid, "valid background backup");
+    }
+
+    private static void TestAddSearchButton(SettingsRepository settings)
+    {
+        var products = new ProductRepository();
+        var first = new Product { Barcode = "SCAN-CHOICE-A", Name = "Choice A", Stock = 10, SellPrice = 10, CostPrice = 5 };
+        var second = new Product { Barcode = "SCAN-CHOICE-B", Name = "Choice B", Stock = 10, SellPrice = 20, CostPrice = 10 };
+        products.Save(first); products.Save(second);
+        var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+        var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs, new MemberRepository(), new CashDrawerRepository());
+        Check("Tambah tanpa input dinonaktifkan", !cashier.AddProductCommand.CanExecute(null), "empty search button");
+        var focused = 0; cashier.FocusScanRequested = () => focused++;
+        cashier.ScanText = first.Barcode; cashier.AddProductCommand.Execute(null);
+        Check("Tombol Tambah memproses barcode langsung", cashier.Items.Single().Product.Id == first.Id && focused == 1 &&
+            cashier.ScanText == "", "button before debounce");
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.ComponentModel.PropertyChangedEventHandler loaded = (_, e) =>
+        { if (e.PropertyName == nameof(cashier.ShowSearchResults) && cashier.ShowSearchResults) frame.Continue = false; };
+        cashier.PropertyChanged += loaded;
+        cashier.ScanText = "SCAN-CHOICE";
+        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        timeout.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); timeout.Stop(); cashier.PropertyChanged -= loaded;
+        Check("Pencarian memilih hasil pertama secara otomatis", cashier.SearchResults.Count == 2 && cashier.SelectedSearchResult?.Id == first.Id,
+            "default search selection");
+        cashier.SelectedSearchResult = cashier.SearchResults.Single(p => p.Id == second.Id);
+        cashier.AddProductCommand.Execute(null);
+        Check("Tombol Tambah menghormati pilihan hasil pencarian", cashier.Items.Last().Product.Id == second.Id && focused == 2,
+            "selected result wins");
+        cashier.ScanText = first.Barcode; cashier.AddProductCommand.Execute(null);
+        Check("Input baru tidak memakai pilihan pencarian lama", cashier.Items.First(i => i.Product.Id == first.Id).Qty == 2 &&
+            cashier.Items.First(i => i.Product.Id == second.Id).Qty == 1 && !cashier.AddProductCommand.CanExecute(null), "stale selection cleared");
+    }
+
+    private static void TestTransactionalAudit(SettingsRepository settings)
+    {
+        void Sql(string sql) { using var conn = Db.Open(); using var cmd = conn.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Scalar(string sql) { using var conn = Db.Open(); using var cmd = conn.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        void Rollback(string action, Action operation, Func<bool> unchanged)
+        {
+            var count = Scalar("SELECT COUNT(*) FROM audit_logs");
+            Sql("CREATE TRIGGER reject_transaction_audit BEFORE INSERT ON audit_logs WHEN NEW.action='" + action +
+                "' BEGIN SELECT RAISE(ABORT,'audit injected failure'); END");
+            var failed = false;
+            try { operation(); } catch (Microsoft.Data.Sqlite.SqliteException ex) { failed = ex.Message.Contains("audit injected failure"); }
+            finally { Sql("DROP TRIGGER reject_transaction_audit"); }
+            Check("Audit gagal rollback " + action, failed && unchanged() && Scalar("SELECT COUNT(*) FROM audit_logs") == count, action);
+        }
+        var products = new ProductRepository(); var sales = new SaleRepository(); var cash = new CashDrawerRepository();
+        var members = new MemberRepository(); var suppliers = new SupplierRepository(); var orders = new PurchaseOrderRepository();
+        var product = new Product { Barcode = "AUDIT-PRODUCT", Name = "Audit product", Stock = 20, SellPrice = 10, CostPrice = 5 };
+        products.Save(product);
+        var member = new Member { Name = "Audit member", Points = 20 }; members.Save(member);
+        var supplier = new Supplier { Name = "Audit supplier" }; suppliers.Save(supplier);
+        var rejectedProduct = new Product { Barcode = "AUDIT-REJECT", Name = "Rejected", Stock = 2, SellPrice = 10, Category = "Rejected category" };
+        Rollback("product.add", () => products.Save(rejectedProduct), () => rejectedProduct.Id == 0 &&
+            products.GetByBarcode(rejectedProduct.Barcode) is null && !products.GetCategories().Contains("Rejected category"));
+        product.SellPrice = 12;
+        Rollback("product.update", () => products.Save(product), () => products.GetById(product.Id)!.SellPrice == 10);
+        product.SellPrice = 10;
+        var rejectedMember = new Member { Name = "Audit rejected member" };
+        Rollback("member.add", () => members.Save(rejectedMember), () => rejectedMember.Id == 0 && string.IsNullOrEmpty(rejectedMember.Code));
+        var rejectedSupplier = new Supplier { Name = "Audit rejected supplier" };
+        Rollback("supplier.add", () => suppliers.Save(rejectedSupplier), () => rejectedSupplier.Id == 0);
+        Rollback("product.active", () => products.SetActive(product.Id, false), () => products.GetById(product.Id)!.IsActive);
+        Rollback("member.active", () => members.SetActive(member.Id, false), () => members.GetById(member.Id)!.IsActive);
+        Rollback("supplier.active", () => suppliers.SetActive(supplier.Id, false), () => suppliers.GetById(supplier.Id)!.IsActive);
+        Rollback("stock.in", () => products.StockIn(product.Id, 3, 8, "", null, "audit fail"), () =>
+            products.GetById(product.Id)!.Stock == 20 && products.GetById(product.Id)!.CostPrice == 5 && products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == 20);
+        Rollback("stock.adjust", () => products.AdjustStock(product.Id, -3, "audit fail"), () =>
+            products.GetById(product.Id)!.Stock == 20 && products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == 20);
+        var batch = new[] { new Product { Barcode = "AUDIT-BATCH", Name = "Audit batch", Stock = 2, SellPrice = 10 } };
+        Rollback("product.import", () => products.SaveBatch(batch), () => batch[0].Id == 0 && products.GetByBarcode(batch[0].Barcode) is null);
+        var shift = cash.Open(200, "Audit owner", "");
+        Rollback("cash.in", () => cash.AddMovement(shift.Id, "in", 20, "audit fail"), () => cash.GetExpectedCash(shift.Id) == 200);
+        Sale SaleFixture() => new() { Subtotal = 20, Total = 20, PaidAmount = 20, MemberId = member.Id,
+            MemberName = member.Name, PointsEarned = 1, ShiftId = shift.Id, PaymentMethod = "Tunai", Items = {
+                new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name,
+                    Qty = 2, UnitPrice = 10, UnitCost = 5, LineTotal = 20 } } };
+        var rejectedSale = SaleFixture();
+        Rollback("sale.completed", () => sales.CreateSale(rejectedSale), () => rejectedSale.Id == 0 && rejectedSale.Items.All(i => i.Id == 0) &&
+            products.GetById(product.Id)!.Stock == 20 && members.GetById(member.Id)!.Points == 20 && cash.GetExpectedCash(shift.Id) == 200);
+        var sale = sales.CreateSale(SaleFixture());
+        var quantity = new Dictionary<long, long> { [sale.Items[0].Id] = 1 };
+        Rollback("sale.return", () => sales.CreateReturn(sale.Id, quantity, true, "audit fail"), () =>
+            sales.GetSale(sale.Id)!.Items[0].ReturnedQty == 0 && products.GetById(product.Id)!.Stock == 18 &&
+            products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == 18 && cash.GetExpectedCash(shift.Id) == 220 && members.GetById(member.Id)!.Points == 21);
+        Rollback("sale.void", () => sales.VoidSale(sale.Id, "audit fail"), () => sales.GetSale(sale.Id)!.Status == "Completed" &&
+            products.GetById(product.Id)!.Stock == 18 && cash.GetExpectedCash(shift.Id) == 220 && members.GetById(member.Id)!.Points == 21);
+        sales.CreateReturn(sale.Id, quantity, true, "audit success");
+        Check("Audit sukses tersimpan bersama penjualan dan retur", settings.GetAuditLogs().Any(a => a.Action == "sale.completed" && a.Detail.Contains(sale.Number)) &&
+            settings.GetAuditLogs().Any(a => a.Action == "sale.return" && a.Detail.Contains(sale.Number)), "successful audit");
+        var po = new PurchaseOrder { SupplierId = supplier.Id, Items = { new PurchaseOrderItem { ProductId = product.Id,
+            Name = product.Name, Barcode = product.Barcode, Qty = 2, UnitCost = 6 } } };
+        Rollback("po.add", () => orders.Save(po), () => po.Id == 0 && string.IsNullOrEmpty(po.Number));
+        orders.Save(po);
+        Rollback("po.status", () => orders.SetStatus(po.Id, "Ordered"), () => orders.GetById(po.Id)!.Status == "Draft");
+        var stockBeforeReceive = products.GetById(product.Id)!.Stock;
+        Rollback("po.receive", () => orders.Receive(po.Id), () => orders.GetById(po.Id)!.Status == "Draft" &&
+            orders.GetById(po.Id)!.Items.All(i => i.ReceivedQty == 0) && products.GetById(product.Id)!.Stock == stockBeforeReceive &&
+            products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == stockBeforeReceive);
+        var opnameCount = Scalar("SELECT COUNT(*) FROM stock_opnames");
+        Rollback("opname.commit", () => new StockOpnameRepository().Commit(new Dictionary<long, long> { [product.Id] = 30 }, "audit fail"), () =>
+            Scalar("SELECT COUNT(*) FROM stock_opnames") == opnameCount && products.GetById(product.Id)!.Stock == stockBeforeReceive &&
+            products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == stockBeforeReceive);
+        Rollback("cash.close", () => cash.Close(shift.Id, 210, "audit fail"), () => cash.GetOpenShift()?.Id == shift.Id);
+        cash.Close(shift.Id, cash.GetExpectedCash(shift.Id), "audit success");
+        var shifts = Scalar("SELECT COUNT(*) FROM cash_shifts");
+        Rollback("cash.open", () => cash.Open(20, "Audit owner", "audit fail"), () => cash.GetOpenShift() is null && Scalar("SELECT COUNT(*) FROM cash_shifts") == shifts);
     }
 
     private static void TestBackup(SettingsRepository settings)

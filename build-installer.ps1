@@ -40,7 +40,7 @@ if (-not $iscc) {
 }
 
 Write-Host "Membuat mesin restore self-contained dari source validator aplikasi..."
-dotnet publish (Join-Path $root "tools\PosRestoreTool\PosRestoreTool.csproj") -c Release -r win-x64 --self-contained true -o (Join-Path $root "installer\restore-engine") --nologo
+dotnet publish (Join-Path $root "tools\PosRestoreTool\PosRestoreTool.csproj") -c Release -r win-x64 --self-contained true -o (Join-Path $root "installer\restore-engine") --nologo -p:RestoreLockedMode=true
 if ($LASTEXITCODE -ne 0) { throw "Publish mesin restore gagal." }
 
 Write-Host "2/2 Membuat installer versi $version..."

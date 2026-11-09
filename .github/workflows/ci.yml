@@ -1,0 +1,49 @@
+name: Build and smoke tests
+
+on:
+  push:
+    branches: [main, 'codex/**']
+    paths-ignore: ['plan.md', 'README.md', 'docs/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_load_test:
+        description: Run 10000-product / 50000-sale load test
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Restore locked dependencies
+        run: dotnet restore HeePOS.slnx --locked-mode --nologo
+      - name: Build Release
+        run: dotnet build HeePOS.slnx --configuration Release --no-restore --nologo -warnaserror
+      - name: Run smoke tests (STA)
+        run: pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -Configuration Release -NoBuild
+      - name: Run optional load test
+        if: github.event_name == 'workflow_dispatch' && inputs.run_load_test
+        run: dotnet tests/SmokeTest/bin/Release/net10.0-windows/SmokeTest.dll --perf 10000 50000

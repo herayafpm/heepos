@@ -122,7 +122,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         _members = members;
         _cash = cash;
 
-        AddProductCommand = new RelayCommand(() => AddSelectedSearchResult());
+        AddProductCommand = new RelayCommand(SubmitScan, () => !string.IsNullOrWhiteSpace(ScanText) || (ShowSearchResults && SelectedSearchResult is not null));
         RemoveItemCommand = new RelayCommand(RemoveSelected, () => SelectedItem is not null);
         IncreaseCommand = new RelayCommand(() => SelectedItem?.Increment(), () => SelectedItem is not null);
         DecreaseCommand = new RelayCommand(() => SelectedItem?.Decrement(), () => SelectedItem is not null);
@@ -356,17 +356,20 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         foreach (var product in _products.Search(query, 8)) SearchResults.Add(product);
+        SelectedSearchResult = SearchResults.FirstOrDefault();
         ShowSearchResults = SearchResults.Count > 0;
     }
 
     public void SubmitScan()
     {
         var text = (ScanText ?? "").Trim();
-        if (text.Length == 0) return;
+        if (text.Length == 0 && !(ShowSearchResults && SelectedSearchResult is not null)) return;
 
         _searchTimer.Stop();
         // Enter from a scanner must work immediately, even before the debounce tick.
-        var product = _products.GetByBarcode(text) ?? _products.Search(text, 1).FirstOrDefault();
+        var product = _products.GetByBarcode(text)
+                      ?? (ShowSearchResults ? SelectedSearchResult : null)
+                      ?? _products.Search(text, 1).FirstOrDefault();
 
         if (product is null)
         {
@@ -416,17 +419,6 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(HasItems));
         OnPropertyChanged(nameof(HasNoItems));
         Recalculate();
-    }
-
-    private void AddSelectedSearchResult()
-    {
-        if (SelectedSearchResult is not null)
-        {
-            AddProduct(SelectedSearchResult);
-            ScanText = "";
-            ShowSearchResults = false;
-            FocusScanRequested?.Invoke();
-        }
     }
 
     private void RemoveSelected()

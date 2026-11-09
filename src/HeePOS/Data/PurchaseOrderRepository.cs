@@ -174,9 +174,10 @@ public sealed class PurchaseOrderRepository
             item.ExecuteNonQuery();
         }
 
+        AuditLog.Write(conn, tx, isNew ? "po.add" : "po.update", $"{number} · {total:N0}");
         tx.Commit();
         po.Id = orderId; po.Number = number; po.Total = total; po.Status = "Draft";
-        Audit(isNew ? "po.add" : "po.update", $"{number} · {total:N0}");
+
     }
 
     public void SetStatus(long id, string status)
@@ -184,7 +185,9 @@ public sealed class PurchaseOrderRepository
         if (status is not ("Ordered" or "Cancelled" or "Draft"))
             throw new InvalidOperationException("Status PO tidak valid.");
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             UPDATE purchase_orders SET status = $status, updated_at = $now
             WHERE id = $id AND status = 'Draft'
@@ -194,7 +197,8 @@ public sealed class PurchaseOrderRepository
         cmd.AddParam("$id", id);
         if (cmd.ExecuteNonQuery() == 0)
             throw new InvalidOperationException("Hanya PO draf yang dapat diubah statusnya.");
-        Audit("po.status", $"PO #{id} → {status}");
+        AuditLog.Write(conn, tx, "po.status", $"PO #{id} → {status}");
+        tx.Commit();
     }
 
     /// <summary>Terima seluruh sisa barang pada PO, tambah stok, dan perbarui harga rata-rata.</summary>
@@ -264,8 +268,9 @@ public sealed class PurchaseOrderRepository
             cmd.ExecuteNonQuery();
         }
 
+        AuditLog.Write(conn, tx, "po.receive", $"{po.Number} · {remainingItems.Sum(i => i.RemainingQty):N0} barang");
         tx.Commit();
-        Audit("po.receive", $"{po.Number} · {remainingItems.Sum(i => i.RemainingQty):N0} barang");
+
     }
 
     private static string NextNumber(SqliteConnection conn, SqliteTransaction tx)
@@ -334,8 +339,4 @@ public sealed class PurchaseOrderRepository
         LineTotal = r.GetInt64(r.GetOrdinal("line_total"))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try { new SettingsRepository().AddAudit(action, detail); } catch { }
-    }
 }

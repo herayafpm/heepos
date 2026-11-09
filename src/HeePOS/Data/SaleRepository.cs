@@ -106,7 +106,8 @@ public sealed class SaleRepository
             cmd.ExecuteNonQuery();
         }
 
-        sale.Id = LastId(conn, tx);
+        var saleId = LastId(conn, tx);
+        var itemIds = new List<(SaleItem Item, long Id)>();
 
         foreach (var item in sale.Items)
         {
@@ -117,7 +118,7 @@ public sealed class SaleRepository
                     discount_amount, line_total, returned_qty)
                 VALUES($sale, $product, $barcode, $name, $qty, $price, $cost, $discount, $total, 0)
                 """;
-            cmd.AddParam("$sale", sale.Id);
+            cmd.AddParam("$sale", saleId);
             cmd.AddParam("$product", item.ProductId);
             cmd.AddParam("$barcode", item.Barcode);
             cmd.AddParam("$name", item.Name);
@@ -127,8 +128,9 @@ public sealed class SaleRepository
             cmd.AddParam("$discount", item.DiscountAmount);
             cmd.AddParam("$total", item.LineTotal);
             cmd.ExecuteNonQuery();
-            item.Id = LastId(conn, tx);
-            StockBatchLedger.SaveAllocation(conn, tx, item.Id, batchAllocations[item]);
+            var itemId = LastId(conn, tx);
+            itemIds.Add((item, itemId));
+            StockBatchLedger.SaveAllocation(conn, tx, itemId, batchAllocations[item]);
         }
 
         using (var pay = conn.CreateCommand())
@@ -143,7 +145,7 @@ public sealed class SaleRepository
             var pDetail = pay.Parameters.Add("$detail", SqliteType.Text);
             foreach (var payment in sale.Payments)
             {
-                pSale.Value = sale.Id;
+                pSale.Value = saleId;
                 pMethod.Value = payment.Method;
                 pAmount.Value = payment.Amount;
                 pDetail.Value = payment.Detail;
@@ -166,7 +168,10 @@ public sealed class SaleRepository
                 cashToDrawer, sale.Number, Db.Iso(DateTime.Now));
         }
 
+        AuditLog.Write(conn, tx, "sale.completed", $"{sale.Number}, total {sale.Total:N0}, {sale.PaymentMethod}");
         tx.Commit();
+        sale.Id = saleId;
+        foreach (var entry in itemIds) entry.Item.Id = entry.Id;
         return sale;
     }
 
@@ -299,8 +304,9 @@ public sealed class SaleRepository
                 -sale.PointsEarned, -sale.PointsRedeemed, -sale.Total, Db.Iso(DateTime.Now));
         }
 
+        AuditLog.Write(conn, tx, "sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");
         tx.Commit();
-        Audit("sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");
+
     }
 
     public SaleReturn CreateReturn(long saleId, Dictionary<long, long> quantitiesBySaleItemId,
@@ -438,9 +444,10 @@ public sealed class SaleRepository
                     -saleReturn.CashRefund, "Retur " + sale.Number, Db.Iso(DateTime.Now));
         }
 
-        tx.Commit();
-        Audit("sale.return", $"{sale.Number}, refund {refund:N0}, " +
+        AuditLog.Write(conn, tx, "sale.return", $"{sale.Number}, refund {refund:N0}, " +
             (restock ? "barang kembali ke stok" : "barang tidak kembali ke stok"));
+        tx.Commit();
+
         return saleReturn;
     }
 
@@ -565,15 +572,4 @@ public sealed class SaleRepository
         RefundedAmount = r.GetInt64(r.GetOrdinal("refunded_amount"))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try
-        {
-            new SettingsRepository().AddAudit(action, detail);
-        }
-        catch
-        {
-            // Audit tidak boleh menggagalkan operasi utama.
-        }
-    }
 }

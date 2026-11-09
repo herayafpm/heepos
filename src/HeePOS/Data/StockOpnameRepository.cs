@@ -128,8 +128,9 @@ public sealed class StockOpnameRepository
             changed++;
         }
 
+        AuditLog.Write(conn, tx, "opname.commit", $"{number} · {physicalByProduct.Count} dihitung, {changed} disesuaikan");
         tx.Commit();
-        Audit("opname.commit", $"{number} · {physicalByProduct.Count} dihitung, {changed} disesuaikan");
+
         return opnameId;
     }
 
@@ -167,8 +168,4 @@ public sealed class StockOpnameRepository
         Difference = r.GetInt64(r.GetOrdinal("difference"))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try { new SettingsRepository().AddAudit(action, detail); } catch { }
-    }
 }

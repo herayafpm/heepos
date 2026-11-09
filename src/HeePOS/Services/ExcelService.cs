@@ -193,21 +193,11 @@ public sealed class ExcelService
         progress?.Report(new OperationProgress("Menyimpan produk...", 50));
         _products.SaveBatch(toSave, cancellationToken, count =>
             progress?.Report(new OperationProgress($"Menyimpan produk {count:N0} dari {toSave.Count:N0}...",
-                50 + (int)((long)count * 49 / Math.Max(1, toSave.Count)))));
+                50 + (int)((long)count * 49 / Math.Max(1, toSave.Count)))),
+            $"{Path.GetFileName(path)}: {result.Added:N0} ditambah, {result.Updated:N0} diperbarui, {result.Skipped:N0} dilewati.");
         // After commit, report success even if cancellation arrives during cleanup.
         try { progress?.Report(new OperationProgress("Impor selesai.", 100)); }
         catch (Exception ex) { AppLog.Error("import", "Impor tersimpan; pelaporan progres akhir gagal", ex); }
-
-        try
-        {
-            new SettingsRepository().AddAudit("product.import",
-                $"{Path.GetFileName(path)}: {result.Added:N0} ditambah, " +
-                $"{result.Updated:N0} diperbarui, {result.Skipped:N0} dilewati.");
-        }
-        catch
-        {
-            // Audit tidak boleh menggagalkan impor.
-        }
 
         if (result.Added > 0 || result.Updated > 0)
             result.Notes.Add("Produk lama hanya diperbarui data utamanya; stok tidak diubah dari file.");

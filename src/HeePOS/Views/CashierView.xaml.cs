@@ -90,6 +90,12 @@ public partial class CashierView : UserControl
         }
     }
 
+    private void SearchList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || ViewModel?.SelectedSearchResult is null) return;
+        ViewModel.SubmitScan(); e.Handled = true;
+    }
+
     private void SearchList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ViewModel?.SelectedSearchResult is not null)

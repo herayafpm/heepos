@@ -120,9 +120,19 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
   nol ditolak tanpa mutasi stok; tooltip checkout menjelaskan aturan ini.
 - [x] Invoice/PO/opname memakai urutan numerik dengan minimal empat digit; tetap meningkat
   setelah 9999, mengabaikan suffix malformed, dan menolak overflow tanpa wrap.
-- [ ] Tombol tambah scan dan penyempurnaan UX pemilihan hasil pencarian.
-- [ ] Audit perubahan penting dalam transaksi, observabilitas dan penanganan exception.
-- [ ] CI, build/dependency yang reproducible, serta pemisahan domain dari ViewModel/repository besar.
+- [x] Tombol Tambah dan Enter memproses input terbaru melalui jalur yang sama; barcode
+  tepat bekerja sebelum debounce, pilihan hasil dihormati, hasil pertama dipilih otomatis,
+  dan Enter pada daftar hasil menambahkan pilihan. Input kosong menonaktifkan Tambah.
+- [x] Audit penjualan/void/retur, stok, PO/status/penerimaan, opname, kas, profil serta status
+  produk/member/pemasok dan impor berada dalam transaksi data. Kegagalan audit rollback
+  operasi, termasuk alokasi batch/saldo/poin. ID baru diterbitkan sesudah commit.
+- [ ] Perluas audit untuk kategori dan aksi settings individual; audit operasional/auth yang
+  bersifat best-effort, observabilitas, identitas operator dan ketahanan log masih perlu desain.
+- [x] Konfigurasi CI Windows untuk locked restore, build Release dengan warning sebagai error,
+  dan smoke test STA; load test opsional lewat workflow_dispatch. SDK 10.0.403, action SHA,
+  feed NuGet dan empat dependency lock dipatok; lock mencakup target publish win-x64.
+- [ ] Verifikasi run CI pertama setelah push; pemisahan domain dari ViewModel/repository besar
+  dan reproduksibilitas artefak installer bertanda tangan masih pekerjaan lanjutan.
 - [ ] Model perlindungan database/backup lokal dan akses file.
 
 Verifikasi source skema 5: 266 pemeriksaan lulus melalui runner PowerShell STA,
@@ -196,3 +206,9 @@ Uji beban 10.000 produk / 50.000 transaksi lulus: snapshot laporan 365 hari seki
 950 ms, ekspor 194 ms pada mesin pengujian. Build seluruh solusi 0 warning/error.
 Dialog cetak/printer tetap memakai thread UI; saat keluar backup aktif tetap ditunggu.
 Installer 1.2.1 belum diperbarui dan masih memakai skema 4.
+
+Verifikasi lokal tombol Tambah/audit/CI: 375 pemeriksaan Release lulus melalui runner
+STA FromMemory. Locked restore dan build Release dengan ContinuousIntegrationBuild=true
+lulus tanpa warning/error. Uji beban 10.000 produk / 50.000 transaksi juga lulus.
+Workflow, SDK pin dan empat dependency lock sudah diperiksa; hasil remote CI akan
+tercatat setelah push. Installer kandidat 1.2.1 belum dibangun ulang.

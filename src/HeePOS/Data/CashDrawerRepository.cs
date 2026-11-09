@@ -63,8 +63,9 @@ public sealed class CashDrawerRepository
         cmd.AddParam("$note", note.Trim());
         cmd.ExecuteNonQuery();
         var id = LastId(conn, tx);
+        AuditLog.Write(conn, tx, "cash.open", $"Kas awal {openingCash:N0}");
         tx.Commit();
-        Audit("cash.open", $"Kas awal {openingCash:N0}");
+
         return GetShift(id)!;
     }
 
@@ -91,8 +92,9 @@ public sealed class CashDrawerRepository
         cmd.AddParam("$id", shiftId);
         if (cmd.ExecuteNonQuery() == 0)
             throw new InvalidOperationException("Shift sudah ditutup.");
+        AuditLog.Write(conn, tx, "cash.close", $"Kas akhir {closingCash:N0}, selisih {closingCash - expected:N0}");
         tx.Commit();
-        Audit("cash.close", $"Kas akhir {closingCash:N0}, selisih {closingCash - expected:N0}");
+
         return GetShift(shiftId)!;
     }
 
@@ -103,6 +105,7 @@ public sealed class CashDrawerRepository
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         AddMovement(conn, tx, shiftId, type, signedAmount, note.Trim(), Db.Iso(DateTime.Now));
+        AuditLog.Write(conn, tx, "cash." + type, $"Shift #{shiftId}, {signedAmount:N0}, {note.Trim()}");
         tx.Commit();
     }
 
@@ -211,8 +214,4 @@ public sealed class CashDrawerRepository
         CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at")))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try { new SettingsRepository().AddAudit(action, detail); } catch { }
-    }
 }

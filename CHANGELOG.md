@@ -17,6 +17,9 @@
 - Penomoran invoice/PO/opname memakai urutan numerik, termasuk setelah 9999; overflow ditolak tanpa mengulang nomor.
 - Transaksi total nol ditolak secara konsisten di kasir, repository dan settlement.
 - Backup manual/otomatis serta pemuatan/ekspor laporan berjalan di worker. Snapshot laporan konsisten antarbagian; pembatalan ekspor mempertahankan file lama.
+- Tombol Tambah kasir memproses barcode atau hasil pilihan secara konsisten dengan Enter, termasuk sebelum debounce selesai.
+- Audit perubahan bisnis utama disimpan dalam transaksi yang sama; kegagalan audit membatalkan stok/batch, kas/poin, maupun perubahan profil terkait.
+- CI Windows memeriksa locked restore, build Release dan smoke test STA; SDK dan graph dependency dipatok, termasuk target publish Windows x64.
 - Source ini belum masuk installer kandidat 1.2.1 (skema 4).
 
 ## [1.2.1] - 09 November 2026

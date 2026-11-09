@@ -51,6 +51,7 @@ public sealed class SupplierRepository
             throw new InvalidOperationException("Nama pemasok wajib diisi.");
 
         var isNew = supplier.Id == 0;
+        var pendingId = supplier.Id;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         using (var check = conn.CreateCommand())
@@ -61,7 +62,7 @@ public sealed class SupplierRepository
                 WHERE name = $name COLLATE NOCASE AND id <> $id LIMIT 1
                 """;
             check.AddParam("$name", supplier.Name.Trim());
-            check.AddParam("$id", supplier.Id);
+            check.AddParam("$id", pendingId);
             if (check.ExecuteScalar() is not null)
                 throw new InvalidOperationException($"Pemasok \"{supplier.Name.Trim()}\" sudah ada.");
         }
@@ -82,7 +83,7 @@ public sealed class SupplierRepository
                 UPDATE suppliers SET name = $name, phone = $phone, address = $address,
                     note = $note, updated_at = $now WHERE id = $id
                 """;
-            cmd.AddParam("$id", supplier.Id);
+            cmd.AddParam("$id", pendingId);
         }
         cmd.AddParam("$name", supplier.Name.Trim());
         cmd.AddParam("$phone", supplier.Phone.Trim());
@@ -96,22 +97,28 @@ public sealed class SupplierRepository
             using var idCmd = conn.CreateCommand();
             idCmd.Transaction = tx;
             idCmd.CommandText = "SELECT last_insert_rowid()";
-            supplier.Id = Convert.ToInt64(idCmd.ExecuteScalar() ?? 0L);
+            pendingId = Convert.ToInt64(idCmd.ExecuteScalar() ?? 0L);
         }
 
+        AuditLog.Write(conn, tx, isNew ? "supplier.add" : "supplier.update", supplier.Name.Trim());
         tx.Commit();
-        Audit(isNew ? "supplier.add" : "supplier.update", supplier.Name.Trim());
+        supplier.Id = pendingId;
+
     }
 
     public void SetActive(long id, bool active)
     {
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE suppliers SET is_active = $a, updated_at = $u WHERE id = $id";
         cmd.AddParam("$a", active ? 1 : 0);
         cmd.AddParam("$u", Db.Iso(DateTime.Now));
         cmd.AddParam("$id", id);
-        cmd.ExecuteNonQuery();
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Data tidak ditemukan.");
+        AuditLog.Write(conn, tx, "supplier.active", $"#supplier {id}, aktif={active}");
+        tx.Commit();
     }
 
     internal static Supplier Map(SqliteDataReader r) => new()
@@ -126,8 +133,4 @@ public sealed class SupplierRepository
         UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))
     };
 
-    private static void Audit(string action, string detail)
-    {
-        try { new SettingsRepository().AddAudit(action, detail); } catch { }
-    }
 }

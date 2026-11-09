@@ -12,11 +12,11 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 
 if ($FrameworkDependent) {
     Write-Host "Membuat paket framework-dependent (komputer toko perlu .NET 10 Desktop Runtime)..."
-    dotnet publish $project -c Release -o $Output --nologo
+    dotnet publish $project -c Release -o $Output --nologo -p:RestoreLockedMode=true
 }
 else {
     Write-Host "Membuat paket self-contained untuk Windows x64..."
-    dotnet publish $project -c Release -r win-x64 --self-contained true -o $Output --nologo
+    dotnet publish $project -c Release -r win-x64 --self-contained true -o $Output --nologo -p:RestoreLockedMode=true
 }
 
 if ($LASTEXITCODE -ne 0) { throw "Publish gagal." }

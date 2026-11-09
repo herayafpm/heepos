@@ -43,7 +43,7 @@
                 <ListBox x:Name="SearchList" ItemsSource="{Binding SearchResults}"
                          SelectedItem="{Binding SelectedSearchResult}"
                          Background="Transparent" BorderThickness="0"
-                         MouseDoubleClick="SearchList_MouseDoubleClick">
+                         MouseDoubleClick="SearchList_MouseDoubleClick" KeyDown="SearchList_KeyDown">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Grid Margin="4,2">

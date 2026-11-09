@@ -1,16 +1,27 @@
-param([switch]$FromMemory, [string[]]$TestArguments = @())
+param(
+    [switch]$FromMemory,
+    [string[]]$TestArguments = @(),
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
+    [switch]$NoBuild
+)
 $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot 'SmokeTest/SmokeTest.csproj'
 if (-not $FromMemory) {
-    & dotnet run --project $project -- @TestArguments
+    if ($NoBuild) {
+        & dotnet run --project $project --configuration $Configuration --no-build --no-restore -- @TestArguments
+    } else {
+        & dotnet run --project $project --configuration $Configuration -- @TestArguments
+    }
     exit $LASTEXITCODE
 }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'Gunakan: pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -FromMemory'
 }
-& dotnet build $project --nologo
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$testBin = Join-Path $PSScriptRoot 'SmokeTest/bin/Debug/net10.0-windows'
+if (-not $NoBuild) {
+    & dotnet build $project --configuration $Configuration --nologo
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+$testBin = Join-Path $PSScriptRoot "SmokeTest/bin/$Configuration/net10.0-windows"
 $desktopRoot = Join-Path $env:ProgramFiles 'dotnet/shared/Microsoft.WindowsDesktop.App'
 $desktop = Get-ChildItem $desktopRoot -Directory | Where-Object Name -Like '10.*' |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
