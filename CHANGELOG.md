@@ -1,5 +1,13 @@
 # Riwayat Perubahan
 
+## Belum dirilis - setelah kandidat 1.2.2
+
+- Tambah/rename/hapus kategori dan kategori yang dibuat dari produk/impor diaudit dalam transaksi yang sama; kegagalan audit membatalkan seluruh perubahan terkait.
+- Settings konfigurasi individual mendapat audit otomatis berisi nama key, tanpa menyertakan nilai. Logo struk disimpan bersama audit; metadata operasional dan secret dikecualikan dari audit konfigurasi otomatis.
+- Interval backup dapat disimpan tanpa membuat snapshot manual: 15-1440 menit, default 24 jam. Jadwal memakai UTC snapshot sukses, diperiksa setiap menit serta saat mulai/keluar.
+- Perubahan folder menghapus penanda jadwal lama secara atomik agar lokasi baru segera dibackup. Kegagalan tidak memajukan jadwal; jam mundur atau timestamp rusak membuat baseline baru.
+- Perubahan ini belum masuk installer kandidat 1.2.2 yang sudah dibangun.
+
 ## [1.2.2] - 09 November 2026
 
 Kandidat uji skema 5; validasi installer di VM bersih dan perangkat toko belum selesai.

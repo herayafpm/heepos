@@ -7,6 +7,14 @@ public sealed class SettingsRepository
 {
     private readonly Dictionary<string, string> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
+    private static readonly HashSet<string> AuditedConfigurationKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "store.name", "store.address", "store.phone", "tax.enabled", "tax.rate", "tax.included",
+        "receipt.profile", "receipt.custom_width_mm", "receipt.footer", "receipt.auto_print", "receipt.logo_path",
+        "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days", "backup.interval_minutes",
+        "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
+        "payment.transfer", "transfer.accounts"
+    };
 
     public SettingsRepository()
     {
@@ -29,9 +37,21 @@ public sealed class SettingsRepository
         lock (_lock) return _cache.TryGetValue(key, out var value) ? value : fallback;
     }
 
-    public IReadOnlyDictionary<string, string> GetSnapshot()
+    public IReadOnlyDictionary<string, string> GetSnapshot(bool refresh = false)
     {
-        lock (_lock) return new Dictionary<string, string>(_cache, StringComparer.OrdinalIgnoreCase);
+        lock (_lock)
+        {
+            if (refresh)
+            {
+                var fresh = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT key,value FROM settings";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read()) fresh[reader.GetString(0)] = reader.GetString(1);
+                _cache.Clear(); foreach (var entry in fresh) _cache[entry.Key] = entry.Value;
+            }
+            return new Dictionary<string, string>(_cache, StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     public bool GetBool(string key, bool fallback = false)
@@ -76,7 +96,18 @@ public sealed class SettingsRepository
                 IFormattable number => number.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
                 string text => text,
                 _ => throw new ArgumentException("Nilai pengaturan tidak didukung.")
-            })).ToArray();
+            })).ToList();
+            foreach (var entry in entries.Where(e => e.Key.Equals("backup.interval_minutes", StringComparison.OrdinalIgnoreCase)))
+                Services.BackupSchedule.ParseInterval(entry.Value);
+            var changedKeys = entries.Where(e => AuditedConfigurationKeys.Contains(e.Key) &&
+                (!snapshot.TryGetValue(e.Key, out var previous) || previous != e.Value))
+                .Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            if (changedKeys.Contains("backup.folder", StringComparer.OrdinalIgnoreCase))
+            {
+                // A schedule for the old destination must not suppress a snapshot at the new one.
+                entries.RemoveAll(e => e.Key is "backup.last_date" or "backup.last_snapshot_utc" or "backup.last_folder");
+                entries.AddRange(new[] { ("backup.last_date", ""), ("backup.last_snapshot_utc", ""), ("backup.last_folder", "") });
+            }
 
             foreach (var entry in entries)
             {
@@ -91,15 +122,9 @@ public sealed class SettingsRepository
                 cmd.ExecuteNonQuery();
             }
             if (auditDetail is not null)
-            {
-                using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = "INSERT INTO audit_logs(action, detail, created_at) VALUES($a, $d, $c)";
-                cmd.AddParam("$a", auditAction);
-                cmd.AddParam("$d", auditDetail);
-                cmd.AddParam("$c", Db.Iso(DateTime.Now));
-                cmd.ExecuteNonQuery();
-            }
+                AuditLog.Write(conn, tx, auditAction, auditDetail);
+            else if (changedKeys.Length > 0)
+                AuditLog.Write(conn, tx, "settings.saved", "Pengaturan diperbarui: " + string.Join(", ", changedKeys));
             tx.Commit();
             foreach (var entry in entries) snapshot[entry.Key] = entry.Value;
             _cache.Clear();
@@ -127,7 +152,8 @@ public sealed class SettingsRepository
 
     public string BackupFolder { get => Get("backup.folder", AppPaths.DefaultBackupFolder); set => Set("backup.folder", value); }
     public long BackupQuotaGb { get => GetLong("backup.quota_gb", 200); set => Set("backup.quota_gb", value); }
-    public string BackupLastDate { get => Get("backup.last_date"); set => Set("backup.last_date", value); }
+    public string BackupLastDate { get => Get("backup.last_date"); set => SetMany([("backup.last_date", value), ("backup.last_snapshot_utc", "")]); }
+    public long BackupIntervalMinutes { get => GetLong("backup.interval_minutes", 1440); set => Set("backup.interval_minutes", value); }
     public bool BackupRetentionEnabled { get => GetBool("backup.retention_enabled"); set => Set("backup.retention_enabled", value); }
     public int BackupRetentionDays { get => (int)GetLong("backup.retention_days", 30); set => Set("backup.retention_days", value); }
 

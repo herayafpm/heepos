@@ -1,6 +1,7 @@
 # Rencana kerja HeePOS
 
-Status: 09 November 2026. Source kandidat **1.2.2 / skema 5**.
+Status: 09 November 2026. Source pengembangan **setelah kandidat 1.2.2 / skema 5**.
+Paket 1.2.2 dari source 4d6ad95 tetap tersimpan; perubahan berikut belum dipaketkan.
 Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi. Paket lama 1.2.1 memakai
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git
 serta CHANGELOG.md.
@@ -56,6 +57,21 @@ Verifier membaca metadata tanpa menjalankan aplikasi. Folder build aktual tercat
 pada installer/output/build-info.json dan laporan verifikasi di output installer.
 Folder publish manual lama bukan otomatis bahan paket kandidat terakhir.
 
+## Pengembangan setelah kandidat 1.2.2
+
+- [x] Audit tambah/rename/hapus kategori dan kategori dari produk/impor atomik.
+- [x] Audit otomatis settings konfigurasi individual hanya mencatat nama key;
+  metadata operasional/secret dikecualikan. Kegagalan audit menjaga database dan cache lama.
+- [x] UI menyediakan interval 15-1440 menit dan Simpan Pengaturan Backup tanpa memaksa
+  backup manual. Default 24 jam; heartbeat scheduler satu menit, serta cek saat mulai/keluar.
+- [x] Waktu snapshot UTC persisten, dibaca ulang dari database untuk keputusan jadwal.
+  Backup manual menetapkan baseline baru; kegagalan tidak menunda retry; folder baru
+  mereset penanda lama; timestamp rusak/jam mundur memicu baseline aman yang baru.
+- [x] 421 pemeriksaan Release lulus dengan fake clock, kegagalan audit, rollback cache,
+  jadwal lintas instance/restart dan kegagalan snapshot. Build tanpa warning/error.
+- [ ] Naikkan versi dan bangun kandidat berikutnya sebelum mendistribusikan perubahan
+  pengembangan ini. Installer 1.2.2 serta laporan verifikasinya tidak berubah.
+
 ## Penghambat dan validasi eksternal
 
 - [ ] CI remote: run 42636528980 ditolak sebelum job mulai karena anggaran Actions.
@@ -95,11 +111,11 @@ Folder publish manual lama bukan otomatis bahan paket kandidat terakhir.
 
 ## Pekerjaan kode berikutnya
 
-- [ ] Audit kategori/settings individual, observabilitas, identitas operator dan
-  ketahanan log; sebagian audit operasional/auth masih bersifat best-effort.
+- [ ] Observabilitas, identitas operator dan ketahanan log; audit kategori/settings
+  konfigurasi telah selesai, sebagian audit operasional/auth masih bersifat best-effort.
 - [ ] Model perlindungan database/backup lokal dan akses file.
-- [ ] Tentukan interval backup menurut toleransi kehilangan data. Saat ini harian,
-  diperiksa tiap 30 menit ketika aplikasi terbuka; kegagalan memperpanjang jeda.
+- [ ] Pilih interval operasional menurut toleransi kehilangan data toko. Source sudah
+  menyediakan 15-1440 menit, default 24 jam. Kegagalan dan durasi backup memperpanjang jeda.
 - [ ] Profil offset katalog/data sangat besar dan pencarian substring. Pembatalan
   query SQL/workbook aktif masih menunggu tahap tersebut selesai.
 - [ ] Pemisahan domain dari ViewModel/repository besar dan reproduksibilitas installer
@@ -122,3 +138,8 @@ monitoring, enkripsi dan rotasi kunci. Keduanya memerlukan desain terpisah.
 Laporan kandidat final: docs/RELEASE-1.2.2.md. Paket sekitar 72,4 MiB dan checksum
 tersedia di SHA256SUMS.txt. Manifest bertanda tangan valid; Authenticode masih NotSigned.
 Guard publish/helper lama dan manifest yang berubah telah diuji menolak input tersebut.
+
+Verifikasi pengembangan kategori/jadwal: 421 tes Release, locked restore dan build
+ContinuousIntegrationBuild=true lulus tanpa warning/error. Uji beban 10.000 produk /
+50.000 transaksi juga lulus (impor baru sekitar 2,84 detik, impor ulang 1,05 detik
+pada mesin ini). Installer 1.2.2 beserta checksum tetap tidak berubah.

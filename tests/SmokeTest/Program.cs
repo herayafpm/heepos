@@ -96,6 +96,8 @@ internal static class Program
             TestAtomicRestore(temp);
             TestInstallerRestoreCommand(temp);
             TestBackupScheduler(settings);
+            TestCategoryAndIndividualSettingsAudit(settings);
+            TestBackupIntervals(settings);
             TestAuditLogs(settings);
             TestBackupRetention(settings);
             TestPinLockout(settings);
@@ -2178,6 +2180,206 @@ internal static class Program
         var check = scheduler.CheckNow();
         Check("Scheduler tidak backup ulang", !check.Performed && check.Success,
             $"performed={check.Performed} success={check.Success}");
+    }
+
+    private static void TestCategoryAndIndividualSettingsAudit(SettingsRepository settings)
+    {
+        void Sql(string sql) { using var conn = Db.Open(); using var cmd = conn.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Count() { using var conn = Db.Open(); using var cmd = conn.CreateCommand(); cmd.CommandText = "SELECT COUNT(*) FROM audit_logs"; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        void Reject(string action, Action operation, Func<bool> unchanged)
+        {
+            var count = Count();
+            Sql("CREATE TRIGGER reject_new_audit BEFORE INSERT ON audit_logs WHEN NEW.action='" + action + "' BEGIN SELECT RAISE(ABORT,'new audit failure'); END");
+            var failed = false;
+            try { operation(); } catch (Microsoft.Data.Sqlite.SqliteException ex) { failed = ex.Message.Contains("new audit failure"); }
+            finally { Sql("DROP TRIGGER reject_new_audit"); }
+            Check("Audit baru rollback " + action, failed && unchanged() && Count() == count, action);
+        }
+        var products = new ProductRepository();
+        const string original = "Audit kategori awal", renamed = "AUDIT KATEGORI BARU";
+        products.AddCategory(original);
+        var product = new Product { Barcode = "CATEGORY-AUDIT", Name = "Category audit", Category = original, SellPrice = 10, Stock = 2 };
+        products.Save(product);
+        Reject("category.add", () => products.AddCategory("Category add rejected"), () => !products.GetCategories().Contains("Category add rejected"));
+        Reject("category.rename", () => products.RenameCategory(original, renamed), () => products.GetById(product.Id)!.Category == original &&
+            products.GetCategories().Contains(original) && !products.GetCategories().Contains(renamed));
+        products.AddCategory("Category delete rejected");
+        Reject("category.delete", () => products.DeleteCategory("Category delete rejected"), () => products.GetCategories().Contains("Category delete rejected"));
+        var automatic = new Product { Barcode = "CATEGORY-AUTO-REJECT", Name = "Auto category", Category = "Auto rejected category", SellPrice = 10, Stock = 3 };
+        Reject("category.add", () => products.Save(automatic), () => automatic.Id == 0 && products.GetByBarcode(automatic.Barcode) is null &&
+            !products.GetCategories().Contains(automatic.Category));
+        var batch = new[] { new Product { Barcode = "CATEGORY-BATCH-REJECT", Name = "Batch category", Category = "Batch rejected category", SellPrice = 10, Stock = 2 } };
+        Reject("category.add", () => products.SaveBatch(batch), () => batch[0].Id == 0 && products.GetByBarcode(batch[0].Barcode) is null &&
+            !products.GetCategories().Contains(batch[0].Category));
+        products.RenameCategory(original, renamed);
+        Check("Rename kategori sukses memperbarui produk dan audit", products.GetById(product.Id)!.Category == renamed &&
+            settings.GetAuditLogs().Any(a => a.Action == "category.rename" && a.Detail.Contains(renamed)), "category rename commit");
+        var denied = false; var before = Count();
+        try { products.DeleteCategory(renamed); } catch (InvalidOperationException) { denied = true; }
+        Check("Kategori terpakai tidak dihapus atau diaudit sebagai sukses", denied && products.GetCategories().Contains(renamed) && Count() == before, "used category");
+        products.DeleteCategory("Category delete rejected");
+        Check("Delete kategori sukses tercatat", settings.GetAuditLogs().Any(a => a.Action == "category.delete" && a.Detail.Contains("Category delete rejected")), "category delete audit");
+        before = Count(); products.EnsureCategory(renamed);
+        Check("Ensure kategori yang sudah ada tidak membuat audit palsu", Count() == before, "category no-op");
+        denied = false;
+        try { products.AddCategory(renamed.ToLowerInvariant()); } catch (InvalidOperationException) { denied = true; }
+        Check("Tambah kategori duplikat menolak beda kapitalisasi", denied && Count() == before, "category duplicate");
+
+        var oldLogo = settings.ReceiptLogoPath; var oldUpdate = settings.UpdateSourceFolder;
+        var oldHash = settings.PinHash; var oldCheck = settings.UpdateLastCheck;
+        try
+        {
+            before = Count(); settings.ReceiptLogoPath = "C:/QA/private-logo-value.png";
+            var entry = settings.GetAuditLogs().First();
+            Check("Settings individual diaudit tanpa nilainya", Count() == before + 1 && entry.Action == "settings.saved" &&
+                entry.Detail.Contains("receipt.logo_path") && !entry.Detail.Contains("private-logo-value"), "individual config audit");
+            before = Count(); settings.ReceiptLogoPath = settings.ReceiptLogoPath;
+            Check("Settings identik tidak membuat audit otomatis baru", Count() == before, "settings no-op");
+            Reject("settings.saved", () => settings.ReceiptLogoPath = "C:/QA/rejected-logo.png", () => settings.ReceiptLogoPath == "C:/QA/private-logo-value.png" &&
+                new SettingsRepository().ReceiptLogoPath == "C:/QA/private-logo-value.png");
+            before = Count();
+            settings.SetMany([("receipt.logo_path", "C:/QA/batch-private.png"), ("update.source", "C:/QA/updates-private")]);
+            entry = settings.GetAuditLogs().First();
+            Check("Batch settings otomatis menghasilkan satu audit nama key", Count() == before + 1 && entry.Detail.Contains("receipt.logo_path") &&
+                entry.Detail.Contains("update.source") && !entry.Detail.Contains("batch-private") && !entry.Detail.Contains("updates-private"), "batch config audit");
+            var folder = settings.BackupFolder;
+            var utc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            settings.SetMany([("backup.last_date", DateTime.Today.ToString("yyyy-MM-dd")), ("backup.last_snapshot_utc", utc), ("backup.last_folder", folder)]);
+            Reject("settings.saved", () => settings.BackupFolder = Path.Combine(folder, "rejected-folder"), () =>
+                settings.BackupFolder == folder && settings.Get("backup.last_snapshot_utc") == utc && new SettingsRepository().Get("backup.last_snapshot_utc") == utc);
+            before = Count(); settings.PinHash = "synthetic-sensitive-value"; settings.UpdateLastCheck = "status-only";
+            Check("Secret dan metadata operasional tidak masuk audit konfigurasi", Count() == before &&
+                !settings.GetAuditLogs(10000).Any(a => a.Detail.Contains("synthetic-sensitive-value")), "secret exclusion");
+            foreach (var invalid in new[] { "0", "14", "1441", "-15", "bad", "9223372036854775807" })
+            {
+                denied = false;
+                try { settings.Set("backup.interval_minutes", invalid); } catch (InvalidOperationException) { denied = true; }
+                Check("Interval konfigurasi invalid ditolak: " + invalid, denied, "interval validation");
+            }
+        }
+        finally
+        {
+            settings.SetMany([("receipt.logo_path", oldLogo), ("update.source", oldUpdate), ("pin.hash", oldHash), ("update.last_check", oldCheck)]);
+        }
+    }
+
+    private sealed class BackupTestClock(DateTimeOffset initial) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = initial;
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private static void TestBackupIntervals(SettingsRepository settings)
+    {
+        var keys = new[] { "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days", "backup.interval_minutes",
+            "backup.last_date", "backup.last_snapshot_utc", "backup.last_folder" };
+        var snapshot = settings.GetSnapshot(refresh: true);
+        var original = keys.Select(k => (k, (object)(snapshot.TryGetValue(k, out var value) ? value : k == "backup.interval_minutes" ? "1440" : ""))).ToArray();
+        var folder = Path.Combine(AppPaths.DataDirectory, "interval-backup");
+        var secondFolder = Path.Combine(AppPaths.DataDirectory, "interval-backup-new");
+        var clock = new BackupTestClock(new DateTimeOffset(2026, 11, 9, 8, 0, 0, TimeSpan.Zero));
+        try
+        {
+            settings.SetMany([("backup.folder", folder), ("backup.quota_gb", 1), ("backup.retention_enabled", false), ("backup.interval_minutes", 60)]);
+            var service = new BackupService(settings, clock);
+            var first = service.RunScheduledBackupIfNeeded();
+            Check("Jadwal baru membuat baseline snapshot UTC", first.Success && first.Performed &&
+                DateTimeOffset.Parse(settings.Get("backup.last_snapshot_utc"), CultureInfo.InvariantCulture) == clock.Now, first.Message);
+            Check("Jadwal tidak menggandakan backup sebelum interval", !service.RunScheduledBackupIfNeeded().Performed, "skip within interval");
+            clock.Now += TimeSpan.FromMinutes(60) - TimeSpan.FromSeconds(1);
+            Check("Backup belum due satu detik sebelum interval", !service.RunScheduledBackupIfNeeded().Performed, "interval lower bound");
+            clock.Now += TimeSpan.FromSeconds(1);
+            Check("Backup due tepat pada batas interval", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "interval boundary");
+            var reopened = new BackupService(new SettingsRepository(), clock);
+            Check("Restart membaca waktu snapshot yang persisten", !reopened.RunScheduledBackupIfNeeded().Performed, "persistent schedule");
+            clock.Now += TimeSpan.FromMinutes(60);
+            var concurrentServices = new[] { new BackupService(new SettingsRepository(), clock), new BackupService(new SettingsRepository(), clock) };
+            using (var gate = new ManualResetEventSlim(false))
+            {
+                var requests = concurrentServices.Select(svc => Task.Run(() => { gate.Wait(); return svc.RunScheduledBackupIfNeeded(); })).ToArray();
+                var countBefore = Directory.GetFiles(folder, "pos-*.db").Length;
+                gate.Set(); Task.WaitAll(requests);
+                Check("Dua service dengan cache lama hanya membuat satu snapshot due", requests.All(t => t.Result.Success) &&
+                    requests.Count(t => t.Result.Performed) == 1 && Directory.GetFiles(folder, "pos-*.db").Length == countBefore + 1, "fresh persisted deduplication");
+            }
+            new SettingsRepository().BackupIntervalMinutes = 15;
+            clock.Now += TimeSpan.FromMinutes(15);
+            Check("Perubahan interval dari instance lain langsung terbaca", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
+                settings.BackupIntervalMinutes == 15, "refreshed schedule settings");
+            clock.Now += TimeSpan.FromMinutes(5); var manual = service.BackupNow();
+            Check("Backup manual menetapkan baseline interval baru", manual.Success && !service.RunScheduledBackupIfNeeded().Performed, manual.Message);
+            clock.Now += TimeSpan.FromMinutes(15);
+            Check("Interval pendek dapat membuat lebih dari satu backup sehari", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
+                Directory.GetFiles(folder, "pos-*.db").Length >= 4, "multiple daily snapshots");
+            new SettingsRepository().BackupFolder = secondFolder;
+            var reset = new SettingsRepository();
+            Check("Folder baru menghapus penanda jadwal lama secara atomik", reset.Get("backup.last_snapshot_utc") == "" && reset.BackupLastDate == "", "folder schedule reset");
+            Check("Folder baru segera mendapat snapshot tanpa menunggu interval", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
+                Directory.GetFiles(secondFolder, "pos-*.db").Length == 1, "new folder baseline");
+            clock.Now += TimeSpan.FromMinutes(15);
+            using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE settings SET value='invalid' WHERE key='backup.interval_minutes'"; cmd.ExecuteNonQuery();
+            }
+            var stamp = settings.Get("backup.last_snapshot_utc"); var invalid = service.RunScheduledBackupIfNeeded();
+            Check("Jadwal korup gagal jelas tanpa menggeser timestamp", !invalid.Success && invalid.Message.Contains("Interval") &&
+                settings.Get("backup.last_snapshot_utc") == stamp, invalid.Message);
+            settings.BackupIntervalMinutes = 15;
+            Check("Perbaikan konfigurasi mencoba ulang jadwal yang sudah due", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "retry due snapshot");
+            clock.Now += TimeSpan.FromMinutes(15);
+            var priorStamp = settings.Get("backup.last_snapshot_utc");
+            var priorCount = Directory.GetFiles(secondFolder, "pos-*.db").Length;
+            using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "CREATE TRIGGER unsupported_backup_trigger AFTER INSERT ON audit_logs BEGIN SELECT 1; END"; cmd.ExecuteNonQuery();
+            }
+            BackupResult invalidSnapshot;
+            try { invalidSnapshot = service.RunScheduledBackupIfNeeded(); }
+            finally
+            {
+                using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DROP TRIGGER unsupported_backup_trigger"; cmd.ExecuteNonQuery();
+            }
+            Check("Snapshot gagal validasi tidak menggeser jadwal sukses", !invalidSnapshot.Success && settings.Get("backup.last_snapshot_utc") == priorStamp &&
+                Directory.GetFiles(secondFolder, "pos-*.db").Length == priorCount, "snapshot failure keeps schedule");
+            Check("Snapshot gagal dapat dicoba ulang tanpa menunggu interval", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
+                Directory.GetFiles(secondFolder, "*.partial-*").Length == 0, "validation retry");
+            var blockedPath = Path.Combine(AppPaths.DataDirectory, "backup-path-is-file"); File.WriteAllText(blockedPath, "not a folder");
+            settings.BackupFolder = blockedPath;
+            var failed = service.RunScheduledBackupIfNeeded();
+            Check("Backup gagal tidak ditandai sudah berhasil", !failed.Success && settings.Get("backup.last_snapshot_utc") == "", failed.Message);
+            settings.BackupFolder = secondFolder;
+            Check("Folder diperbaiki dapat dicoba ulang langsung", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "folder retry");
+            clock.Now -= TimeSpan.FromHours(1);
+            Check("Jam mundur tidak menunda backup tanpa batas", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "clock rollback");
+            settings.Set("backup.last_snapshot_utc", "malformed");
+            Check("Timestamp rusak membuat baseline aman yang baru", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "invalid timestamp");
+
+            clock.Now += TimeSpan.FromMinutes(15);
+            var beforeExit = Directory.GetFiles(secondFolder, "pos-*.db").Length;
+            using (var exitScheduler = new BackupScheduler(service, settings)) exitScheduler.RunOnExit();
+            Check("Keluar aplikasi memeriksa interval meski sudah backup pada hari yang sama", Directory.GetFiles(secondFolder, "pos-*.db").Length == beforeExit + 1,
+                "exit interval schedule");
+
+            var legacy = new Dictionary<string, string> { ["backup.folder"] = folder,
+                ["backup.last_date"] = clock.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+            Check("Data lama tetap memakai harian sebelum baseline presisi", !BackupSchedule.IsDue(legacy, clock.Now, TimeZoneInfo.Utc) &&
+                BackupSchedule.IsDue(legacy, clock.Now.AddDays(1), TimeZoneInfo.Utc), "legacy date compatibility");
+            legacy["backup.interval_minutes"] = "15";
+            Check("Interval pendek pada data lama meminta baseline segera", BackupSchedule.IsDue(legacy, clock.Now, TimeZoneInfo.Utc), "legacy shorter interval");
+            legacy.Remove("backup.interval_minutes"); legacy["backup.last_snapshot_utc"] = clock.Now.ToString("O", CultureInfo.InvariantCulture);
+            legacy["backup.last_folder"] = folder.ToUpperInvariant() + Path.DirectorySeparatorChar;
+            Check("Default 24 jam memakai UTC dan normalisasi folder", !BackupSchedule.IsDue(legacy, clock.Now.AddHours(24).AddSeconds(-1), TimeZoneInfo.Utc) &&
+                BackupSchedule.IsDue(legacy, clock.Now.AddHours(24), TimeZoneInfo.Utc), "24-hour rolling schedule");
+            Check("Backup jadwal interval tetap lolos validasi restore", new RestoreService().Validate(Directory.GetFiles(secondFolder, "pos-*.db").Last()).IsValid,
+                "valid scheduled backup");
+        }
+        finally
+        {
+            settings.SetMany(original.Where(v => v.k is not ("backup.last_date" or "backup.last_snapshot_utc" or "backup.last_folder")).ToArray());
+            settings.SetMany(original.Where(v => v.k is "backup.last_date" or "backup.last_snapshot_utc" or "backup.last_folder").ToArray());
+        }
     }
 
     private static void TestAuditLogs(SettingsRepository settings)

@@ -152,7 +152,8 @@ public sealed class ProductRepository
             category.Transaction = tx;
             category.CommandText = "INSERT OR IGNORE INTO categories(name) SELECT $name WHERE $name <> ''";
             category.AddParam("$name", product.Category.Trim());
-            category.ExecuteNonQuery();
+            if (category.ExecuteNonQuery() == 1)
+                AuditLog.Write(conn, tx, "category.add", product.Category.Trim() + " (produk)");
         }
         AuditLog.Write(conn, tx, isNew ? "product.add" : "product.update",
             $"{product.Name.Trim()} ({product.Barcode.Trim()}), harga jual {product.SellPrice:N0}");
@@ -297,7 +298,8 @@ public sealed class ProductRepository
         foreach (var category in categories)
         {
             cName.Value = category;
-            insertCategory.ExecuteNonQuery();
+            if (insertCategory.ExecuteNonQuery() == 1)
+                AuditLog.Write(conn, tx, "category.add", category + " (impor)");
         }
 
         reportProgress?.Invoke(processed);
@@ -344,80 +346,83 @@ public sealed class ProductRepository
 
     public void EnsureCategory(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return;
-        using var conn = Db.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "INSERT OR IGNORE INTO categories(name) VALUES($name)";
-        cmd.AddParam("$name", name.Trim());
-        cmd.ExecuteNonQuery();
+        if (!string.IsNullOrWhiteSpace(name)) CreateCategory(name.Trim(), rejectDuplicate: false);
     }
 
     public void AddCategory(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new InvalidOperationException("Nama kategori wajib diisi.");
-        EnsureCategory(name);
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Nama kategori wajib diisi.");
+        CreateCategory(name.Trim(), rejectDuplicate: true);
+    }
+
+    private static void CreateCategory(string name, bool rejectDuplicate)
+    {
+        using var conn = Db.Open(); using var tx = conn.BeginTransaction();
+        using (var check = conn.CreateCommand())
+        {
+            check.Transaction = tx; check.CommandText = "SELECT id FROM categories WHERE name=$name COLLATE NOCASE";
+            check.AddParam("$name", name);
+            if (check.ExecuteScalar() is not null)
+            {
+                if (rejectDuplicate) throw new InvalidOperationException("Kategori sudah ada.");
+                return;
+            }
+        }
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "INSERT INTO categories(name) VALUES($name)"; cmd.AddParam("$name", name); cmd.ExecuteNonQuery();
+        AuditLog.Write(conn, tx, "category.add", name); tx.Commit();
+    }
+
+    private static (long Id, string Name) FindCategory(SqliteConnection conn, SqliteTransaction tx, string name)
+    {
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "SELECT id,name FROM categories WHERE name=$name COLLATE NOCASE ORDER BY CASE WHEN name=$name THEN 0 ELSE 1 END,id LIMIT 1";
+        cmd.AddParam("$name", name); using var reader = cmd.ExecuteReader();
+        if (!reader.Read()) throw new InvalidOperationException("Kategori tidak ditemukan. Muat ulang daftar kategori.");
+        return (reader.GetInt64(0), reader.GetString(1));
     }
 
     public void RenameCategory(string oldName, string newName)
     {
-        oldName = (oldName ?? "").Trim();
-        newName = (newName ?? "").Trim();
-        if (oldName.Length == 0 || newName.Length == 0)
-            throw new InvalidOperationException("Nama kategori lama dan baru wajib diisi.");
-        if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)) return;
-
-        using var conn = Db.Open();
-        using var tx = conn.BeginTransaction();
-
+        oldName = (oldName ?? "").Trim(); newName = (newName ?? "").Trim();
+        if (oldName.Length == 0 || newName.Length == 0) throw new InvalidOperationException("Nama kategori lama dan baru wajib diisi.");
+        using var conn = Db.Open(); using var tx = conn.BeginTransaction();
+        var category = FindCategory(conn, tx, oldName);
+        if (category.Name == newName) return;
         using (var check = conn.CreateCommand())
         {
             check.Transaction = tx;
-            check.CommandText = "SELECT id FROM categories WHERE name = $name COLLATE NOCASE AND name <> $old";
-            check.AddParam("$name", newName);
-            check.AddParam("$old", oldName);
-            if (check.ExecuteScalar() is not null)
-                throw new InvalidOperationException($"Kategori \"{newName}\" sudah ada.");
+            check.CommandText = "SELECT id FROM categories WHERE name=$name COLLATE NOCASE AND id<>$id";
+            check.AddParam("$name", newName); check.AddParam("$id", category.Id);
+            if (check.ExecuteScalar() is not null) throw new InvalidOperationException("Nama kategori sudah dipakai.");
         }
-
         using (var cmd = conn.CreateCommand())
         {
-            cmd.Transaction = tx;
-            cmd.CommandText = "UPDATE categories SET name = $new WHERE name = $old COLLATE NOCASE";
-            cmd.AddParam("$new", newName);
-            cmd.AddParam("$old", oldName);
-            cmd.ExecuteNonQuery();
+            cmd.Transaction = tx; cmd.CommandText = "UPDATE categories SET name=$new WHERE id=$id";
+            cmd.AddParam("$new", newName); cmd.AddParam("$id", category.Id); cmd.ExecuteNonQuery();
         }
-
         using (var cmd = conn.CreateCommand())
         {
-            cmd.Transaction = tx;
-            cmd.CommandText = "UPDATE products SET category = $new WHERE category = $old COLLATE NOCASE";
-            cmd.AddParam("$new", newName);
-            cmd.AddParam("$old", oldName);
-            cmd.ExecuteNonQuery();
+            cmd.Transaction = tx; cmd.CommandText = "UPDATE products SET category=$new WHERE category=$old";
+            cmd.AddParam("$new", newName); cmd.AddParam("$old", category.Name); cmd.ExecuteNonQuery();
         }
-
-        tx.Commit();
+        AuditLog.Write(conn, tx, "category.rename", $"#{category.Id}: {category.Name} -> {newName}"); tx.Commit();
     }
 
     public void DeleteCategory(string name)
     {
-        using var conn = Db.Open();
+        using var conn = Db.Open(); using var tx = conn.BeginTransaction();
+        var category = FindCategory(conn, tx, (name ?? "").Trim());
         using (var check = conn.CreateCommand())
         {
-            check.CommandText = "SELECT COUNT(*) FROM products WHERE category = $name COLLATE NOCASE";
-            check.AddParam("$name", name);
-            var count = Convert.ToInt64(check.ExecuteScalar() ?? 0L);
-            if (count > 0)
-                throw new InvalidOperationException(
-                    $"Kategori \"{name}\" masih dipakai oleh {count} produk. Pindahkan produknya terlebih dahulu.");
+            check.Transaction = tx; check.CommandText = "SELECT COUNT(*) FROM products WHERE category=$name COLLATE NOCASE";
+            check.AddParam("$name", category.Name);
+            if (Convert.ToInt64(check.ExecuteScalar()) > 0)
+                throw new InvalidOperationException("Kategori masih dipakai produk. Pindahkan produknya terlebih dahulu.");
         }
-
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM categories WHERE name = $name COLLATE NOCASE";
-        cmd.AddParam("$name", name);
-        cmd.ExecuteNonQuery();
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "DELETE FROM categories WHERE id=$id"; cmd.AddParam("$id", category.Id); cmd.ExecuteNonQuery();
+        AuditLog.Write(conn, tx, "category.delete", $"#{category.Id}: {category.Name}"); tx.Commit();
     }
 
     public void SetActive(long id, bool active)

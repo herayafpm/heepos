@@ -513,3 +513,26 @@ pencarian yang dipilih, sama seperti Enter. Tombol dinonaktifkan saat input koso
 Audit perubahan bisnis utama disimpan dalam transaksi yang sama; bila pencatatan
 tersebut gagal, perubahan data ikut dibatalkan. Audit operasional backup/auth dan
 aksi lain yang belum dipindahkan tetap memiliki kebijakan masing-masing.
+
+### Pengembangan setelah kandidat 1.2.2 (belum dipaketkan)
+
+Pengaturan Backup menyediakan **Interval backup otomatis (menit)**, 15-1440 menit,
+default **1440 menit / 24 jam**. Gunakan **Simpan Pengaturan Backup** untuk menerapkan
+jadwal tanpa langsung membuat snapshot; **Backup Sekarang** tetap tersedia dan memakai
+validasi settings yang sama. Kedua tindakan memerlukan PIN pemilik bila PIN aktif.
+
+Jadwal dihitung dari waktu snapshot sukses dalam UTC, diperiksa setiap menit selama
+aplikasi terbuka, saat mulai dan saat keluar. Backup manual menetapkan baseline baru.
+Perubahan interval dibaca dari database; kegagalan tidak memajukan waktu sukses,
+sehingga jadwal yang sudah due dapat dicoba ulang. Perubahan folder mereset penanda
+lama dan memicu backup ke lokasi baru. Untuk data lama yang hanya menyimpan tanggal,
+mode default mempertahankan perilaku harian sampai snapshot presisi pertama tersedia;
+interval yang lebih pendek membuat baseline segera. Jam mundur/timestamp rusak juga
+membuat baseline baru. Interval, durasi pekerjaan, aplikasi yang tidak berjalan dan
+kegagalan backup perlu diperhitungkan dalam target kehilangan data toko.
+
+Audit kategori mencakup tambah/rename/hapus serta kategori yang dibuat melalui
+produk/impor. Settings konfigurasi individual diaudit atomik; audit otomatis hanya
+menyimpan nama pengaturan, bukan nilainya. Metadata operasional dan secret tidak
+masuk audit konfigurasi otomatis. Perubahan ini memerlukan kandidat baru untuk dipakai
+melalui installer; paket 1.2.2 yang sudah dibangun tetap memiliki perilaku sebelumnya.

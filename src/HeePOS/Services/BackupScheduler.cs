@@ -8,7 +8,6 @@ namespace HeePOS.Services;
 public sealed class BackupScheduler : IDisposable
 {
     private readonly BackupService _backup;
-    private readonly SettingsRepository _settings;
     private readonly DispatcherTimer _timer;
     private readonly object _gate = new();
     private Task<BackupResult>? _inFlight;
@@ -16,8 +15,8 @@ public sealed class BackupScheduler : IDisposable
 
     public BackupScheduler(BackupService backup, SettingsRepository settings)
     {
-        _backup = backup; _settings = settings;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+        _backup = backup;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _timer.Tick += (_, _) => { _ = CheckNowAsync(); };
     }
 
@@ -41,7 +40,7 @@ public sealed class BackupScheduler : IDisposable
 
     private BackupResult RunBackup()
     {
-        try { return _backup.RunDailyBackupIfNeeded(); }
+        try { return _backup.RunScheduledBackupIfNeeded(); }
         catch (Exception ex)
         {
             AppLog.Error("backup", "Backup otomatis gagal", ex);
@@ -73,7 +72,7 @@ public sealed class BackupScheduler : IDisposable
         Task<BackupResult>? pending;
         lock (_gate) pending = _inFlight;
         pending?.GetAwaiter().GetResult();
-        if (_settings.BackupLastDate != DateTime.Today.ToString("yyyy-MM-dd")) RunBackup();
+        RunBackup();
     }
 
     public void Dispose() => Stop();

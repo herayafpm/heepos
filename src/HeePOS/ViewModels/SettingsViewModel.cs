@@ -33,6 +33,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private bool _autoPrint;
     private string _backupFolder = "";
     private string _backupQuota = "";
+    private string _backupIntervalMinutes = "1440";
     private string _backupUsage = "";
     private bool _cashEnabled;
     private bool _qrisEnabled;
@@ -71,6 +72,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         SaveReceiptCommand = new RelayCommand(SaveReceipt);
         ChooseBackupFolderCommand = new RelayCommand(ChooseBackupFolder);
         BackupNowCommand = new RelayCommand(BackupNow);
+        SaveBackupSettingsCommand = new RelayCommand(SaveBackupConfiguration);
         RestoreCommand = new RelayCommand(Restore);
         SavePaymentsCommand = new RelayCommand(SavePayments);
         AddAccountCommand = new RelayCommand(() => Accounts.Add(new PaymentAccount { Bank = "BCA" }));
@@ -105,6 +107,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand SaveReceiptCommand { get; }
     public RelayCommand ChooseBackupFolderCommand { get; }
     public RelayCommand BackupNowCommand { get; }
+    public RelayCommand SaveBackupSettingsCommand { get; }
     public RelayCommand RestoreCommand { get; }
     public RelayCommand SavePaymentsCommand { get; }
     public RelayCommand AddAccountCommand { get; }
@@ -143,6 +146,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public bool AutoPrint { get => _autoPrint; set => Set(ref _autoPrint, value); }
     public string BackupFolder { get => _backupFolder; set => Set(ref _backupFolder, value); }
     public string BackupQuota { get => _backupQuota; set => Set(ref _backupQuota, value); }
+    public string BackupIntervalMinutes { get => _backupIntervalMinutes; set => Set(ref _backupIntervalMinutes, value); }
     public string BackupUsage { get => _backupUsage; set => Set(ref _backupUsage, value); }
     public bool BackupRetentionEnabled { get => _backupRetentionEnabled; set => Set(ref _backupRetentionEnabled, value); }
     public string BackupRetentionDays { get => _backupRetentionDays; set => Set(ref _backupRetentionDays, value); }
@@ -226,6 +230,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         AutoPrint = _settings.AutoPrint;
         BackupFolder = _settings.BackupFolder;
         BackupQuota = _settings.BackupQuotaGb.ToString();
+        BackupIntervalMinutes = _settings.BackupIntervalMinutes.ToString();
         BackupRetentionEnabled = _settings.BackupRetentionEnabled;
         BackupRetentionDays = _settings.BackupRetentionDays.ToString();
         ReceiptLogoPath = _settings.ReceiptLogoPath;
@@ -329,8 +334,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         };
         if (dialog.ShowDialog() != true) return;
 
-        BackupFolder = dialog.FolderName;
         _settings.BackupFolder = dialog.FolderName;
+        BackupFolder = dialog.FolderName;
         UpdateBackupUsage();
         Status = "Folder backup disimpan.";
     }
@@ -338,18 +343,22 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private void BackupNow()
     {
         if (!_dialogs.RequireOwner()) return;
-        SaveBackupSettings();
-        var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Backup Data",
-            (progress, _) =>
-            {
-                progress.Report(new OperationProgress("Membuat dan memvalidasi backup..."));
-                return _backup.BackupNow();
-            }, allowCancellation: false);
-        if (result.Success)
-            _dialogs.Info(result.Message, "Backup");
-        else
-            _dialogs.Error(result.Message, "Backup");
-        UpdateBackupUsage();
+        try
+        {
+            SaveBackupSettings();
+            var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Backup Data",
+                (progress, _) =>
+                {
+                    progress.Report(new OperationProgress("Membuat dan memvalidasi backup..."));
+                    return _backup.BackupNow();
+                }, allowCancellation: false);
+            if (result.Success)
+                _dialogs.Info(result.Message, "Backup");
+            else
+                _dialogs.Error(result.Message, "Backup");
+            UpdateBackupUsage();
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Backup"); }
     }
 
     private void Restore()
@@ -395,6 +404,17 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         Application.Current.Shutdown();
     }
 
+    private void SaveBackupConfiguration()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            SaveBackupSettings(); UpdateBackupUsage();
+            Status = "Pengaturan backup disimpan.";
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Pengaturan Backup"); }
+    }
+
     private void SaveBackupSettings()
     {
         if (string.IsNullOrWhiteSpace(BackupFolder))
@@ -403,7 +423,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             throw new InvalidOperationException($"Kuota backup harus 1 sampai {BackupService.MaxQuotaGb} GB.");
         if (!int.TryParse(BackupRetentionDays, out var days) || days is < 1 or > 3650)
             throw new InvalidOperationException("Retensi backup harus 1 sampai 3650 hari.");
-        _settings.SetMany([("backup.folder", BackupFolder.Trim()), ("backup.quota_gb", quota),
+        if (!long.TryParse(BackupIntervalMinutes, out var interval) ||
+            interval is < BackupSchedule.MinIntervalMinutes or > BackupSchedule.MaxIntervalMinutes)
+            throw new InvalidOperationException("Interval backup harus 15 sampai 1440 menit.");
+        _settings.SetMany([("backup.folder", BackupFolder.Trim()), ("backup.interval_minutes", interval), ("backup.quota_gb", quota),
             ("backup.retention_enabled", BackupRetentionEnabled), ("backup.retention_days", days)],
             "Pengaturan backup diperbarui");
     }
@@ -622,9 +645,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             "Pilih Logo Toko");
         if (path is null) return;
 
-        _settings.ReceiptLogoPath = path;
+        _settings.SetMany([("receipt.logo_path", path)], "Logo struk diperbarui");
         ReceiptLogoPath = path;
-        _settings.AddAudit("settings.saved", "Logo struk diperbarui");
         Status = "Logo struk disimpan.";
     }
 
@@ -632,9 +654,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     {
         if (!_dialogs.RequireOwner()) return;
         if (!_dialogs.Confirm("Hapus logo dari struk?", "Logo Struk")) return;
-        _settings.ReceiptLogoPath = "";
+        _settings.SetMany([("receipt.logo_path", "")], "Logo struk dihapus");
         ReceiptLogoPath = "";
-        _settings.AddAudit("settings.saved", "Logo struk dihapus");
         Status = "Logo struk dihapus.";
     }
 
@@ -683,8 +704,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         };
         if (dialog.ShowDialog() != true) return;
 
-        UpdateSource = dialog.FolderName;
         _settings.UpdateSourceFolder = dialog.FolderName;
+        UpdateSource = dialog.FolderName;
         Status = "Folder pembaruan disimpan.";
     }
 

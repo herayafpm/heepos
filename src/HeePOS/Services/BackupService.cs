@@ -19,16 +19,32 @@ public sealed class BackupService
     public const long MaxQuotaGb = long.MaxValue / (1024L * 1024L * 1024L);
     private static readonly object BackupLock = new();
     private readonly SettingsRepository _settings;
+    private readonly TimeProvider _clock;
 
-    public BackupService(SettingsRepository settings) => _settings = settings;
-
-    public BackupResult RunDailyBackupIfNeeded()
+    public BackupService(SettingsRepository settings, TimeProvider? clock = null)
     {
-        lock (BackupLock)
+        _settings = settings; _clock = clock ?? TimeProvider.System;
+    }
+
+    public BackupResult RunDailyBackupIfNeeded() => RunScheduledBackupIfNeeded();
+
+    public BackupResult RunScheduledBackupIfNeeded()
+    {
+        try
         {
-            if (_settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"))
-                return new BackupResult { Performed = false, Success = true };
-            return BackupNow();
+            lock (BackupLock)
+            {
+                using var databaseLease = DatabaseAccess.Acquire(exclusive: false);
+                var options = _settings.GetSnapshot(refresh: true);
+                if (!BackupSchedule.IsDue(options, _clock.GetUtcNow(), _clock.LocalTimeZone))
+                    return new BackupResult { Performed = false, Success = true };
+                return CreateBackup();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("backup", "Jadwal backup gagal diperiksa", ex);
+            return new BackupResult { Warning = true, Message = "Backup otomatis gagal: " + ex.Message };
         }
     }
 
@@ -46,7 +62,7 @@ public sealed class BackupService
             if (DatabaseAccess.RestartRequired)
                 throw new InvalidOperationException("Buka ulang aplikasi setelah restore sebelum membuat backup.");
             using var databaseLease = DatabaseAccess.Acquire(exclusive: false);
-            var options = _settings.GetSnapshot();
+            var options = _settings.GetSnapshot(refresh: true);
             string Read(string key, string fallback = "") => options.TryGetValue(key, out var value) ? value : fallback;
             var folder = Read("backup.folder", AppPaths.DefaultBackupFolder);
             var quotaGb = long.TryParse(Read("backup.quota_gb"), out var configuredQuota) ? configuredQuota : 200;
@@ -79,6 +95,7 @@ public sealed class BackupService
             if (File.Exists(target))
                 target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
             staging = target + ".partial-" + Guid.NewGuid().ToString("N");
+            var snapshotUtc = _clock.GetUtcNow();
             using (var source = Db.Open())
             using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
                 { DataSource = staging, Pooling = false }.ToString()))
@@ -101,12 +118,17 @@ public sealed class BackupService
             var percent = (double)used / quotaBytes * 100;
             var message = $"Backup tersimpan: {target}";
             var warning = percent >= 80;
-            try { _settings.BackupLastDate = DateTime.Today.ToString("yyyy-MM-dd"); }
+            try
+            {
+                _settings.SetMany([("backup.last_date", _clock.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                    ("backup.last_snapshot_utc", snapshotUtc.ToString("O", CultureInfo.InvariantCulture)),
+                    ("backup.last_folder", BackupSchedule.NormalizeFolder(folder))]);
+            }
             catch (Exception ex)
             {
                 warning = true;
-                AppLog.Error("backup", "Backup tersimpan tetapi status harian gagal disimpan", ex);
-                message += "\nStatus backup harian gagal disimpan; backup berikutnya dapat dijalankan ulang.";
+                AppLog.Error("backup", "Backup tersimpan tetapi status jadwal gagal disimpan", ex);
+                message += "\nStatus jadwal backup gagal disimpan; backup berikutnya dapat dijalankan ulang.";
             }
             if (pruned > 0)
                 message += $"\n{pruned:N0} backup lama dihapus sesuai retensi {retentionDays:N0} hari.";

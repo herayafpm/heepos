@@ -231,7 +231,7 @@
                         <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="BACKUP OTOMATIS" Style="{StaticResource SectionTitleText}" />
-                                <TextBlock Text="Backup dibuat sekali sehari saat aplikasi dibuka, dicek setiap 30 menit, dan saat aplikasi ditutup."
+                                <TextBlock Text="Backup mengikuti interval dari snapshot sukses terakhir. Jadwal diperiksa saat aplikasi dibuka, setiap menit, dan saat aplikasi ditutup."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
                                 <TextBlock Text="Folder backup" Style="{StaticResource FieldLabelText}" />
                                 <Grid>
@@ -274,9 +274,16 @@
                                         <TextBox Text="{Binding BackupRetentionDays, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="30" />
                                     </StackPanel>
                                 </Grid>
-                                <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}"
-                                        HorizontalAlignment="Left" Margin="0,14,0,0"
-                                        Command="{Binding BackupNowCommand}" />
+                                <StackPanel Margin="0,12,0,0">
+                                    <TextBlock Text="Interval backup otomatis (menit)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Width="180" HorizontalAlignment="Left" Text="{Binding BackupIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Text="15-1440 menit; 60 = 1 jam, 1440 = 24 jam. Simpan untuk menerapkan jadwal baru."
+                                               Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <WrapPanel Margin="0,14,0,0">
+                                    <Button Content="Simpan Pengaturan Backup" Command="{Binding SaveBackupSettingsCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,0,8" />
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
 
