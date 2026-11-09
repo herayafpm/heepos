@@ -163,8 +163,10 @@ public sealed class ProductRepository
     /// agar ribuan baris tidak membuka koneksi/commit satu per satu.
     /// Produk dengan Id 0 akan ditambahkan; produk dengan Id &gt; 0 akan diperbarui tanpa mengubah stok.
     /// </summary>
-    public void SaveBatch(IReadOnlyCollection<Product> items)
+    public void SaveBatch(IReadOnlyCollection<Product> items, CancellationToken cancellationToken = default,
+        Action<int>? reportProgress = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (items.Count == 0) return;
 
         using var conn = Db.Open();
@@ -226,8 +228,14 @@ public sealed class ProductRepository
 
         var categories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        var pendingIds = new List<(Product Product, long Id)>();
+        var processed = 0;
         foreach (var product in items)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (processed % 50 == 0) reportProgress?.Invoke(processed);
+            cancellationToken.ThrowIfCancellationRequested();
+            processed++;
             var barcode = product.Barcode.Trim();
             var name = product.Name.Trim();
             var category = product.Category.Trim();
@@ -249,15 +257,16 @@ public sealed class ProductRepository
                 iUpdated.Value = now;
                 insert.ExecuteNonQuery();
 
-                product.Id = Convert.ToInt64(lastId.ExecuteScalar() ?? 0L);
+                var insertedId = Convert.ToInt64(lastId.ExecuteScalar() ?? 0L);
+                pendingIds.Add((product, insertedId));
                 if (product.Stock != 0)
                 {
-                    mProduct.Value = product.Id;
+                    mProduct.Value = insertedId;
                     mDelta.Value = product.Stock;
                     mCost.Value = product.CostPrice;
                     mNow.Value = now;
                     movement.ExecuteNonQuery();
-                    StockBatchLedger.Add(conn, tx, product.Id, product.Stock, product.CostPrice);
+                    StockBatchLedger.Add(conn, tx, insertedId, product.Stock, product.CostPrice);
                 }
             }
             else
@@ -288,7 +297,10 @@ public sealed class ProductRepository
             insertCategory.ExecuteNonQuery();
         }
 
+        reportProgress?.Invoke(processed);
+        cancellationToken.ThrowIfCancellationRequested();
         tx.Commit();
+        foreach (var entry in pendingIds) entry.Product.Id = entry.Id;
     }
 
     public List<string> GetCategories()

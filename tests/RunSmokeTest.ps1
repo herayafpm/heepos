@@ -15,32 +15,43 @@ $desktopRoot = Join-Path $env:ProgramFiles 'dotnet/shared/Microsoft.WindowsDeskt
 $desktop = Get-ChildItem $desktopRoot -Directory | Where-Object Name -Like '10.*' |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (-not $desktop) { throw '.NET 10 Windows Desktop runtime tidak ditemukan.' }
-$loadedAssemblies = @{}
-[Runtime.Loader.AssemblyLoadContext]::Default.add_Resolving(
-    [Func[Runtime.Loader.AssemblyLoadContext,Reflection.AssemblyName,Reflection.Assembly]] {
-        param($context, $name)
-        if ($loadedAssemblies.ContainsKey($name.Name)) { return $loadedAssemblies[$name.Name] }
-        foreach ($folder in @($testBin, $desktop.FullName)) {
-            $candidate = Join-Path $folder ($name.Name + '.dll')
-            if (Test-Path -LiteralPath $candidate) {
-                $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($candidate))
-                $loadedAssemblies[$name.Name] = $assembly
-                return $assembly
-            }
+# Resolution callbacks may run without a PowerShell runspace on worker threads.
+Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Runtime.InteropServices;
+using System.Collections.Concurrent;
+public static class HeePosSmokeAssemblyLoader
+{
+    private static string[] folders;
+    private static IntPtr sqlite;
+    private static readonly ConcurrentDictionary<string, Assembly> loaded = new();
+    public static void Install(string bin, string desktop)
+    {
+        folders = new[] { bin, desktop };
+        AssemblyLoadContext.Default.Resolving += Resolve;
+        sqlite = NativeLibrary.Load(Path.Combine(bin, "runtimes/win-x64/native/e_sqlite3.dll"));
+        foreach (var name in new[] { "SQLitePCLRaw.core", "SQLitePCLRaw.provider.e_sqlite3", "SQLitePCLRaw.batteries_v2" })
+            NativeLibrary.SetDllImportResolver(Load(name), ResolveNative);
+    }
+    private static IntPtr ResolveNative(string name, Assembly assembly, DllImportSearchPath? path)
+        => name == "e_sqlite3" ? sqlite : IntPtr.Zero;
+    private static Assembly Resolve(AssemblyLoadContext context, AssemblyName name)
+    {
+        if (loaded.TryGetValue(name.Name, out var cached)) return cached;
+        foreach (var folder in folders)
+        {
+            var file = Path.Combine(folder, name.Name + ".dll");
+            if (File.Exists(file)) return loaded.GetOrAdd(name.Name, _ => Assembly.Load(File.ReadAllBytes(file)));
         }
-        return $null
-    })
-$nativeSqlite = [Runtime.InteropServices.NativeLibrary]::Load((Join-Path $testBin 'runtimes/win-x64/native/e_sqlite3.dll'))
-foreach ($assemblyName in @('SQLitePCLRaw.core','SQLitePCLRaw.provider.e_sqlite3','SQLitePCLRaw.batteries_v2')) {
-    $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $testBin ($assemblyName + '.dll'))))
-    $loadedAssemblies[$assemblyName] = $assembly
-    [Runtime.InteropServices.NativeLibrary]::SetDllImportResolver($assembly,
-        [Runtime.InteropServices.DllImportResolver] {
-            param($name, $assembly, $searchPath)
-            if ($name -eq 'e_sqlite3') { return $nativeSqlite }
-            return [IntPtr]::Zero
-        })
+        return null;
+    }
+    public static Assembly Load(string name) => Resolve(AssemblyLoadContext.Default, new AssemblyName(name));
 }
-$smokeAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $testBin 'SmokeTest.dll')))
+'@
+[HeePosSmokeAssemblyLoader]::Install($testBin, $desktop.FullName)
+$smokeAssembly = [HeePosSmokeAssemblyLoader]::Load('SmokeTest')
 $testExit = $smokeAssembly.EntryPoint.Invoke($null, [object[]]@(,[string[]]$TestArguments))
 exit $testExit

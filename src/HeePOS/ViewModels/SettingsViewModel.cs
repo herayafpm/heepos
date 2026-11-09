@@ -79,7 +79,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         UseQrisPayloadCommand = new RelayCommand(UseQrisPayload);
         RemoveQrisCommand = new RelayCommand(RemoveQris);
         PreviewQrisAmountCommand = new RelayCommand(PreviewQrisAmount);
-        EnablePinCommand = new RelayCommand(EnablePin, () => !PinEnabled);
+        EnablePinCommand = new RelayCommand(EnablePin, () => !PinEnabled || _auth.HasPendingSupportRecovery);
         DisablePinCommand = new RelayCommand(DisablePin, () => PinEnabled);
         ResetPinTotpCommand = new RelayCommand(ResetPinTotp, () => PinEnabled);
         SupportResetCommand = new RelayCommand(SupportReset);
@@ -201,7 +201,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
     }
-    public string SecurityStatus => PinEnabled
+    public string PinSetupLabel => _auth.HasPendingSupportRecovery ? "Lanjutkan Pemulihan PIN" : "Aktifkan PIN + Authenticator";
+    public string SecurityStatus => _auth.HasPendingSupportRecovery
+        ? "Pemulihan belum selesai. Lanjutkan setup PIN sebelum token kedaluwarsa; PIN lama masih berlaku."
+        : PinEnabled
         ? (_auth.HasTotp ? "PIN aktif, authenticator terdaftar." : "PIN aktif, authenticator tidak terbaca.")
         : "PIN belum diaktifkan. Tindakan sensitif tidak meminta PIN.";
 
@@ -262,6 +265,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(SecurityStatus));
         OnPropertyChanged(nameof(InstallId));
         OnPropertyChanged(nameof(SupportConfigured));
+        OnPropertyChanged(nameof(PinSetupLabel));
+        OnPropertyChanged(nameof(SecurityStatus));
+        EnablePinCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(ChangelogText));
         OnPropertyChanged(nameof(VersionLabel));
         UpdateBackupUsage();
@@ -523,7 +529,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void EnablePin()
     {
-        var dialog = new PinSetupWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        var dialog = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = System.Windows.Application.Current.MainWindow };
         if (dialog.ShowDialog() == true)
         {
             Refresh();
@@ -554,10 +560,11 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void SupportReset()
     {
+        if (_auth.HasPendingSupportRecovery) { EnablePin(); return; }
         var dialog = new SupportResetWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
         if (dialog.ShowDialog() != true) return;
 
-        var setup = new PinSetupWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        var setup = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = System.Windows.Application.Current.MainWindow };
         if (setup.ShowDialog() == true)
         {
             Refresh();
@@ -565,8 +572,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         }
         else
         {
-            _dialogs.Info("Token sudah terverifikasi. Silakan aktifkan PIN baru lewat tombol " +
-                          "\"Aktifkan PIN + Authenticator\" sebelum menutup aplikasi.", "Bantuan Reset");
+            Refresh();
+            _dialogs.Info("Pemulihan belum selesai. Gunakan Lanjutkan Pemulihan PIN di Pengaturan; " +
+                          "setup dapat dilanjutkan setelah aplikasi dibuka ulang selama token belum kedaluwarsa.", "Bantuan Reset");
         }
     }
 

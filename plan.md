@@ -75,8 +75,11 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
   dan saldo kas yang overflow menggagalkan transaksi.
 - [x] Debounce pencarian kasir 200 ms (Enter scanner tetap langsung), binding pencarian
   produk/stok 250 ms, filter SQL dan katalog 100 baris per halaman. Performa diuji ulang.
-- [ ] Pekerjaan berat pada latar dengan progress/cancel; offset katalog pada data sangat
-  besar masih perlu profil tambahan. Pencarian substring masih dapat memindai tabel.
+- [x] Impor Excel berjalan pada worker dengan dialog progres modal dan pembatalan
+  kooperatif sebelum commit. Pembatalan rollback produk, batch stok dan kategori;
+  ID baru diterbitkan sesudah commit sehingga batch dapat dicoba ulang.
+- [ ] Backup/laporan/ekspor berat masih perlu pekerjaan latar. Offset katalog pada data
+  sangat besar perlu profil tambahan; pencarian substring masih dapat memindai tabel.
 - [x] Validasi ulang status/harga/biaya produk di dalam transaksi checkout; bila berubah, batalkan
   seluruh transaksi dan minta hapus/scan ulang barang, tanpa menagih total baru secara diam-diam.
 - [x] Skema 5: unique partial index satu shift Open, pemeriksaan buka/tutup dan saldo dalam
@@ -93,12 +96,19 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
 - [x] TOTP: lima percobaan gagal mengunci dua menit; counter dan konsumsi kode dibaca/
   diperbarui dalam transaksi SQLite, bertahan lintas instance/restart. Reset PIN beserta
   konsumsi kode atomik, dan PIN invalid tidak menghabiskan kode.
-- [ ] Recovery token/setup yang dapat dilanjutkan dan prosedur migrasi authenticator.
+- [x] Token bantuan dikonsumsi atomik menjadi izin setup yang dilindungi DPAPI dan
+  mengikuti kedaluwarsa token asli. Setup dapat dilanjutkan setelah dialog/aplikasi
+  ditutup; PIN lama tetap berlaku sampai pengganti berhasil disimpan. Izin dihapus
+  dalam transaksi yang sama dengan penggantian PIN/authenticator. Prosedur migrasi
+  perangkat/akun Windows dan authenticator didokumentasikan di README.
 - [x] Riwayat stok difilter per produk sebelum LIMIT; stok dan transaksi memakai navigasi
   100 baris dengan cursor ID. Filter tanggal transaksi menggunakan batas akhir eksklusif
   agar pecahan detik terakhir hari tetap masuk. Pagination bukan snapshot lintas halaman;
   gunakan Muat Ulang/Cari untuk memuat perubahan baru.
-- [ ] Harga PO tidak terbawa dari produk sebelumnya; aturan simpan qty/harga draf.
+- [x] Pilihan produk PO selalu menyegarkan harga/qty; duplikat dengan harga berbeda
+  ditolak dengan instruksi edit baris. Grid harus commit tanpa validation error sebelum
+  simpan, nilai negatif/overflow ditolak. Repository menolak produk duplikat/nonaktif,
+  status awal bukan Draft, dan menerbitkan ID/nomor hanya sesudah commit.
 - [ ] Tombol tambah scan, kebijakan transaksi total nol, sequence nomor melebihi empat digit.
 - [ ] Audit perubahan penting dalam transaksi, observabilitas dan penanganan exception.
 - [ ] CI, build/dependency yang reproducible, serta pemisahan domain dari ViewModel/repository besar.
@@ -158,3 +168,11 @@ Verifikasi TOTP/pagination/pencarian: 309 pemeriksaan fungsional lulus. Uji beba
 halaman transaksi, laporan, backup besar dan validasi restore. Hasil lokal sebelum
 perapian query cursor: katalog 11 ms, filter 13 ms, transaksi 16–24 ms; angka bukan
 jaminan untuk perangkat toko. Source tetap skema 5 dan installer belum dibangun ulang.
+
+Verifikasi pemulihan/PO/impor latar: 333 pemeriksaan lulus. Mencakup token bantuan
+serentak, izin terenkripsi yang bertahan lintas instance, kedaluwarsa/replay, rollback
+setup saat audit gagal, pilihan/duplikat harga PO, retry PO setelah rollback, pembatalan
+parsing dan transaksi impor, retry batch serta dispatcher UI yang tetap memproses event.
+Runner PowerShell memakai resolver C# agar pemuatan assembly/native aman dari worker
+thread. Uji beban ulang 10.000 produk / 50.000 transaksi juga lulus; build seluruh solusi
+0 warning/error. Installer kandidat 1.2.1 tetap belum mencakup source skema 5 ini.

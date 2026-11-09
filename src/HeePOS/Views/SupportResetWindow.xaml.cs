@@ -37,14 +37,13 @@ public partial class SupportResetWindow : Window
             return;
         }
 
-        var result = _auth.ApplySupportToken(TokenBox.Text);
-        if (!result.Success)
+        try
         {
-            ErrorText.Text = result.Message;
-            return;
+            var result = _auth.ApplySupportToken(TokenBox.Text);
+            if (!result.Success) { ErrorText.Text = result.Message; return; }
+            DialogResult = true;
         }
-
-        DialogResult = true;
+        catch (Exception ex) { ErrorText.Text = ex.Message; }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

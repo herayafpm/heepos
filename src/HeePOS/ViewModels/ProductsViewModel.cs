@@ -159,7 +159,8 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
         try
         {
-            var result = _excel.Import(path);
+            var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Impor Produk",
+                (progress, cancellation) => _excel.Import(path, cancellation, progress));
             Refresh();
             SelectedProduct = null;
 
@@ -170,6 +171,10 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
                 message += "\n\nCatatan:\n" + string.Join("\n", result.Notes);
 
             _dialogs.Info(message, "Hasil Impor Excel");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Impor dibatalkan. Tidak ada perubahan produk yang disimpan.";
         }
         catch (Exception ex)
         {

@@ -11,6 +11,9 @@
 - TOTP membatasi lima percobaan gagal dengan jeda dua menit yang bertahan setelah aplikasi dibuka ulang; konsumsi kode bersamaan hanya berhasil sekali. Reset PIN dan konsumsi kode disimpan atomik.
 - Riwayat stok difilter per produk sebelum pembatasan baris; stok dan transaksi memiliki navigasi halaman. Katalog produk memakai filter SQL dan pagination.
 - Pencarian diberi debounce; Enter scanner tetap langsung memproses query terbaru. Filter tanggal transaksi mencakup pecahan detik terakhir hari.
+- Setup PIN melalui token bantuan dapat dilanjutkan setelah batal/restart hingga token kedaluwarsa, tanpa menonaktifkan PIN lama sebelum pengganti tersimpan.
+- Harga PO disegarkan saat produk berubah; draf memvalidasi edit grid, duplikat harga, produk nonaktif dan overflow. Kegagalan simpan tidak meninggalkan ID/nomor PO palsu di memori.
+- Impor Excel berjalan di latar dengan progres dan pembatalan sebelum commit; rollback mencakup stok/batch/kategori, dan batch aman dicoba ulang.
 - Source ini belum masuk installer kandidat 1.2.1 (skema 4).
 
 ## [1.2.1] - 09 November 2026

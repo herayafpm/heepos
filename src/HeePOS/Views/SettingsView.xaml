@@ -306,7 +306,7 @@
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,12" />
 
                                 <WrapPanel>
-                                    <Button Content="Aktifkan PIN + Authenticator" Style="{StaticResource PrimaryButton}"
+                                    <Button Content="{Binding PinSetupLabel}" Style="{StaticResource PrimaryButton}"
                                             Command="{Binding EnablePinCommand}" Margin="0,0,6,6" />
                                     <Button Content="Reset PIN dengan Authenticator" Command="{Binding ResetPinTotpCommand}"
                                             Margin="0,0,6,6" />

@@ -81,6 +81,9 @@ internal static class Program
             TestTotpLockout(settings);
             TestHistoryPaging(settings);
             TestSupportToken(settings);
+            TestResumableRecovery(settings);
+            TestPurchaseDraftEditing();
+            TestCancelableImport();
             TestBackup(settings);
             TestReceipt(settings);
             TestRestore(settings);
@@ -259,6 +262,7 @@ internal static class Program
         {
             var app = new HeePOS.App();
             app.InitializeComponent();
+            app.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
         }
         var opname = new HeePOS.Views.StockOpnameDialog(new[] { product }, new StockOpnameRepository(), dialogs);
         var grid = (System.Windows.Controls.DataGrid)opname.FindName("RowsGrid");
@@ -1481,6 +1485,191 @@ internal static class Program
 
         var replay = auth.ApplySupportToken(token);
         Check("Token bantuan sekali pakai", !replay.Success, "token bisa dipakai ulang");
+    }
+
+    private static void TestResumableRecovery(SettingsRepository settings)
+    {
+        var keys = new[] { "pin.hash", "pin.enabled", "pin.failed_count", "pin.locked_until", "totp.secret", "totp.last_step",
+            "totp.failed_count", "totp.locked_until", "support.nonce", "support.nonce_at", "support.recovery_token", "support.recovery_nonce" };
+        var original = keys.Select(k => (k, (object)settings.Get(k))).ToArray();
+        using var rsa = RSA.Create(2048);
+        var verifier = new SupportTokenService(rsa.ExportSubjectPublicKeyInfoPem());
+        var auth = new AuthService(settings, verifier);
+        var oldPinHash = settings.PinHash;
+        var request = auth.CreateSupportRequest();
+        Check("Permintaan bantuan tetap sama setelah dialog dibuka ulang", request == new AuthService(new SettingsRepository(), verifier).CreateSupportRequest(), "stable request");
+        using var requestData = JsonDocument.Parse(SupportTokenService.Base64UrlDecode(request));
+        var nonce = requestData.RootElement.GetProperty("nonce").GetString()!;
+        string Token(long expiry)
+        {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new { installId = settings.InstallId, nonce, exp = expiry });
+            return SupportTokenService.Base64UrlEncode(payload) + "." + SupportTokenService.Base64UrlEncode(
+                rsa.SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
+        }
+        var token = Token(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
+        using var gate = new ManualResetEventSlim(false);
+        var attempts = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+        {
+            var concurrent = new AuthService(new SettingsRepository(), verifier); gate.Wait(); return concurrent.ApplySupportToken(token).Success;
+        })).ToArray();
+        gate.Set(); Task.WaitAll(attempts);
+        Check("Token bantuan bersamaan hanya diterima sekali", attempts.Count(t => t.Result) == 1, "atomic nonce consumption");
+        var fresh = new SettingsRepository();
+        var resumed = new AuthService(fresh, verifier);
+        Check("Setup bantuan dapat dilanjutkan setelah restart", resumed.HasPendingSupportRecovery && fresh.PinHash == oldPinHash &&
+            fresh.Get("support.recovery_token") != token, "persistent protected recovery");
+        var receipt = new ReceiptService(fresh);
+        var vm = new SettingsViewModel(fresh, resumed, new BackupService(fresh), new DialogService(resumed, receipt, fresh));
+        Check("Pengaturan menyediakan tombol lanjut pemulihan saat PIN aktif", vm.EnablePinCommand.CanExecute(null) &&
+            vm.PinSetupLabel.Contains("Lanjutkan"), "resume command");
+        var secret = resumed.GenerateTotpSecret();
+        var code = TotpService.ComputeCode(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+        using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "CREATE TRIGGER reject_recovery BEFORE INSERT ON audit_logs WHEN NEW.action='pin.reset.support.completed' BEGIN SELECT RAISE(ABORT,'injected recovery failure'); END";
+            cmd.ExecuteNonQuery();
+        }
+        var failed = false;
+        try { resumed.CompleteSupportRecovery("4321", secret, code); }
+        catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
+        finally
+        {
+            using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DROP TRIGGER reject_recovery"; cmd.ExecuteNonQuery();
+        }
+        Check("Setup bantuan gagal mempertahankan PIN dan izin lanjut", failed && resumed.HasPendingSupportRecovery &&
+            new SettingsRepository().PinHash == oldPinHash, "recovery rollback");
+        resumed.CompleteSupportRecovery("4321", secret, code);
+        Check("Setup bantuan selesai mengganti PIN dan menghabiskan izin", resumed.VerifyPin("4321") &&
+            resumed.GetTotpSecret() == secret && !resumed.HasPendingSupportRecovery &&
+            !resumed.ApplySupportToken(token).Success, "recovery completion");
+        var rejected = false;
+        try { resumed.CompleteSupportRecovery("9999", secret, code); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check("Izin setup bantuan tidak dapat dipakai ulang", rejected && resumed.VerifyPin("4321"), "grant replay rejected");
+        var expired = Token(DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds());
+        fresh.SetMany([("support.recovery_nonce", nonce), ("support.recovery_token", Convert.ToBase64String(
+            ProtectedData.Protect(Encoding.UTF8.GetBytes(expired), null, DataProtectionScope.CurrentUser)))]);
+        rejected = false;
+        try { resumed.CompleteSupportRecovery("9999", secret, code); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check("Izin pemulihan mengikuti kedaluwarsa token asli", !resumed.HasPendingSupportRecovery && rejected && resumed.VerifyPin("4321"), "expired grant");
+        settings.SetMany(original);
+    }
+
+    private static void TestPurchaseDraftEditing()
+    {
+        var products = new ProductRepository();
+        var suppliers = new SupplierRepository();
+        var supplier = new Supplier { Name = "Draf PO Supplier" }; suppliers.Save(supplier);
+        var first = new Product { Barcode = "DRAFT-FIRST", Name = "Draf first", SellPrice = 10, CostPrice = 5 };
+        var second = new Product { Barcode = "DRAFT-SECOND", Name = "Draf second", SellPrice = 30, CostPrice = 20 };
+        products.Save(first); products.Save(second);
+        var orders = new PurchaseOrderRepository();
+        var dialog = new HeePOS.Views.PurchaseOrderDialog(null, new[] { supplier }, new[] { first, second }, orders);
+        var selection = (System.Windows.Controls.ComboBox)dialog.FindName("ProductBox");
+        var cost = (System.Windows.Controls.TextBox)dialog.FindName("CostBox");
+        var qty = (System.Windows.Controls.TextBox)dialog.FindName("QtyBox");
+        var error = (System.Windows.Controls.TextBlock)dialog.FindName("ErrorText");
+        var add = (System.Windows.Controls.Button)dialog.FindName("AddLineButton");
+        cost.Text = "999"; selection.SelectedItem = second;
+        Check("Harga PO mengikuti produk baru yang dipilih", Money.TryParse(cost.Text, out var current) && current == 20 && qty.Text == "1", "cost selection reset");
+        qty.Text = "2"; add.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Check("Tambah baris PO memakai harga produk terpilih", dialog.Lines.Single().UnitCost == 20 && dialog.Lines.Single().Qty == 2, "draft added");
+        selection.SelectedItem = second; qty.Text = "1"; cost.Text = "30";
+        add.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Check("Duplikat PO dengan harga berbeda tidak diabaikan diam-diam", dialog.Lines.Single().Qty == 2 &&
+            dialog.Lines.Single().UnitCost == 20 && error.Text.Contains("berbeda"), "duplicate price rejected");
+        cost.Text = "20"; add.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Check("Duplikat PO dengan harga sama menjumlahkan qty", dialog.Lines.Single().Qty == 3, "merge quantity");
+        var line = dialog.Lines.Single();
+        var rejected = false;
+        try { line.Qty = -1; } catch (ArgumentOutOfRangeException) { rejected = true; }
+        Check("Edit negatif draf tidak mengubah qty lama", rejected && line.Qty == 3, "negative edit");
+        rejected = false;
+        try { line.UnitCost = long.MaxValue; } catch (OverflowException) { rejected = true; }
+        Check("Edit overflow draf tidak mengubah harga lama", rejected && line.UnitCost == 20, "overflow edit");
+        dialog.Close();
+        var po = new PurchaseOrder { SupplierId = supplier.Id, Items = { new PurchaseOrderItem
+            { ProductId = first.Id, Barcode = first.Barcode, Name = first.Name, Qty = 2, UnitCost = 5 } } };
+        using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "CREATE TRIGGER reject_po BEFORE INSERT ON purchase_order_items BEGIN SELECT RAISE(ABORT,'injected PO failure'); END";
+            cmd.ExecuteNonQuery();
+        }
+        var failed = false;
+        try { orders.Save(po); } catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
+        finally
+        {
+            using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DROP TRIGGER reject_po"; cmd.ExecuteNonQuery();
+        }
+        Check("PO gagal tidak menerbitkan ID atau nomor yang sudah rollback", failed && po.Id == 0 && string.IsNullOrEmpty(po.Number), "PO object rollback");
+        orders.Save(po);
+        Check("PO setelah gagal dapat disimpan ulang", po.Id > 0 && orders.GetById(po.Id)!.Items.Count == 1 && po.Total == 10, "PO retry");
+        var duplicate = new PurchaseOrder { SupplierId = supplier.Id, Items = { po.Items[0], po.Items[0] } };
+        rejected = false;
+        try { orders.Save(duplicate); } catch (InvalidOperationException) { rejected = true; }
+        Check("Repository menolak produk duplikat dalam PO", rejected && duplicate.Id == 0, "repository duplicate");
+        var inactive = new PurchaseOrder { SupplierId = supplier.Id, Items = { new PurchaseOrderItem
+            { ProductId = second.Id, Qty = 1, UnitCost = 20 } } };
+        products.SetActive(second.Id, false); rejected = false;
+        try { orders.Save(inactive); } catch (InvalidOperationException) { rejected = true; }
+        Check("Repository menolak produk nonaktif pada draf PO", rejected && inactive.Id == 0, "inactive product");
+    }
+
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
+
+    private static void TestCancelableImport()
+    {
+        var products = new ProductRepository();
+        var items = Enumerable.Range(0, 60).Select(i => new Product { Barcode = "CANCEL-BATCH-" + i,
+            Name = "Cancel batch " + i, Category = "Cancel category", SellPrice = 10, Stock = 2, CostPrice = 5 }).ToArray();
+        using var cancellation = new CancellationTokenSource();
+        var canceled = false;
+        try { products.SaveBatch(items, cancellation.Token, n => { if (n >= 50) cancellation.Cancel(); }); }
+        catch (OperationCanceledException) { canceled = true; }
+        Check("Batal batch rollback produk, stok dan kategori", canceled && items.All(p => p.Id == 0) &&
+            products.GetByBarcode("CANCEL-BATCH-0") is null && !products.GetCategories().Contains("Cancel category"), "batch cancellation rollback");
+        products.SaveBatch(items);
+        Check("Batch yang dibatalkan dapat dicoba ulang", items.All(p => p.Id > 0) && products.GetBatches(items[0].Id).Sum(b => b.QtyRemaining) == 2,
+            "batch retry");
+        var path = Path.Combine(AppPaths.DataDirectory, "cancel-import.xlsx");
+        ExcelService.WriteTemplate(path);
+        using (var book = new XLWorkbook(path))
+        {
+            var sheet = book.Worksheet(1); sheet.Cell(2, 1).Value = "CANCEL-EXCEL-NEW";
+            book.SaveAs(path);
+        }
+        using var parseCancellation = new CancellationTokenSource();
+        canceled = false;
+        try { new ExcelService(products).Import(path, parseCancellation.Token, new InlineProgress<OperationProgress>(p =>
+            { if (p.Message.StartsWith("Memeriksa")) parseCancellation.Cancel(); })); }
+        catch (OperationCanceledException) { canceled = true; }
+        Check("Batal parsing Excel tidak menyimpan produk", canceled && products.GetByBarcode("CANCEL-EXCEL-NEW") is null, "parse cancellation");
+        using var commitCancellation = new CancellationTokenSource(); canceled = false;
+        try { new ExcelService(products).Import(path, commitCancellation.Token, new InlineProgress<OperationProgress>(p =>
+            { if (p.Percent is >= 99) commitCancellation.Cancel(); })); }
+        catch (OperationCanceledException) { canceled = true; }
+        Check("Batal sebelum commit Excel rollback seluruh produk", canceled && products.GetByBarcode("CANCEL-EXCEL-NEW") is null, "commit cancellation");
+        var completed = new ExcelService(products).Import(path, progress: new InlineProgress<OperationProgress>(p =>
+            { if (p.Percent == 100) throw new OperationCanceledException("late progress cancellation"); }));
+        Check("Pembatalan setelah commit tidak menyembunyikan hasil impor", completed.Added == 1 &&
+            products.GetByBarcode("CANCEL-EXCEL-NEW") is not null, "commit wins cancellation");
+        var uiThread = Environment.CurrentManagedThreadId;
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        using var uiPumped = new ManualResetEventSlim(false);
+        var worker = HeePOS.Views.BackgroundOperationWindow.Run(null, "Uji Impor Latar", (progress, token) =>
+        {
+            progress.Report(new OperationProgress("Uji dispatcher", 10));
+            dispatcher.BeginInvoke(new Action(() => uiPumped.Set()));
+            return (Thread: Environment.CurrentManagedThreadId, Pumped: uiPumped.Wait(TimeSpan.FromSeconds(3)));
+        });
+        Check("Operasi latar tidak memblokir dispatcher UI", worker.Thread != uiThread && worker.Pumped,
+            $"ui={uiThread}, worker={worker.Thread}, pumped={worker.Pumped}");
     }
 
     private static void TestBackup(SettingsRepository settings)

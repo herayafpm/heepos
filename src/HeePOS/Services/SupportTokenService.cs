@@ -55,6 +55,8 @@ public sealed class SupportTokenService
 
     public SupportTokenResult Verify(string token, string installId, string expectedNonce)
     {
+        if (string.IsNullOrWhiteSpace(expectedNonce))
+            return SupportTokenResult.Fail("Permintaan reset sudah dipakai atau tidak tersedia.");
         if (!IsConfigured)
             return SupportTokenResult.Fail("Kunci publik bantuan tidak ditemukan. Hubungi pembuat aplikasi.");
 

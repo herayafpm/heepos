@@ -1,6 +1,7 @@
 using System.IO;
 using ClosedXML.Excel;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 
 namespace HeePOS.Services;
@@ -57,10 +58,14 @@ public sealed class ExcelService
         workbook.SaveAs(path);
     }
 
-    public ImportResult Import(string path)
+    public ImportResult Import(string path, CancellationToken cancellationToken = default,
+        IProgress<OperationProgress>? progress = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(new OperationProgress("Membaca file Excel..."));
         var result = new ImportResult();
         using var workbook = new XLWorkbook(path);
+        cancellationToken.ThrowIfCancellationRequested();
         var sheet = workbook.Worksheets.FirstOrDefault()
                     ?? throw new InvalidOperationException("File Excel tidak memiliki worksheet.");
 
@@ -97,6 +102,10 @@ public sealed class ExcelService
 
         for (var row = 2; row <= lastRow; row++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (row % 50 == 0 || row == 2 || row == lastRow)
+                progress?.Report(new OperationProgress($"Memeriksa baris {row:N0} dari {lastRow:N0}...",
+                    (int)((long)row * 50 / Math.Max(1, lastRow))));
             var barcode = sheet.Cell(row, barcodeCol).GetString().Trim();
             var name = sheet.Cell(row, nameCol).GetString().Trim();
             if (barcode.Length == 0 && name.Length == 0) continue;
@@ -180,7 +189,14 @@ public sealed class ExcelService
             }
         }
 
-        _products.SaveBatch(toSave);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(new OperationProgress("Menyimpan produk...", 50));
+        _products.SaveBatch(toSave, cancellationToken, count =>
+            progress?.Report(new OperationProgress($"Menyimpan produk {count:N0} dari {toSave.Count:N0}...",
+                50 + (int)((long)count * 49 / Math.Max(1, toSave.Count)))));
+        // After commit, report success even if cancellation arrives during cleanup.
+        try { progress?.Report(new OperationProgress("Impor selesai.", 100)); }
+        catch (Exception ex) { AppLog.Error("import", "Impor tersimpan; pelaporan progres akhir gagal", ex); }
 
         try
         {

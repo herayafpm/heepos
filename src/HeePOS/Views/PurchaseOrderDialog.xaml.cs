@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Windows.Controls;
 using System.Windows;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
@@ -22,7 +23,9 @@ public sealed class PoDraftLine : ObservableObject
         get => _qty;
         set
         {
-            if (!Set(ref _qty, Math.Max(0, value))) return;
+            if (value < 0) throw new ArgumentOutOfRangeException(nameof(Qty), "Qty tidak boleh negatif.");
+            _ = checked(value * _unitCost);
+            if (!Set(ref _qty, value)) return;
             OnPropertyChanged(nameof(Total));
         }
     }
@@ -32,7 +35,9 @@ public sealed class PoDraftLine : ObservableObject
         get => _unitCost;
         set
         {
-            if (!Set(ref _unitCost, Math.Max(0, value))) return;
+            if (value < 0) throw new ArgumentOutOfRangeException(nameof(UnitCost), "Harga beli tidak boleh negatif.");
+            _ = checked(_qty * value);
+            if (!Set(ref _unitCost, value)) return;
             OnPropertyChanged(nameof(Total));
         }
     }
@@ -119,10 +124,10 @@ public partial class PurchaseOrderDialog : Window
     {
         if (ProductBox.SelectedItem is Product product)
         {
-            if (string.IsNullOrWhiteSpace(CostBox.Text))
-                CostBox.Text = product.CostPrice > 0 ? product.CostPrice.ToString("N0") : "";
-            if (string.IsNullOrWhiteSpace(QtyBox.Text)) QtyBox.Text = "1";
+            CostBox.Text = product.CostPrice.ToString("N0");
+            QtyBox.Text = "1";
         }
+        else { CostBox.Text = ""; QtyBox.Text = ""; }
     }
 
     private void AddLine_Click(object sender, RoutedEventArgs e)
@@ -144,23 +149,27 @@ public partial class PurchaseOrderDialog : Window
             return;
         }
 
-        var line = Lines.FirstOrDefault(l => l.ProductId == product.Id);
-        if (line is not null)
+        try
         {
-            line.Qty += qty;
-        }
-        else
-        {
-            line = new PoDraftLine
+            var line = Lines.FirstOrDefault(l => l.ProductId == product.Id);
+            if (line is not null)
             {
-                ProductId = product.Id,
-                Barcode = product.Barcode,
-                Name = product.Name,
-                Qty = qty,
-                UnitCost = cost
-            };
-            line.PropertyChanged += Line_PropertyChanged;
-            Lines.Add(line);
+                if (line.UnitCost != cost)
+                    throw new InvalidOperationException("Barang sudah ada dengan harga berbeda. Ubah harga pada baris yang ada terlebih dahulu.");
+                line.Qty = checked(line.Qty + qty);
+            }
+            else
+            {
+                line = new PoDraftLine { ProductId = product.Id, Barcode = product.Barcode,
+                    Name = product.Name, Qty = qty, UnitCost = cost };
+                line.PropertyChanged += Line_PropertyChanged;
+                Lines.Add(line);
+            }
+        }
+        catch (Exception ex) when (ex is OverflowException or InvalidOperationException)
+        {
+            ErrorText.Text = ex is OverflowException ? "Jumlah atau total PO terlalu besar." : ex.Message;
+            return;
         }
 
         QtyBox.Text = "1";
@@ -186,13 +195,31 @@ public partial class PurchaseOrderDialog : Window
     }
 
     private void UpdateTotal()
-        => TotalText.Text = Money.Format(Lines.Sum(l => l.Total));
+    {
+        try { TotalText.Text = Money.Format(Lines.Sum(l => l.Total)); }
+        catch (OverflowException)
+        {
+            TotalText.Text = "Total terlalu besar";
+            ErrorText.Text = "Kurangi qty atau harga; total PO melebihi batas nominal.";
+        }
+    }
+
+    private static bool HasValidationErrors(DependencyObject node)
+    {
+        if (Validation.GetHasError(node)) return true;
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+            if (HasValidationErrors(System.Windows.Media.VisualTreeHelper.GetChild(node, i))) return true;
+        return false;
+    }
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             ErrorText.Text = "";
+            if (!ItemsGrid.CommitEdit(DataGridEditingUnit.Cell, true) ||
+                !ItemsGrid.CommitEdit(DataGridEditingUnit.Row, true) || HasValidationErrors(ItemsGrid))
+                throw new InvalidOperationException("Perbaiki nilai qty atau harga yang tidak valid pada tabel sebelum menyimpan.");
             if (SupplierBox.SelectedItem is not Supplier supplier)
                 throw new InvalidOperationException("Pilih pemasok terlebih dahulu.");
             if (Lines.Count == 0)
@@ -200,7 +227,7 @@ public partial class PurchaseOrderDialog : Window
             if (Lines.Any(l => l.Qty <= 0 || l.UnitCost <= 0))
                 throw new InvalidOperationException("Qty dan harga beli harus lebih dari nol.");
 
-            var po = _existing ?? new PurchaseOrder();
+            var po = new PurchaseOrder { Id = _existing?.Id ?? 0, Number = _existing?.Number ?? "", Status = "Draft" };
             po.SupplierId = supplier.Id;
             po.OrderDate = OrderDatePicker.SelectedDate ?? DateTime.Today;
             po.ExpectedDate = ExpectedDatePicker.SelectedDate;

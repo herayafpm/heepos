@@ -130,7 +130,8 @@ public sealed class AuthService
     public void SetTotpSecret(string secret)
     {
         var protectedValue = ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), null, DataProtectionScope.CurrentUser);
-        _settings.SetMany([("totp.secret", Convert.ToBase64String(protectedValue)), ("totp.last_step", "")]);
+        _settings.SetMany([("totp.secret", Convert.ToBase64String(protectedValue)), ("totp.last_step", ""),
+            ("support.recovery_token", ""), ("support.recovery_nonce", "")]);
     }
 
     public string? GetTotpSecret()
@@ -194,7 +195,7 @@ public sealed class AuthService
 
         var protectedSecret = ProtectedData.Protect(Encoding.UTF8.GetBytes(totpSecret), null, DataProtectionScope.CurrentUser);
         _settings.SetMany([("pin.hash", BuildPinHash(pin)), ("pin.failed_count", 0), ("pin.locked_until", ""),
-            ("totp.secret", Convert.ToBase64String(protectedSecret)), ("totp.last_step", ""), ("pin.enabled", true)],
+            ("totp.secret", Convert.ToBase64String(protectedSecret)), ("totp.last_step", ""), ("pin.enabled", true), ("support.recovery_token", ""), ("support.recovery_nonce", "")],
             "PIN dan authenticator diaktifkan", "pin.enabled");
     }
 
@@ -203,7 +204,7 @@ public sealed class AuthService
         // Validate the new PIN first; persist its hash and consume the code in one transaction.
         var hash = BuildPinHash(newPin);
         if (!ValidateTotpAttempt(code, onSuccess: [("pin.hash", hash), ("pin.enabled", true),
-                ("pin.failed_count", 0), ("pin.locked_until", "")],
+                ("pin.failed_count", 0), ("pin.locked_until", ""), ("support.recovery_token", ""), ("support.recovery_nonce", "")],
                 auditDetail: "PIN direset menggunakan authenticator"))
             throw new InvalidOperationException(TotpErrorMessage);
     }
@@ -220,31 +221,75 @@ public sealed class AuthService
     public void DisablePin()
     {
         _settings.SetMany([("pin.enabled", false), ("pin.hash", ""), ("totp.secret", ""),
-            ("totp.last_step", ""), ("pin.failed_count", 0), ("pin.locked_until", "")],
+            ("totp.last_step", ""), ("pin.failed_count", 0), ("pin.locked_until", ""), ("support.recovery_token", ""), ("support.recovery_nonce", "")],
             "PIN dinonaktifkan", "pin.disabled");
+    }
+
+    public bool HasPendingSupportRecovery => RecoveryIsValid(key => _settings.Get(key));
+
+    private bool RecoveryIsValid(Func<string, string> read)
+    {
+        var token = UnprotectSecret(read("support.recovery_token"));
+        return token is not null && _supportTokens.Verify(token, read("install.id"), read("support.recovery_nonce")).Success;
     }
 
     public string CreateSupportRequest()
     {
         if (!_supportTokens.IsConfigured)
             throw new InvalidOperationException("Kunci publik bantuan tidak tersedia di aplikasi ini.");
-
-        var nonce = SupportTokenService.Base64UrlEncode(RandomNumberGenerator.GetBytes(18));
-        _settings.SetMany([("support.nonce", nonce), ("support.nonce_at", Db.Iso(DateTime.Now))]);
-        return SupportTokenService.CreateRequestCode(_settings.InstallId, nonce);
+        string request = "";
+        _settings.UpdateMany(state =>
+        {
+            string Read(string key) => state.TryGetValue(key, out var value) ? value : "";
+            var nonce = Read("support.nonce");
+            if (!string.IsNullOrEmpty(nonce) && DateTime.TryParse(Read("support.nonce_at"), out var created) &&
+                created <= DateTime.Now && created > DateTime.Now.AddDays(-1))
+            {
+                request = SupportTokenService.CreateRequestCode(Read("install.id"), nonce);
+                return [];
+            }
+            nonce = SupportTokenService.Base64UrlEncode(RandomNumberGenerator.GetBytes(18));
+            request = SupportTokenService.CreateRequestCode(Read("install.id"), nonce);
+            return [("support.nonce", nonce), ("support.nonce_at", Db.Iso(DateTime.Now)),
+                ("support.recovery_token", ""), ("support.recovery_nonce", "")];
+        });
+        return request;
     }
 
     public string PendingSupportNonce => _settings.Get("support.nonce");
 
     public SupportTokenResult ApplySupportToken(string token)
     {
-        var result = _supportTokens.Verify(token, _settings.InstallId, PendingSupportNonce);
-        if (result.Success)
+        var result = SupportTokenResult.Fail("Token bantuan tidak dapat digunakan.");
+        _settings.UpdateMany(state =>
         {
-            _settings.SetMany([("support.nonce", ""), ("support.nonce_at", "")],
-                "Token bantuan reset PIN diverifikasi", "pin.reset.support");
-        }
+            string Read(string key) => state.TryGetValue(key, out var value) ? value : "";
+            var nonce = Read("support.nonce");
+            result = _supportTokens.Verify(token, Read("install.id"), nonce);
+            if (!result.Success) return [];
+            var protectedToken = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
+            return [("support.nonce", ""), ("support.nonce_at", ""),
+                ("support.recovery_token", Convert.ToBase64String(protectedToken)), ("support.recovery_nonce", nonce)];
+        });
+        if (result.Success) Audit("pin.reset.support", "Token diverifikasi; setup PIN baru dapat dilanjutkan sampai token kedaluwarsa");
         return result;
+    }
+
+    public void CompleteSupportRecovery(string pin, string secret, string confirmCode)
+    {
+        var hash = BuildPinHash(pin);
+        if (!ValidateEnrollmentCode(secret, confirmCode))
+            throw new InvalidOperationException(TotpErrorMessage);
+        var protectedSecret = ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), null, DataProtectionScope.CurrentUser);
+        _settings.UpdateMany(state =>
+        {
+            string Read(string key) => state.TryGetValue(key, out var value) ? value : "";
+            if (!RecoveryIsValid(Read))
+                throw new InvalidOperationException("Izin pemulihan tidak tersedia atau kedaluwarsa. Minta token bantuan baru.");
+            return [("pin.hash", hash), ("pin.enabled", true), ("pin.failed_count", 0), ("pin.locked_until", ""),
+                ("totp.secret", Convert.ToBase64String(protectedSecret)), ("totp.last_step", ""),
+                ("support.recovery_token", ""), ("support.recovery_nonce", "")];
+        }, "PIN dan authenticator baru disimpan; izin pemulihan selesai", "pin.reset.support.completed");
     }
 
     private void Audit(string action, string detail)

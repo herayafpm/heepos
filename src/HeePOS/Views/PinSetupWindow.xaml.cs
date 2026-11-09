@@ -7,13 +7,15 @@ namespace HeePOS.Views;
 public partial class PinSetupWindow : Window
 {
     private readonly AuthService _auth;
+    private readonly bool _supportRecovery;
     private string _pin = "";
     private string _secret = "";
 
-    public PinSetupWindow(AuthService auth)
+    public PinSetupWindow(AuthService auth, bool supportRecovery = false)
     {
         InitializeComponent();
         _auth = auth;
+        _supportRecovery = supportRecovery;
         Loaded += (_, _) => PinBox.Focus();
     }
 
@@ -74,7 +76,8 @@ public partial class PinSetupWindow : Window
                 return;
             }
 
-            _auth.EnablePin(_pin, _secret, CodeBox.Text);
+            if (_supportRecovery) _auth.CompleteSupportRecovery(_pin, _secret, CodeBox.Text);
+            else _auth.EnablePin(_pin, _secret, CodeBox.Text);
             DialogResult = true;
         }
         catch (Exception ex)

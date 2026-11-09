@@ -64,7 +64,13 @@ public sealed class PurchaseOrderRepository
             throw new InvalidOperationException("Harga beli tidak boleh negatif.");
 
         var isNew = po.Id == 0;
-        po.Total = po.Items.Sum(i => i.Qty * i.UnitCost);
+        if (isNew && !string.IsNullOrWhiteSpace(po.Status) && po.Status != "Draft")
+            throw new InvalidOperationException("PO baru harus berstatus draf.");
+        if (po.Items.Select(i => i.ProductId).Distinct().Count() != po.Items.Count)
+            throw new InvalidOperationException("Gabungkan baris produk yang sama sebelum menyimpan PO.");
+        var orderId = po.Id;
+        var number = po.Number;
+        var total = po.Items.Sum(i => checked(i.Qty * i.UnitCost));
         var now = Db.Iso(DateTime.Now);
 
         using var conn = Db.Open();
@@ -79,9 +85,16 @@ public sealed class PurchaseOrderRepository
                 throw new InvalidOperationException("Pemasok tidak ditemukan atau nonaktif.");
         }
 
+        foreach (var line in po.Items)
+        {
+            var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId);
+            if (product is null || !product.IsActive)
+                throw new InvalidOperationException($"Produk {line.Name} tidak ditemukan atau nonaktif.");
+        }
+
         if (isNew)
         {
-            po.Number = NextNumber(conn, tx);
+            number = NextNumber(conn, tx);
             using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
@@ -89,24 +102,24 @@ public sealed class PurchaseOrderRepository
                     received_at, note, total, created_at, updated_at)
                 VALUES($number, $supplier, $status, $order, $expected, NULL, $note, $total, $now, $now)
                 """;
-            cmd.AddParam("$number", po.Number);
+            cmd.AddParam("$number", number);
             cmd.AddParam("$supplier", po.SupplierId);
             cmd.AddParam("$status", string.IsNullOrWhiteSpace(po.Status) ? "Draft" : po.Status);
             cmd.AddParam("$order", Db.Iso(po.OrderDate == default ? DateTime.Now : po.OrderDate));
             cmd.AddParam("$expected", po.ExpectedDate.HasValue
                 ? Db.Iso(po.ExpectedDate.Value.Date) : null);
             cmd.AddParam("$note", po.Note.Trim());
-            cmd.AddParam("$total", po.Total);
+            cmd.AddParam("$total", total);
             cmd.AddParam("$now", now);
             cmd.ExecuteNonQuery();
-            po.Id = Convert.ToInt64(LastId(conn, tx));
+            orderId = Convert.ToInt64(LastId(conn, tx));
         }
         else
         {
             using var check = conn.CreateCommand();
             check.Transaction = tx;
             check.CommandText = "SELECT status FROM purchase_orders WHERE id = $id";
-            check.AddParam("$id", po.Id);
+            check.AddParam("$id", orderId);
             var status = check.ExecuteScalar()?.ToString();
             if (status is null) throw new InvalidOperationException("PO tidak ditemukan.");
             if (status != "Draft")
@@ -124,14 +137,14 @@ public sealed class PurchaseOrderRepository
             cmd.AddParam("$expected", po.ExpectedDate.HasValue
                 ? Db.Iso(po.ExpectedDate.Value.Date) : null);
             cmd.AddParam("$note", po.Note.Trim());
-            cmd.AddParam("$total", po.Total);
+            cmd.AddParam("$total", total);
             cmd.AddParam("$now", now);
-            cmd.AddParam("$id", po.Id);
+            cmd.AddParam("$id", orderId);
             cmd.ExecuteNonQuery();
             using var delete = conn.CreateCommand();
             delete.Transaction = tx;
             delete.CommandText = "DELETE FROM purchase_order_items WHERE purchase_order_id = $id";
-            delete.AddParam("$id", po.Id);
+            delete.AddParam("$id", orderId);
             delete.ExecuteNonQuery();
         }
 
@@ -151,7 +164,7 @@ public sealed class PurchaseOrderRepository
         var pTotal = item.Parameters.Add("$total", SqliteType.Integer);
         foreach (var line in po.Items)
         {
-            pPo.Value = po.Id;
+            pPo.Value = orderId;
             pProduct.Value = line.ProductId;
             pBarcode.Value = line.Barcode;
             pName.Value = line.Name;
@@ -162,7 +175,8 @@ public sealed class PurchaseOrderRepository
         }
 
         tx.Commit();
-        Audit(isNew ? "po.add" : "po.update", $"{po.Number} · {po.Total:N0}");
+        po.Id = orderId; po.Number = number; po.Total = total; po.Status = "Draft";
+        Audit(isNew ? "po.add" : "po.update", $"{number} · {total:N0}");
     }
 
     public void SetStatus(long id, string status)

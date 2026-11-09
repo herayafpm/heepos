@@ -228,6 +228,20 @@ Jika authenticator hilang, pemilik meminta bantuan kepada pembuat aplikasi:
 3. Kirim token yang dihasilkan. Token berlaku 24 jam dan hanya bisa dipakai sekali.
 4. Pemilik memasukkan token, lalu membuat PIN baru dan mendaftarkan authenticator baru.
 
+Pada source setelah kandidat 1.2.1, membatalkan setup tidak menghabiskan izin pemulihan.
+Gunakan **Lanjutkan Pemulihan PIN** di Pengaturan, termasuk setelah aplikasi dibuka ulang,
+sebelum token asli kedaluwarsa. PIN lama tetap berlaku selama setup belum selesai.
+Permintaan bantuan yang dibuka ulang dalam 24 jam mempertahankan kode permintaan yang sama.
+Jika izin kedaluwarsa, buat permintaan baru dan minta token baru.
+
+Untuk mengganti ponsel ketika PIN masih diketahui, buka **Ganti Authenticator**, daftarkan
+QR pada perangkat baru, lalu konfirmasi kode dari perangkat baru sebelum menghapus akun
+lama. Secret authenticator dan izin pemulihan lokal dilindungi DPAPI untuk akun Windows
+saat ini. Memindahkan database ke akun Windows/PC lain tidak otomatis memindahkan kunci
+DPAPI; gunakan PIN pemilik untuk mendaftarkan authenticator baru. Jika PIN juga hilang,
+gunakan Bantuan Reset pada perangkat tujuan. Setelah restore backup lama, periksa kembali
+status keamanan karena backup juga membawa pengaturan keamanan pada waktu snapshot.
+
 **Penting:** file `tools/SupportKey/support-key.private.pem` adalah kunci privat pembuat aplikasi.
 Jangan pernah membagikannya atau menyertakannya dalam paket aplikasi. Cadangkan file tersebut di
 tempat aman. Aplikasi hanya membawa kunci publik `Resources/support-public.pem`.
@@ -445,3 +459,15 @@ mati mendadak, bukan pemutusan listrik fisik pada hardware/drive.
 Jika Smart App Control memblokir hasil build yang belum ditandatangani, tes dapat dijalankan
 melalui host PowerShell 7 yang memuat assembly dari memori; prosedur internal ini tidak diperlukan
 di komputer toko yang Smart App Control-nya tidak aktif.
+
+### Perubahan source setelah kandidat 1.2.1
+
+Impor Excel menampilkan progres dan berjalan di latar. Tombol Batalkan meminta
+pembatalan kooperatif; saat pembacaan awal workbook oleh pustaka Excel, aplikasi
+menunggu tahap tersebut selesai sebelum membatalkan. Pembatalan sebelum commit
+membatalkan seluruh perubahan impor; jika commit sudah selesai, hasil tetap dilaporkan
+berhasil. Dialog modal menahan pengeditan lewat jendela utama selama impor.
+
+Pada draf PO, memilih produk lain memuat ulang harga beli dan qty. Jika produk yang
+sama ditambahkan dengan harga berbeda, ubah harga baris yang sudah ada terlebih dahulu;
+harga tidak diganti diam-diam. Nilai grid yang tidak valid harus diperbaiki sebelum simpan.
