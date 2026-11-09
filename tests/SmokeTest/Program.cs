@@ -2279,7 +2279,9 @@ internal static class Program
         using var signingKey = RSA.Create(2048);
         var folder = Path.Combine(temp, "update-src");
         Directory.CreateDirectory(folder);
-        var installer = Path.Combine(folder, "HeePOS-Setup-1.2.2.exe");
+        var currentVersion = Version.Parse(AppInfo.Version);
+        var nextVersion = new Version(currentVersion.Major, currentVersion.Minor, currentVersion.Build + 1).ToString();
+        var installer = Path.Combine(folder, $"HeePOS-Setup-{nextVersion}.exe");
         File.WriteAllBytes(installer, new byte[] { 1, 2, 3, 4, 5 });
         var sha = UpdateService.ComputeSha256(installer);
 
@@ -2297,10 +2299,10 @@ internal static class Program
         }
 
         var service = new UpdateService(settings, signingKey.ExportSubjectPublicKeyInfoPem());
-        WriteManifest("1.2.2", sha);
+        WriteManifest(nextVersion, sha);
         var available = service.Check(folder);
         Check("Pembaruan baru terdeteksi", available.Success && available.Available, available.Message);
-        Check("Versi pembaruan terbaca", available.NewVersion == "1.2.2", available.NewVersion);
+        Check("Versi pembaruan terbaca", available.NewVersion == nextVersion, available.NewVersion);
         Check("Lokasi installer pembaruan",
             string.Equals(available.InstallerPath, Path.GetFullPath(installer), StringComparison.OrdinalIgnoreCase),
             available.InstallerPath);
@@ -2327,7 +2329,7 @@ internal static class Program
 
         var empty = service.Check(Path.Combine(temp, "folder-tidak-ada"));
         Check("Folder pembaruan hilang ditolak", !empty.Success, empty.Message);
-        WriteManifest("1.2.2", sha);
+        WriteManifest(nextVersion, sha);
         var staged = service.StageVerifiedPackage(available);
         Check("Salinan paket bertanda tangan diverifikasi sebelum pemasangan", UpdateService.ComputeSha256(staged) == sha, staged);
         File.Delete(staged); Directory.Delete(Path.GetDirectoryName(staged)!);
@@ -2338,29 +2340,29 @@ internal static class Program
         File.WriteAllBytes(installer, new byte[] { 1, 2, 3, 4, 5 });
         File.Delete(Path.Combine(folder, "update.json.sig"));
         Check("Manifest tanpa tanda tangan ditolak", !service.Check(folder).Success, "unsigned");
-        WriteManifest("1.2.2", sha);
+        WriteManifest(nextVersion, sha);
         File.AppendAllText(Path.Combine(folder, "update.json"), " ");
         Check("Manifest berubah ditolak", !service.Check(folder).Success, "tampered");
-        WriteManifest("1.2.2", sha);
+        WriteManifest(nextVersion, sha);
         Check("Kunci pengujian tidak dipercaya aplikasi produksi", !new UpdateService(settings).Check(folder).Success, "wrong key");
         foreach (var file in new[] { "../update-src-evil/setup.exe", "..\\setup.exe", @"C:\setup.exe", "setup.exe:payload", "sub/setup.exe" })
         {
-            WriteManifest("1.2.2", sha, file);
+            WriteManifest(nextVersion, sha, file);
             Check("Path installer keluar folder ditolak", !service.Check(folder).Success, file);
         }
-        WriteManifest("1.2.2", "");
+        WriteManifest(nextVersion, "");
         Check("Checksum tetap wajib walaupun manifest ditandatangani", !service.Check(folder).Success, "missing hash");
         var forgedRejected = false;
         try { service.StageVerifiedPackage(new UpdateCheckResult { Success = true, Available = true, InstallerPath = installer,
-            NewVersion = "1.2.2", Sha256 = sha }); } catch (Exception) { forgedRejected = true; }
+            NewVersion = nextVersion, Sha256 = sha }); } catch (Exception) { forgedRejected = true; }
         Check("Hasil pemeriksaan palsu tidak melewati verifikasi staging", forgedRejected, "forged result");
     }
 
     private static void TestChangelog()
     {
-        Check("Versi aplikasi terpusat", AppInfo.Version == "1.2.1", AppInfo.Version);
+        Check("Versi aplikasi terpusat", AppInfo.Version == typeof(AppInfo).Assembly.GetName().Version!.ToString(3), AppInfo.Version);
         var changelog = AppInfo.GetChangelog();
-        Check("Changelog terbaca", changelog.Contains("Riwayat Perubahan") && changelog.Contains("1.2.1"),
+        Check("Changelog terbaca", changelog.Contains("Riwayat Perubahan") && changelog.Contains($"## [{AppInfo.Version}]"),
             changelog.Length.ToString());
     }
 

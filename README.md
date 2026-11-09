@@ -86,7 +86,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.1.exe
+installer\output\HeePOS-Setup-1.2.2.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -96,7 +96,7 @@ dicadangkan otomatis ke `%LOCALAPPDATA%\HeePOS\sebelum-restore-*` sebelum digant
 Instalasi senyap dengan restore:
 
 ```powershell
-.\HeePOS-Setup-1.2.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.2.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -119,13 +119,13 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.1** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.2** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
 {
-  "version": "1.2.1",
-  "file": "HeePOS-Setup-1.2.1.exe",
+  "version": "1.2.2",
+  "file": "HeePOS-Setup-1.2.2.exe",
   "sha256": "isi-dengan-hash-sha256-file-installer",
   "notes": "Ringkasan perubahan versi ini."
 }
@@ -142,7 +142,7 @@ Langkah pemakaian:
 Catatan:
 
 - `sha256` dan `update.json.sig` wajib; checksum/signature yang tidak cocok ditolak.
-- Versi baru harus lebih tinggi daripada versi terpasang (misalnya `1.2.0` menjadi `1.2.1`).
+- Versi baru harus lebih tinggi daripada versi terpasang (misalnya `1.2.0` menjadi `1.2.2`).
 - Pemeriksaan otomatis saat aplikasi dibuka dapat dimatikan di tab Tentang.
 - Installer dan aplikasi belum ditandatangani. Jika **Smart App Control** aktif, Windows dapat
   memblokir installer pembaruan; lihat bagian Smart App Control di bawah.
@@ -188,7 +188,7 @@ Kolom yang dikenali (urutan bebas): `Barcode`, `Nama`, `Kategori`, `Satuan`, `Ha
 | `Esc` | Bersihkan kolom scan |
 | `Delete` | Hapus barang terpilih (saat fokus bukan di kotak teks) |
 
-Pada source pengembangan setelah kandidat 1.2.1, Produk/Stok/Riwayat memakai
+Pada kandidat 1.2.2, Produk/Stok/Riwayat memakai
 halaman berisi maksimal 100 baris dengan tombol Sebelumnya/Berikutnya. Pencarian
 produk dan stok menggunakan filter SQL; pencarian kasir diberi jeda 200 ms,
 sedangkan Enter scanner tetap langsung diproses. Gunakan Muat Ulang/Cari untuk
@@ -196,7 +196,7 @@ memuat perubahan data baru; navigasi halaman tidak mengunci snapshot database.
 
 ## PIN, authenticator, dan bantuan reset
 
-Pada source setelah kandidat 1.2.1, lima percobaan TOTP gagal mengunci verifikasi
+Pada kandidat 1.2.2, lima percobaan TOTP gagal mengunci verifikasi
 selama dua menit. Batas ini tersimpan di database dan tetap berlaku setelah dialog
 atau aplikasi dibuka ulang. Reset PIN dan konsumsi kode disimpan bersama; kode yang
 sama tidak dapat dipakai dua kali, termasuk lewat permintaan bersamaan.
@@ -228,7 +228,7 @@ Jika authenticator hilang, pemilik meminta bantuan kepada pembuat aplikasi:
 3. Kirim token yang dihasilkan. Token berlaku 24 jam dan hanya bisa dipakai sekali.
 4. Pemilik memasukkan token, lalu membuat PIN baru dan mendaftarkan authenticator baru.
 
-Pada source setelah kandidat 1.2.1, membatalkan setup tidak menghabiskan izin pemulihan.
+Pada kandidat 1.2.2, membatalkan setup tidak menghabiskan izin pemulihan.
 Gunakan **Lanjutkan Pemulihan PIN** di Pengaturan, termasuk setelah aplikasi dibuka ulang,
 sebelum token asli kedaluwarsa. PIN lama tetap berlaku selama setup belum selesai.
 Permintaan bantuan yang dibuka ulang dalam 24 jam mempertahankan kode permintaan yang sama.
@@ -273,8 +273,7 @@ oleh kasir.
 
 ## Backup dan data
 
-Source pengembangan kini memakai **skema 5**; installer kandidat 1.2.1 masih memakai
-**skema 4** dan belum mencakup perubahan setelah kandidat. Skema 5 membatasi satu
+Kandidat **1.2.2** memakai **skema 5**. Skema 5 membatasi satu
 shift terbuka dan menolak migrasi jika data lama memiliki beberapa shift terbuka;
 rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
 Setiap mutasi stok mencatat batch;
@@ -287,7 +286,7 @@ diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5
 - Backup harian dibuat saat aplikasi dibuka, dicek ulang setiap 30 menit selama aplikasi terbuka,
   dan dicoba sekali lagi saat aplikasi ditutup. Satu hari hanya membuat satu backup otomatis.
 - Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**.
-- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Pada source setelah kandidat 1.2.1, retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
+- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Pada kandidat 1.2.2, retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
 - Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal harian dengan pemeriksaan tiap 30 menit memberi jeda hingga sekitar 24 jam 30 menit saat aplikasi dan backup sehat; kegagalan backup dapat memperpanjang jeda. Tentukan kebutuhan interval lebih pendek sebelum digunakan di toko.
 - Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
 - Arahkan folder backup ke drive/disk terpisah bila memungkinkan.
@@ -295,7 +294,7 @@ diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.1.exe`, pilih file backup `.db` pada
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.2.exe`, pilih file backup `.db` pada
   halaman **Pulihkan Data**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
   `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.
@@ -460,7 +459,7 @@ Jika Smart App Control memblokir hasil build yang belum ditandatangani, tes dapa
 melalui host PowerShell 7 yang memuat assembly dari memori; prosedur internal ini tidak diperlukan
 di komputer toko yang Smart App Control-nya tidak aktif.
 
-### Perubahan source setelah kandidat 1.2.1
+### Perubahan kandidat 1.2.2
 
 Impor Excel menampilkan progres dan berjalan di latar. Tombol Batalkan meminta
 pembatalan kooperatif; saat pembacaan awal workbook oleh pustaka Excel, aplikasi

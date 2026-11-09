@@ -1,4 +1,4 @@
-HEEPOS 1.2.1 - SELESAI DIPASANG
+HEEPOS 1.2.2 - SELESAI DIPASANG
 
 Aplikasi terpasang di:
   %LOCALAPPDATA%\Programs\HeePOS
@@ -39,3 +39,9 @@ PENTING
 - Jangan pernah menyalin kunci privat bantuan reset PIN ke komputer toko.
 
 PEMBARUAN APLIKASI\nPembaruan dapat diperiksa dari Pengaturan -> Tentang. Letakkan update.json dan\ninstaller versi baru di folder lokal/USB/network share, lalu klik Periksa Pembaruan.\n\nPanduan lengkap: lihat README.md di folder aplikasi.
+
+KANDIDAT UJI 1.2.2 / SKEMA 5
+Pengujian VM bersih, hardware dan penandatanganan Windows belum selesai.
+Binary skema 4 tidak dapat membuka database yang sudah dimigrasi ke skema 5.
+Jika data lama memiliki lebih dari satu shift terbuka, migrasi ditolak;
+lakukan rekonsiliasi pada salinan data terlebih dahulu.

@@ -12,6 +12,7 @@ tools/UpdateKey/update-key.private.pem
 
 installer/output/
 installer/restore-engine/
+installer/build-stage/
 
 # Artefak uji QRIS berisi data merchant - jangan di-commit.
 qris-uji-*

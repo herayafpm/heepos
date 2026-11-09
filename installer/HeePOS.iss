@@ -3,7 +3,13 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.2.2"
+#endif
+#ifndef MyPublishDir
+#define MyPublishDir "..\publish"
+#endif
+#ifndef MyRestoreDir
+#define MyRestoreDir "restore-engine"
 #endif
 #define MyAppPublisher "HeePOS"
 #define MyAppExeName "HeePOS.exe"
@@ -54,8 +60,8 @@ ShowLanguageDialog=no
 Name: "desktopicon"; Description: "Buat shortcut di Desktop"; GroupDescription: "Shortcut tambahan:"
 
 [Files]
-Source: "restore-engine\*"; DestDir: "{tmp}\RestoreEngine"; Flags: dontcopy recursesubdirs createallsubdirs; Excludes: "*.pdb"
-Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
+Source: "{#MyRestoreDir}\*"; DestDir: "{tmp}\RestoreEngine"; Flags: dontcopy recursesubdirs createallsubdirs; Excludes: "*.pdb"
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "after-install.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]

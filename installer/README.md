@@ -3,7 +3,7 @@
 Distribusi resmi hanya berupa **installer Windows**. Tidak ada paket portable/ZIP untuk pengguna toko.
 Folder `publish\` hanya dipakai sebagai bahan pembuatan installer.
 
-`HeePOS-Setup-1.2.1.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
+`HeePOS-Setup-1.2.2.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
 menyediakan opsi restore data saat instalasi.
 
 ## Installer Windows
@@ -11,7 +11,7 @@ menyediakan opsi restore data saat instalasi.
 File:
 
 ```
-installer\output\HeePOS-Setup-1.2.1.exe
+installer\output\HeePOS-Setup-1.2.2.exe
 ```
 
 Karakteristik:
@@ -49,7 +49,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 ### Instalasi senyap (unattended)
 
 ```powershell
-.\HeePOS-Setup-1.2.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.2.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -60,7 +60,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 
 ### Pembaruan otomatis dari aplikasi
 
-Aplikasi versi 1.2.1 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
+Aplikasi versi 1.2.2 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
 
 1. Letakkan installer versi baru dan `update.json` di folder sumber.
 2. Buka **Pengaturan → Tentang**, pilih folder, lalu **Periksa Pembaruan**.
@@ -86,13 +86,13 @@ Helper disimpan sementara dan tidak memerlukan .NET SDK di komputer toko.
 Jika Application Control memblokir helper, instalasi dengan restore dibatalkan;
 periksa log setup. Uji end-to-end pada PC bersih tetap diperlukan.
 
-Kandidat rilis saat ini 1.2.1 dengan skema database 4. Build otomatis memperbarui
+Kandidat rilis saat ini 1.2.2 dengan skema database 5. Build otomatis memperbarui
 SHA256SUMS.txt dan membuat update.json/update.json.sig jika kunci penandatanganan
 tersedia. Paket belum dinyatakan siap produksi sebelum uji PC/VM bersih selesai.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-installer.ps1
-# Hasil: installer/output/HeePOS-Setup-1.2.1.exe
+# Hasil: installer/output/HeePOS-Setup-1.2.2.exe
 ```
 
 Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 untuk signing manifest.
@@ -102,3 +102,15 @@ Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 untuk signing manif
 - Installer dan aplikasi belum ditandatangani secara digital. Jika **Smart App Control** aktif, Windows dapat memblokir aplikasi. Gunakan PC yang SAC-nya tidak aktif atau tanda tangani aplikasi dengan sertifikat code signing yang dipercaya.
 - Jangan pernah menyertakan `tools\SupportKey/support-key.private.pem` di installer atau komputer toko.
 - Installer per pengguna tidak meminta hak administrator. Jika ingin memasang untuk semua pengguna, perlu penyesuaian kebijakan instalasi dan hak akses.
+
+Kandidat 1.2.2 masih memerlukan pengujian VM/perangkat pada
+[checklist rilis](../docs/RELEASE-CHECKLIST.md). Signature manifest memverifikasi
+penerbit update; ini terpisah dari Authenticode Windows.
+
+Build normal memakai `installer/build-stage/<id>` yang baru untuk aplikasi/helper;
+file sisa publish lama tidak ikut paket. `installer/output/build-info.json` menunjuk
+folder input yang benar. Verifikasi ulang dengan PowerShell 7:
+
+```powershell
+pwsh -NoProfile -File tools/VerifyRelease.ps1
+```

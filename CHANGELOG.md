@@ -1,6 +1,8 @@
 # Riwayat Perubahan
 
-## Belum dirilis — setelah kandidat 1.2.1
+## [1.2.2] - 09 November 2026
+
+Kandidat uji skema 5; validasi installer di VM bersih dan perangkat toko belum selesai.
 
 - Parser rupiah ketat dan formatter yang tidak mengubah input invalid/negatif atau memotong digit.
 - Impor/editor menolak angka opsional yang invalid; aritmetika C# dan saldo member/kas diperiksa overflow.
@@ -20,7 +22,7 @@
 - Tombol Tambah kasir memproses barcode atau hasil pilihan secara konsisten dengan Enter, termasuk sebelum debounce selesai.
 - Audit perubahan bisnis utama disimpan dalam transaksi yang sama; kegagalan audit membatalkan stok/batch, kas/poin, maupun perubahan profil terkait.
 - CI Windows memeriksa locked restore, build Release dan smoke test STA; SDK dan graph dependency dipatok, termasuk target publish Windows x64.
-- Source ini belum masuk installer kandidat 1.2.1 (skema 4).
+- Database skema 5 tidak dapat dibuka dengan binary skema 4. Migrasi data dengan beberapa shift terbuka ditolak sampai rekonsiliasi dilakukan pada salinan.
 
 ## [1.2.1] - 09 November 2026
 
