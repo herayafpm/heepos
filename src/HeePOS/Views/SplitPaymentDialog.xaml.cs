@@ -63,9 +63,13 @@ public partial class SplitPaymentDialog : Window
             ErrorText.Text = $"Pembayaran kurang {Money.Format(_total - paid)}.";
             return;
         }
-        if (paid > _total && Payments.All(p => p.Method != "Tunai"))
+        try
         {
-            ErrorText.Text = "Kelebihan pembayaran hanya diperbolehkan untuk tunai.";
+            PaymentSettlement.CalculateChange(_total, Payments);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorText.Text = ex.Message;
             return;
         }
 

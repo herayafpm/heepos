@@ -51,6 +51,7 @@ internal static class Program
             Check("Versi skema database", Db.GetSchemaVersion() == Db.CurrentSchemaVersion,
                 Db.GetSchemaVersion().ToString());
             TestDateFormat();
+            TestMemberReversalMigration();
             var settings = new SettingsRepository();
             settings.StoreName = "Toko Uji";
             settings.BackupFolder = Path.Combine(temp, "backup");
@@ -59,16 +60,26 @@ internal static class Program
             TestTotp();
             TestQris();
             TestProductsAndSales(settings);
+            TestCartDiscountAndOpname(settings);
             TestExcel(temp);
             TestExcelEdgeCases(temp);
             TestSupplierAndPurchaseOrder();
             TestStockOpname();
             TestSplitPaymentMemberAndCash();
+            TestPaymentChange();
+            TestReturnSettlement();
+            TestMemberReturns();
+            TestBatchLedger();
+            TestBatchMigration(temp);
+            TestReturnReports(temp, settings);
             TestAuth(settings);
             TestSupportToken(settings);
             TestBackup(settings);
             TestReceipt(settings);
             TestRestore(settings);
+            TestRestoreValidation(temp);
+            TestAtomicRestore(temp);
+            TestInstallerRestoreCommand(temp);
             TestBackupScheduler(settings);
             TestAuditLogs(settings);
             TestBackupRetention(settings);
@@ -79,6 +90,7 @@ internal static class Program
             TestChangelog();
             TestAppLog();
             TestReceiptAdvanced(settings, temp);
+            TestRestoreRequiresRestart(temp);
         }
         catch (Exception ex)
         {
@@ -89,6 +101,49 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "SEMUA TES LULUS" : $"{_failures} TES GAGAL");
         return _failures == 0 ? 0 : 1;
+    }
+
+    private static void TestCartDiscountAndOpname(SettingsRepository settings)
+    {
+        var products = new ProductRepository();
+        var sales = new SaleRepository();
+        var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+        var cashier = new CashierViewModel(products, sales, settings, dialogs,
+            new MemberRepository(), new CashDrawerRepository());
+        var product = new Product { Barcode = "DISCOUNT-QTY", Name = "Diskon Qty",
+            SellPrice = 10_000, CostPrice = 5_000, Stock = 10 };
+        products.Save(product);
+        cashier.AddProduct(product);
+        var item = cashier.Items[0];
+        item.Qty = 2;
+        item.DiscountAmount = 15_000;
+        item.Qty = 1;
+        Check("Diskon dibatasi setelah qty turun", item.DiscountAmount == 10_000 && item.LineTotal == 0,
+            $"diskon={item.DiscountAmount} total={item.LineTotal}");
+        Check("Ringkasan mengikuti diskon qty", cashier.Subtotal == 0 && cashier.ItemDiscountTotal == 10_000,
+            $"subtotal={cashier.Subtotal} diskon={cashier.ItemDiscountTotal}");
+        item.Qty = 2;
+        Check("Qty naik tidak menghidupkan diskon lama", item.DiscountAmount == 10_000 && item.LineTotal == 10_000,
+            item.LineTotal.ToString());
+        var invalidSale = new Sale { Total = 5_000, PaidAmount = 5_000,
+            Items = { new SaleItem { ProductId = product.Id, Qty = 1, UnitPrice = 10_000,
+                DiscountAmount = 15_000, LineTotal = -5_000 } } };
+        var rejected = false;
+        try { sales.CreateSale(invalidSale); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check("Repository menolak item negatif tanpa mengubah stok", rejected && products.GetById(product.Id)!.Stock == 10,
+            $"ditolak={rejected}");
+
+        if (System.Windows.Application.Current is null)
+        {
+            var app = new HeePOS.App();
+            app.InitializeComponent();
+        }
+        var opname = new HeePOS.Views.StockOpnameDialog(new[] { product }, new StockOpnameRepository(), dialogs);
+        var grid = (System.Windows.Controls.DataGrid)opname.FindName("RowsGrid");
+        Check("Kolom stok fisik opname dapat diedit", !grid.IsReadOnly && !grid.Columns[3].IsReadOnly &&
+            grid.Columns[0].IsReadOnly && grid.Columns[2].IsReadOnly, $"readonly={grid.IsReadOnly}");
+        opname.Close();
     }
 
     private static void TestDateFormat()
@@ -191,7 +246,7 @@ internal static class Program
         var afterIn = products.GetById(product.Id)!;
         Check("Stok masuk", afterIn.Stock == 30, afterIn.Stock.ToString());
         Check("Biaya rata-rata", afterIn.CostPrice == 3167, afterIn.CostPrice.ToString());
-        Check("Batch kedaluwarsa", products.GetBatches(product.Id).Count == 1,
+        Check("Batch kedaluwarsa", products.GetBatches(product.Id).Count(b => b.ExpiryDate.HasValue) == 1,
             products.GetBatches(product.Id).Count.ToString());
 
         var sale = new Sale
@@ -266,9 +321,9 @@ internal static class Program
 
         var summary = reports.GetSummary(DateTime.Today, DateTime.Today);
         Check("Laporan transaksi", summary.Transactions == 1, summary.Transactions.ToString());
-        Check("Laporan penjualan", summary.NetSales == 8000, summary.NetSales.ToString());
+        Check("Laporan penjualan", summary.NetSales == 4000, summary.NetSales.ToString());
         Check("Laporan retur", summary.Refunds == 4000, summary.Refunds.ToString());
-        Check("Laporan laba", summary.Profit == 8000 - 2 * 3167,
+        Check("Laporan laba", summary.Profit == 4000 - 3167,
             summary.Profit.ToString());
 
         var movements = products.GetMovements(100);
@@ -596,6 +651,357 @@ internal static class Program
             closed2.Difference?.ToString() ?? "null");
     }
 
+    private static void TestPaymentChange()
+    {
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "CHANGE-ITEM", Name = "Uji Kembalian",
+            Stock = 20, SellPrice = 100_000, CostPrice = 50_000 };
+        products.Save(product);
+        var sales = new SaleRepository();
+        var cash = new CashDrawerRepository();
+        var reports = new ReportRepository();
+        var shift = cash.Open(200_000, "Uji", "Regresi kembalian");
+        Sale Make(params SalePayment[] payments) => new()
+        {
+            Subtotal = 100_000, Total = 100_000, ShiftId = shift.Id,
+            Items = { new SaleItem { ProductId = product.Id, Name = product.Name,
+                Qty = 1, UnitPrice = 100_000, UnitCost = 50_000, LineTotal = 100_000 } },
+            Payments = payments.ToList()
+        };
+        var before = reports.GetPayments(DateTime.Today, DateTime.Today).ToDictionary(p => p.Method, p => p.Total);
+        var split = Make(new SalePayment { Method = "Tunai", Amount = 100_000 },
+            new SalePayment { Method = "QRIS", Amount = 50_000 });
+        sales.CreateSale(split);
+        Check("Split menghitung kembalian dari nominal bayar", split.ChangeAmount == 50_000 && split.PaidAmount == 150_000,
+            $"kembali={split.ChangeAmount} bayar={split.PaidAmount}");
+        Check("Kas split dikurangi kembalian", cash.GetExpectedCash(shift.Id) == 250_000,
+            cash.GetExpectedCash(shift.Id).ToString());
+        var after = reports.GetPayments(DateTime.Today, DateTime.Today).ToDictionary(p => p.Method, p => p.Total);
+        Check("Laporan split memakai penerimaan bersih", after["Tunai"] - before.GetValueOrDefault("Tunai") == 50_000 &&
+            after["QRIS"] - before.GetValueOrDefault("QRIS") == 50_000, string.Join(",", after));
+        sales.VoidSale(split.Id, "Regresi void dengan kembalian");
+        Check("Void split hanya mengembalikan tunai bersih", cash.GetExpectedCash(shift.Id) == 200_000,
+            cash.GetExpectedCash(shift.Id).ToString());
+        var pureCash = Make(new SalePayment { Method = "Tunai", Amount = 150_000 });
+        sales.CreateSale(pureCash);
+        Check("Tunai biasa mencatat kembalian dan kas bersih", pureCash.ChangeAmount == 50_000 &&
+            cash.GetExpectedCash(shift.Id) == 300_000, cash.GetExpectedCash(shift.Id).ToString());
+        var duplicateCash = Make(new SalePayment { Method = "Tunai", Amount = 70_000 },
+            new SalePayment { Method = "Tunai", Amount = 80_000 });
+        var cashBeforeDuplicate = reports.GetPayments(DateTime.Today, DateTime.Today).Single(p => p.Method == "Tunai").Total;
+        sales.CreateSale(duplicateCash);
+        Check("Laporan mengurangi kembalian sekali per transaksi", reports.GetPayments(DateTime.Today, DateTime.Today)
+            .Single(p => p.Method == "Tunai").Total - cashBeforeDuplicate == 100_000, "pembayaran tunai ganda");
+        foreach (var invalid in new[]
+        {
+            Make(new SalePayment { Method = "QRIS", Amount = 150_000 }),
+            Make(new SalePayment { Method = "Tunai", Amount = 1_000 }, new SalePayment { Method = "QRIS", Amount = 150_000 }),
+            Make(new SalePayment { Method = "Tunai", Amount = 99_000 }),
+            Make(new SalePayment { Method = "Tunai", Amount = -100_000 }),
+            Make(new SalePayment { Method = "TidakValid", Amount = 100_000 })
+        })
+        {
+            var stock = products.GetById(product.Id)!.Stock;
+            var expected = cash.GetExpectedCash(shift.Id);
+            var rejected = false;
+            try { sales.CreateSale(invalid); } catch (InvalidOperationException) { rejected = true; }
+            Check("Pembayaran invalid ditolak tanpa mutasi stok/kas", rejected &&
+                products.GetById(product.Id)!.Stock == stock && cash.GetExpectedCash(shift.Id) == expected,
+                string.Join(" + ", invalid.Payments.Select(p => $"{p.Method}:{p.Amount}")));
+        }
+        cash.Close(shift.Id, cash.GetExpectedCash(shift.Id), "Selesai regresi");
+    }
+
+    private static void TestReturnSettlement()
+    {
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "RETURN-ALLOCATION", Name = "Retur alokasi",
+            Stock = 10, SellPrice = 5_000, CostPrice = 2_000 };
+        products.Save(product);
+        var cash = new CashDrawerRepository();
+        var shift = cash.Open(100_000, "Uji", "Retur bertahap");
+        var sales = new SaleRepository();
+        var sale = new Sale { Subtotal = 15_000, TransactionDiscount = 5_000, MemberDiscount = 1_000,
+            TaxRate = 11.122m, TaxAmount = 1_001, Total = 10_001, ShiftId = shift.Id,
+            Items = { new SaleItem { ProductId = product.Id, Name = product.Name, Qty = 3,
+                UnitPrice = 5_000, UnitCost = 2_000, LineTotal = 15_000 } },
+            Payments = { new SalePayment { Method = "Tunai", Amount = 10_000 },
+                new SalePayment { Method = "QRIS", Amount = 4_001 } } };
+        sales.CreateSale(sale);
+        long refunded = 0, cashRefunded = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            var loaded = sales.GetSale(sale.Id)!;
+            var item = loaded.Items[0];
+            var preview = new ReturnRow(item, loaded) { QtyText = "1" };
+            var result = sales.CreateReturn(sale.Id, new Dictionary<long, long> { [item.Id] = 1 }, true, "Regresi");
+            refunded += result.RefundAmount;
+            cashRefunded += result.CashRefund;
+            Check("Pratinjau retur sama dengan refund tersimpan", preview.Amount == result.RefundAmount,
+                $"preview={preview.Amount} aktual={result.RefundAmount}");
+            Check("Retur bertahap tidak melebihi tunai bersih", cashRefunded <= 6_000 &&
+                cash.GetExpectedCash(shift.Id) == 106_000 - cashRefunded, cashRefunded.ToString());
+        }
+        Check("Retur penuh memulihkan nominal termasuk pajak/diskon tanpa sisa", refunded == 10_001 &&
+            cashRefunded == 6_000 && products.GetById(product.Id)!.Stock == 10, refunded.ToString());
+        var rejected = false;
+        try { sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, true, "Duplikat"); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check("Retur ulang setelah penuh ditolak", rejected && cash.GetExpectedCash(shift.Id) == 100_000, "retur penuh");
+        cash.Close(shift.Id, 100_000, "Selesai");
+        foreach (var total in new long[] { 7, 9, 10 })
+        {
+            var example = new Sale { Total = total, Items = {
+                new SaleItem { Id = 1, Qty = 1, LineTotal = 3 },
+                new SaleItem { Id = 2, Qty = 2, LineTotal = 6 } } };
+            Check("Alokasi antarbarang tepat untuk diskon/pajak termasuk/eksklusif",
+                example.Items.Sum(item => ReturnSettlement.ItemRefund(example, item, item.Qty)) == total, total.ToString());
+        }
+    }
+
+    private static void TestMemberReversalMigration()
+    {
+        // The smoke process always uses its own temporary database.
+        using (var conn = Db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; PRAGMA user_version=2; INSERT INTO settings(key,value) VALUES('test.migration','preserved')";
+            cmd.ExecuteNonQuery();
+        }
+        Db.Initialize();
+        using var migrated = Db.Open();
+        using var check = migrated.CreateCommand();
+        check.CommandText = "SELECT value FROM settings WHERE key='test.migration'";
+        Check("Migrasi v2 ke v3 mempertahankan data", Db.GetSchemaVersion() == Db.CurrentSchemaVersion &&
+            check.ExecuteScalar()?.ToString() == "preserved", "migrasi member");
+        check.CommandText = "SELECT COUNT(*) FROM member_sale_reversals";
+        Check("Ledger pembalikan tersedia setelah migrasi", Convert.ToInt64(check.ExecuteScalar()) == 0, "ledger awal");
+        Check("Migrasi membuat backup database lama", Directory.GetFiles(AppPaths.DataDirectory,
+            "pos-sebelum-update-*.db").Length > 0, "backup migrasi");
+    }
+
+    private static void TestMemberReturns()
+    {
+        var members = new MemberRepository();
+        var member = new Member { Name = "Retur Member", Points = 5 };
+        members.Save(member);
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "MEMBER-RETURN", Name = "Poin retur",
+            Stock = 30, SellPrice = 10_000, CostPrice = 4_000 };
+        products.Save(product);
+        var sales = new SaleRepository();
+        Sale Make(long earned, long redeemed, long qty = 1) => new()
+        {
+            MemberId = member.Id, MemberName = member.Name, PointsEarned = earned,
+            PointsRedeemed = redeemed, Subtotal = qty * 10_000, Total = qty * 10_000,
+            PaidAmount = qty * 10_000, Items = { new SaleItem { ProductId = product.Id,
+                Qty = qty, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = qty * 10_000 } }
+        };
+        var sale = sales.CreateSale(Make(3, 5, 3));
+        for (var i = 1; i <= 3; i++)
+        {
+            sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, true, "Retur member");
+            var current = members.GetById(member.Id)!;
+            Check("Poin dan belanja dibalik kumulatif pada retur sebagian", current.Points == 3 - i + (5 * i / 3) &&
+                current.TotalSpend == (3 - i) * 10_000, $"poin={current.Points} belanja={current.TotalSpend}");
+        }
+        var repeatRejected = false;
+        try { sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, true, "Ulang"); }
+        catch (InvalidOperationException) { repeatRejected = true; }
+        Check("Retur ulang tidak mengembalikan poin dua kali", repeatRejected && members.GetById(member.Id)!.Points == 5, "poin setelah penuh");
+
+        // Earn, spend the earned points, then return the source purchase.
+        var source = sales.CreateSale(Make(3, 0));
+        sales.CreateSale(Make(0, 8));
+        sales.CreateReturn(source.Id, new Dictionary<long, long> { [source.Items[0].Id] = 1 }, false, "Poin sudah dipakai");
+        Check("Pembalikan poin yang sudah dipakai menyimpan kekurangan", members.GetById(member.Id)!.Points == -3,
+            members.GetById(member.Id)!.Points.ToString());
+        var stockBefore = products.GetById(product.Id)!.Stock;
+        var countBefore = sales.GetRecent(1000).Count;
+        var rejected = false;
+        try { sales.CreateSale(Make(10, 1)); } catch (InvalidOperationException) { rejected = true; }
+        Check("Saldo kurang tidak ditutupi poin baru dan seluruh transaksi rollback", rejected &&
+            products.GetById(product.Id)!.Stock == stockBefore && sales.GetRecent(1000).Count == countBefore &&
+            members.GetById(member.Id)!.Points == -3, "penukaran saldo kurang");
+        sales.CreateSale(Make(4, 0));
+        Check("Poin belanja berikutnya menutup kekurangan", members.GetById(member.Id)!.Points == 1, "saldo setelah accrual");
+        var voidSource = sales.CreateSale(Make(2, 1));
+        sales.VoidSale(voidSource.Id, "Regresi void poin");
+        Check("Void tetap membalikkan poin secara tepat", members.GetById(member.Id)!.Points == 1, "void poin");
+        members.SetActive(member.Id, false);
+        var inactiveRejected = false;
+        try { sales.CreateSale(Make(0, 0)); } catch (InvalidOperationException) { inactiveRejected = true; }
+        Check("Member nonaktif ditolak saat commit", inactiveRejected, "member nonaktif");
+    }
+
+    private static void TestReturnReports(string temp, SettingsRepository settings)
+    {
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "REPORT-RETURN", Name = "Laporan retur", Stock = 10,
+            SellPrice = 12_000, CostPrice = 5_000 };
+        products.Save(product);
+        var sales = new SaleRepository();
+        var sale = sales.CreateSale(new Sale { Subtotal = 22_000, ItemDiscountTotal = 2_000,
+            TransactionDiscount = 2_000, MemberDiscount = 1_000, TaxAmount = 1_900, Total = 20_900,
+            Items = { new SaleItem { ProductId = product.Id, Name = product.Name, Qty = 2,
+                UnitPrice = 12_000, DiscountAmount = 2_000, LineTotal = 22_000, UnitCost = 5_000 } },
+            Payments = { new SalePayment { Method = "Tunai", Amount = 15_000 },
+                new SalePayment { Method = "QRIS", Amount = 10_000 } } });
+        var first = sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, true, "Utuh");
+        var second = sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, false, "Rusak");
+        var day = new DateTime(2001, 1, 1);
+        using (var conn = Db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE sales SET created_at=$day WHERE id=$sale; UPDATE sale_returns SET created_at=$next WHERE id=$first; UPDATE sale_returns SET created_at=$last WHERE id=$second";
+            cmd.AddParam("$day", Db.Iso(day)); cmd.AddParam("$sale", sale.Id);
+            cmd.AddParam("$next", Db.Iso(day.AddDays(1))); cmd.AddParam("$first", first.Id);
+            cmd.AddParam("$last", Db.Iso(day.AddDays(2))); cmd.AddParam("$second", second.Id);
+            cmd.ExecuteNonQuery();
+        }
+        var reports = new ReportRepository();
+        var sold = reports.GetSummary(day, day);
+        Check("Laporan bruto sebelum diskon item", sold.GrossSales == 24_000 && sold.Discounts == 5_000 &&
+            sold.NetSales == 20_900 && sold.Tax == 1_900 && sold.Cost == 10_000 && sold.Profit == 9_000,
+            $"bruto={sold.GrossSales} diskon={sold.Discounts} laba={sold.Profit}");
+        var returned = reports.GetSummary(day.AddDays(1), day.AddDays(1));
+        Check("Retur hari berikutnya mengurangi penjualan pajak dan biaya", returned.Transactions == 0 &&
+            returned.Returns == 1 && returned.NetSales == -10_450 && returned.Tax == -950 &&
+            returned.Cost == -5_000 && returned.Profit == -4_500, returned.Profit.ToString());
+        var damaged = reports.GetSummary(day.AddDays(2), day.AddDays(2));
+        Check("Barang rusak tidak membalik biaya stok", damaged.NetSales == -10_450 && damaged.Cost == 0 &&
+            damaged.Profit == -9_500, damaged.Profit.ToString());
+        var all = reports.GetSummary(day, day.AddDays(2));
+        var daily = reports.GetDaily(day, day.AddDays(2));
+        var payments = reports.GetPayments(day, day.AddDays(2));
+        Check("Ringkasan harian dan pembayaran dapat direkonsiliasi", all.NetSales == 0 && all.Tax == 0 &&
+            all.Cost == 5_000 && all.Profit == -5_000 && daily.Count == 3 &&
+            daily.Sum(p => p.Total) == all.NetSales && daily.Sum(p => p.Profit) == all.Profit &&
+            payments.Sum(p => p.Total) == all.NetSales, $"net={all.NetSales} laba={all.Profit}");
+        var returnPayments = reports.GetPayments(day.AddDays(2), day.AddDays(2));
+        Check("Laporan refund mengikuti batas tunai kumulatif", returnPayments.Single(p => p.Method == "Tunai").Total == -450 &&
+            returnPayments.Single(p => p.Method == "QRIS").Total == -10_000, "refund kedua");
+        var top = reports.GetTopProducts(day, day.AddDays(2));
+        Check("Produk terlaris setelah retur penuh bernilai nol", top.Count == 1 && top[0].Qty == 0 && top[0].Revenue == 0,
+            string.Join(",", top.Select(p => p.Revenue)));
+        var file = Path.Combine(temp, "laporan-retur-regresi.xlsx");
+        ReportExcelExporter.Export(file, settings.StoreName, day, day.AddDays(2), all, daily, top, payments);
+        using var workbook = new XLWorkbook(file);
+        Check("Excel memakai nilai setelah retur yang sama dengan layar", workbook.Worksheet("Ringkasan").Cell(10, 2).GetValue<long>() == 0 &&
+            workbook.Worksheet("Ringkasan").Cell(11, 2).GetValue<long>() == -5_000, file);
+    }
+
+    private static void TestBatchLedger()
+    {
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "BATCH-LEDGER", Name = "Batch FEFO", Stock = 5,
+            SellPrice = 10_000, CostPrice = 4_000, TrackExpiry = true };
+        products.Save(product);
+        var early = DateTime.Today.AddDays(5);
+        var late = DateTime.Today.AddDays(15);
+        products.StockIn(product.Id, 3, 4_000, "", late, "Late");
+        products.StockIn(product.Id, 2, 4_000, "", early, "Early");
+        void Balanced(string label)
+        {
+            var batches = products.GetBatches(product.Id, onlyAvailable: false);
+            Check("Saldo batch sesuai stok: " + label, batches.All(b => b.QtyRemaining >= 0) &&
+                batches.Sum(b => b.QtyRemaining) == products.GetById(product.Id)!.Stock,
+                $"batch={batches.Sum(b => b.QtyRemaining)} stok={products.GetById(product.Id)!.Stock}");
+        }
+        var sales = new SaleRepository();
+        Sale Sell(long qty) => sales.CreateSale(new Sale { Subtotal = qty * 10_000, Total = qty * 10_000,
+            PaidAmount = qty * 10_000, Items = { new SaleItem { ProductId = product.Id, Name = product.Name,
+                Qty = qty, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = qty * 10_000 } } });
+        Balanced("stok awal/masuk");
+        var sale = Sell(4);
+        var dated = products.GetBatches(product.Id, false);
+        Check("Penjualan FEFO mengambil batch terdekat dahulu", dated.Single(b => b.ExpiryDate == early).QtyRemaining == 0 &&
+            dated.Single(b => b.ExpiryDate == late).QtyRemaining == 1, "FEFO");
+        Balanced("penjualan");
+        sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, false, "Rusak");
+        Balanced("retur rusak");
+        sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 2 }, true, "Utuh");
+        dated = products.GetBatches(product.Id, false);
+        Check("Retur memulihkan tanggal asal dan melewati unit rusak", dated.Single(b => b.ExpiryDate == early).QtyRemaining == 1 &&
+            dated.Single(b => b.ExpiryDate == late).QtyRemaining == 2, "batch retur");
+        Balanced("retur bertahap");
+        var beforeVoid = products.GetBatches(product.Id, false).ToDictionary(b => b.Id, b => b.QtyRemaining);
+        var voided = Sell(3); sales.VoidSale(voided.Id, "Uji batch");
+        Check("Void memulihkan batch asal tepat", products.GetBatches(product.Id, false)
+            .All(b => beforeVoid[b.Id] == b.QtyRemaining), "void batch");
+        products.AdjustStock(product.Id, -2, "Kurang fisik"); Balanced("koreksi kurang");
+        products.AdjustStock(product.Id, 4, "Lebih fisik"); Balanced("koreksi lebih");
+        new StockOpnameRepository().Commit(new Dictionary<long, long> { [product.Id] = 2 }, "Opname"); Balanced("opname kurang");
+        new StockOpnameRepository().Commit(new Dictionary<long, long> { [product.Id] = 6 }, "Opname"); Balanced("opname lebih");
+        var supplier = new Supplier { Name = "Pemasok Batch" }; new SupplierRepository().Save(supplier);
+        var orders = new PurchaseOrderRepository();
+        var order = new PurchaseOrder { SupplierId = supplier.Id, Items = {
+            new PurchaseOrderItem { ProductId = product.Id, Name = product.Name, Qty = 3, UnitCost = 4_000 } } };
+        orders.Save(order); orders.Receive(order.Id); Balanced("penerimaan PO");
+        var rollbackStock = products.GetById(product.Id)!.Stock;
+        var rejected = false;
+        try { Sell(rollbackStock + 1); } catch (InvalidOperationException) { rejected = true; }
+        Check("Penjualan gagal tidak mengubah batch", rejected && products.GetById(product.Id)!.Stock == rollbackStock, "rollback");
+        Balanced("rollback");
+        var beforeFailure = products.GetBatches(product.Id, false).ToDictionary(b => b.Id, b => b.QtyRemaining);
+        var partialRejected = false;
+        try
+        {
+            sales.CreateSale(new Sale { Total = 20_000, PaidAmount = 20_000, Items = {
+                new SaleItem { ProductId = product.Id, Qty = 1, UnitPrice = 10_000, LineTotal = 10_000 },
+                new SaleItem { ProductId = product.Id, Qty = rollbackStock + 1, UnitPrice = 10_000,
+                    LineTotal = (rollbackStock + 1) * 10_000 } } });
+        }
+        catch (InvalidOperationException) { partialRejected = true; }
+        Check("Gagal di item berikutnya membatalkan batch item pertama", partialRejected &&
+            products.GetBatches(product.Id, false).All(b => beforeFailure[b.Id] == b.QtyRemaining), "rollback batch parsial");
+    }
+
+    private static void TestBatchMigration(string temp)
+    {
+        var baseline = Path.Combine(temp, "batch-baseline.db");
+        using (var source = Db.Open())
+        using (var dest = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + baseline + ";Pooling=False"))
+        { dest.Open(); source.BackupDatabase(dest); }
+        var legacy = Path.Combine(temp, "batch-v3.db"); File.Copy(baseline, legacy);
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacy + ";Pooling=False"))
+        {
+            conn.Open(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                DROP TABLE sale_item_batches; PRAGMA user_version=3;
+                INSERT INTO products(barcode,name,stock,created_at,updated_at) VALUES('LEGACY-EXCESS','Excess',5,'2001-01-01','2001-01-01');
+                INSERT INTO product_batches(product_id,expiry_date,qty_remaining,created_at)
+                    VALUES(last_insert_rowid(),'2030-01-01',9,'2001-01-01');
+                INSERT INTO products(barcode,name,stock,created_at,updated_at) VALUES('LEGACY-DEFICIT','Deficit',10,'2001-01-01','2001-01-01');
+                INSERT INTO product_batches(product_id,expiry_date,qty_remaining,created_at)
+                    VALUES(last_insert_rowid(),'2030-01-01',2,'2001-01-01');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        var hash = UpdateService.ComputeSha256(legacy);
+        var restore = new RestoreService();
+        try
+        {
+            var result = restore.Restore(legacy);
+            Check("Migrasi batch v3 ke v4 tidak mengubah sumber backup", result.Success &&
+                Db.GetSchemaVersion() == 4 && UpdateService.ComputeSha256(legacy) == hash, result.Message);
+            var products = new ProductRepository();
+            var excess = products.GetByBarcode("LEGACY-EXCESS")!;
+            var deficit = products.GetByBarcode("LEGACY-DEFICIT")!;
+            Check("Migrasi membatasi batch berlebih pada stok aktual", excess.Stock == 5 &&
+                products.GetBatches(excess.Id).Sum(b => b.QtyRemaining) == 5, "excess");
+            var batches = products.GetBatches(deficit.Id);
+            Check("Migrasi mengisi kekurangan dengan batch tanpa tanggal", deficit.Stock == 10 &&
+                batches.Sum(b => b.QtyRemaining) == 10 && batches.Single(b => b.ExpiryDate is null).QtyRemaining == 8,
+                "deficit");
+        }
+        finally
+        {
+            var restored = restore.Restore(baseline);
+            if (!restored.Success) throw new InvalidOperationException(restored.Message);
+        }
+    }
+
     private static void TestAuth(SettingsRepository settings)
     {
         var auth = new AuthService(settings);
@@ -621,7 +1027,8 @@ internal static class Program
 
     private static void TestSupportToken(SettingsRepository settings)
     {
-        var auth = new AuthService(settings);
+        using var rsa = RSA.Create(2048);
+        var auth = new AuthService(settings, new SupportTokenService(rsa.ExportSubjectPublicKeyInfoPem()));
         Check("Kunci publik bantuan tersedia", auth.SupportConfigured, "tidak tersedia");
 
         var request = auth.CreateSupportRequest();
@@ -630,10 +1037,6 @@ internal static class Program
         var installId = doc.RootElement.GetProperty("installId").GetString()!;
         var nonce = doc.RootElement.GetProperty("nonce").GetString()!;
 
-        var privateKeyPath = FindRepoFile(Path.Combine("tools", "SupportKey", "support-key.private.pem"))
-                             ?? throw new FileNotFoundException("Kunci privat alat bantuan tidak ditemukan.");
-        using var rsa = RSA.Create();
-        rsa.ImportFromPem(File.ReadAllText(privateKeyPath));
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
             installId,
@@ -721,6 +1124,162 @@ internal static class Program
         File.WriteAllText(badFile, "bukan database");
         Check("File bukan backup ditolak", !service.Validate(badFile).IsValid, "file teks diterima");
         File.Delete(badFile);
+    }
+
+    private static void TestRestoreValidation(string temp)
+    {
+        var original = Path.Combine(temp, "restore-valid-source.db");
+        using (var source = Db.Open())
+        using (var destination = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = original, Pooling = false }.ToString()))
+        {
+            destination.Open();
+            source.BackupDatabase(destination);
+        }
+        string Candidate(string name, string sql)
+        {
+            var file = Path.Combine(temp, name + ".db");
+            File.Copy(original, file);
+            using var conn = new Microsoft.Data.Sqlite.SqliteConnection(
+                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = file, Pooling = false, ForeignKeys = false }.ToString());
+            conn.Open();
+            using var cmd = conn.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery();
+            return file;
+        }
+        var service = new RestoreService();
+        var old = Candidate("restore-v2", "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; PRAGMA user_version=2");
+        var before = UpdateService.ComputeSha256(old);
+        var validation = service.Validate(old);
+        Check("Backup v2 dimigrasi pada salinan tanpa mengubah sumber", validation.IsValid &&
+            validation.SchemaVersion == 2 && UpdateService.ComputeSha256(old) == before, validation.Message);
+        foreach (var pair in new[] {
+            ("missing-table", "DROP TABLE member_sale_reversals"),
+            ("missing-column", "ALTER TABLE products DROP COLUMN min_stock"),
+            ("missing-unique", "DROP INDEX ix_suppliers_name"),
+            ("orphan", "UPDATE sale_items SET sale_id=-999 WHERE id=(SELECT MIN(id) FROM sale_items)"),
+            ("future-schema", "PRAGMA user_version=999"),
+            ("unsafe-trigger", "CREATE TRIGGER unexpected AFTER UPDATE ON settings BEGIN DELETE FROM products; END"),
+            ("wrong-version", "PRAGMA user_version=1") })
+        {
+            var candidate = Candidate(pair.Item1, pair.Item2);
+            var activeHash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
+            var rejected = service.Validate(candidate);
+            var result = service.Restore(candidate);
+            Check("Backup tidak kompatibel ditolak sebelum data aktif berubah: " + pair.Item1,
+                !rejected.IsValid && !result.Success &&
+                UpdateService.ComputeSha256(AppPaths.DatabasePath) == activeHash, rejected.Message);
+        }
+        var minimal = Path.Combine(temp, "minimal-fake.db");
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + minimal))
+        {
+            conn.Open(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = "CREATE TABLE products(id INTEGER); CREATE TABLE sales(created_at TEXT); CREATE TABLE sale_items(id INTEGER); CREATE TABLE settings(key TEXT,value TEXT); PRAGMA user_version=3";
+            cmd.ExecuteNonQuery();
+        }
+        Check("Empat tabel saja bukan backup valid", !service.Validate(minimal).IsValid, "backup minimal");
+        var migratedRestore = service.Restore(old);
+        Check("Restore v2 memasang salinan yang sudah dimigrasi", migratedRestore.Success &&
+            Db.GetSchemaVersion() == Db.CurrentSchemaVersion && UpdateService.ComputeSha256(old) == before,
+            migratedRestore.Message);
+    }
+
+    private static void TestAtomicRestore(string temp)
+    {
+        var sourceFile = Path.Combine(temp, "restore-valid-source.db");
+        var service = new RestoreService();
+        using (var connection = Db.Open())
+        {
+            var result = service.Restore(sourceFile);
+            Check("Restore ditolak ketika koneksi aplikasi terbuka", !result.Success &&
+                result.Message.Contains("sedang dipakai"), result.Message);
+        }
+        using (var lockedFile = new FileStream(AppPaths.DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var hash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
+            var result = service.Restore(sourceFile);
+            Check("File terkunci menggagalkan restore tanpa menghapus database", !result.Success &&
+                File.Exists(AppPaths.DatabasePath) && UpdateService.ComputeSha256(AppPaths.DatabasePath) == hash, result.Message);
+        }
+        var childInfo = new System.Diagnostics.ProcessStartInfo("pwsh")
+        { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
+        childInfo.ArgumentList.Add("-NoProfile"); childInfo.ArgumentList.Add("-Command");
+        var lockPath = Path.Combine(AppPaths.DataDirectory, "database-access.lock").Replace("'", "''");
+        childInfo.ArgumentList.Add("$handle=[IO.FileStream]::new('" + lockPath +
+            "',[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None); [Console]::WriteLine('ready'); [Console]::ReadLine() | Out-Null; $handle.Dispose()");
+        using (var child = System.Diagnostics.Process.Start(childInfo)!)
+        {
+            try
+            {
+                var ready = child.StandardOutput.ReadLineAsync();
+                if (!ready.Wait(TimeSpan.FromSeconds(15)) || ready.Result != "ready")
+                    throw new InvalidOperationException("Proses pengunci uji tidak siap.");
+                var blocked = false;
+                try { using var connection = Db.Open(); } catch (InvalidOperationException) { blocked = true; }
+                Check("Proses lain mengunci akses database dan restore", blocked && !service.Restore(sourceFile).Success, "lease lintas proses");
+            }
+            finally
+            {
+                child.StandardInput.WriteLine("stop");
+                if (!child.WaitForExit(5000)) { child.Kill(); child.WaitForExit(); }
+            }
+        }
+        var products = new ProductRepository();
+        var marker = new Product { Barcode = "ATOMIC-RESTORE", Name = "Marker atomik", SellPrice = 1_000, Stock = 1 };
+        products.Save(marker);
+        var restored = service.Restore(sourceFile);
+        Check("Restore atomik memasang backup dan menyimpan database lama", restored.Success &&
+            products.GetByBarcode(marker.Barcode) is null &&
+            service.Validate(Path.Combine(restored.BackupFolder, "pos.db")).IsValid, restored.Message);
+        using var old = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = Path.Combine(restored.BackupFolder, "pos.db"), Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        old.Open(); using var cmd = old.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM products WHERE barcode='ATOMIC-RESTORE'";
+        Check("Backup atomik mempertahankan data tepat sebelum restore", Convert.ToInt64(cmd.ExecuteScalar()) == 1, "marker lama");
+        Check("File staging dibersihkan", Directory.GetFiles(AppPaths.DataDirectory, "restore-*.tmp").Length == 0, "staging");
+        var infoPath = Path.Combine(AppPaths.DataDirectory, "restore-info.txt");
+        var savedInfo = Path.Combine(temp, "restore-info-saved.txt");
+        File.Move(infoPath, savedInfo);
+        Directory.CreateDirectory(infoPath);
+        try
+        {
+            var result = service.Restore(sourceFile);
+            Check("Gagal menulis metadata setelah commit tidak membatalkan restore", result.Success &&
+                Db.CheckIntegrity().Ok, result.Message);
+        }
+        finally
+        {
+            Directory.Delete(infoPath);
+            File.Move(savedInfo, infoPath);
+        }
+    }
+
+    private static void TestInstallerRestoreCommand(string temp)
+    {
+        var source = Path.Combine(temp, "backup dengan spasi.db");
+        File.Copy(Path.Combine(temp, "restore-valid-source.db"), source);
+        var report = Path.Combine(temp, "hasil restore.txt");
+        var hash = UpdateService.ComputeSha256(source);
+        Check("Perintah installer memvalidasi backup dengan spasi", RestoreCommand.Run(new[] {
+            "validate", source, AppPaths.DataDirectory, report }) == 0 && File.ReadAllText(report).Contains("valid") &&
+            UpdateService.ComputeSha256(source) == hash, "validate CLI");
+        var activeHash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
+        Check("Perintah installer menolak input tidak valid", RestoreCommand.Run(new[] {
+            "restore", Path.Combine(temp, "missing-table.db"), AppPaths.DataDirectory, report }) == 1 &&
+            UpdateService.ComputeSha256(AppPaths.DatabasePath) == activeHash, File.ReadAllText(report));
+        Check("Perintah installer memakai restore atomik yang sama", RestoreCommand.Run(new[] {
+            "restore", source, AppPaths.DataDirectory, report }) == 0 && Db.CheckIntegrity().Ok &&
+            File.ReadAllText(report).Contains("Cadangan data lama:"), "restore CLI");
+        Check("Argumen CLI salah ditolak", RestoreCommand.Run(new[] { "restore" }) == 2 &&
+            RestoreCommand.Run(new[] { "validate", "relative.db", AppPaths.DataDirectory, report }) == 2, "argumen CLI");
+    }
+
+    private static void TestRestoreRequiresRestart(string temp)
+    {
+        var result = new RestoreService().Restore(Path.Combine(temp, "restore-valid-source.db"), stopDatabaseAccess: true);
+        var blocked = false;
+        try { using var connection = Db.Open(); } catch (InvalidOperationException) { blocked = true; }
+        Check("Restore UI menghentikan akses database sampai restart", result.Success && blocked && DatabaseAccess.RestartRequired,
+            result.Message);
     }
 
     private static void TestBackupScheduler(SettingsRepository settings)
@@ -848,24 +1407,27 @@ internal static class Program
 
     private static void TestUpdateService(string temp, SettingsRepository settings)
     {
+        using var signingKey = RSA.Create(2048);
         var folder = Path.Combine(temp, "update-src");
         Directory.CreateDirectory(folder);
         var installer = Path.Combine(folder, "HeePOS-Setup-1.2.1.exe");
         File.WriteAllBytes(installer, new byte[] { 1, 2, 3, 4, 5 });
         var sha = UpdateService.ComputeSha256(installer);
 
-        void WriteManifest(string version, string hash)
+        void WriteManifest(string version, string hash, string? fileName = null)
         {
             File.WriteAllText(Path.Combine(folder, "update.json"), JsonSerializer.Serialize(new
             {
                 version,
-                file = Path.GetFileName(installer),
+                file = fileName ?? Path.GetFileName(installer),
                 sha256 = hash,
                 notes = "Catatan pembaruan uji"
             }));
+            File.WriteAllText(Path.Combine(folder, "update.json.sig"), Convert.ToBase64String(signingKey.SignData(
+                File.ReadAllBytes(Path.Combine(folder, "update.json")), HashAlgorithmName.SHA256, RSASignaturePadding.Pss)));
         }
 
-        var service = new UpdateService(settings);
+        var service = new UpdateService(settings, signingKey.ExportSubjectPublicKeyInfoPem());
         WriteManifest("1.2.1", sha);
         var available = service.Check(folder);
         Check("Pembaruan baru terdeteksi", available.Success && available.Available, available.Message);
@@ -891,10 +1453,38 @@ internal static class Program
         var script = UpdateService.BuildUpdaterScript(installer, @"C:\Program Files\HeePOS\HeePOS.exe");
         Check("Skrip pembaruan valid",
             script.Contains("/VERYSILENT") && script.Contains("HeePOS.exe") &&
-            script.Contains(installer), "skrip tidak lengkap");
+            script.Contains(installer) && script.Contains("Wait-Process -Id") &&
+            !script.Contains("Start-Sleep -Seconds 4"), "skrip tidak lengkap");
 
         var empty = service.Check(Path.Combine(temp, "folder-tidak-ada"));
         Check("Folder pembaruan hilang ditolak", !empty.Success, empty.Message);
+        WriteManifest("1.2.1", sha);
+        var staged = service.StageVerifiedPackage(available);
+        Check("Salinan paket bertanda tangan diverifikasi sebelum pemasangan", UpdateService.ComputeSha256(staged) == sha, staged);
+        File.Delete(staged); Directory.Delete(Path.GetDirectoryName(staged)!);
+        File.WriteAllBytes(installer, new byte[] { 9, 8, 7 });
+        var changedRejected = false;
+        try { service.StageVerifiedPackage(available); } catch (InvalidOperationException) { changedRejected = true; }
+        Check("Paket berubah setelah pemeriksaan ditolak", changedRejected, "staging berubah");
+        File.WriteAllBytes(installer, new byte[] { 1, 2, 3, 4, 5 });
+        File.Delete(Path.Combine(folder, "update.json.sig"));
+        Check("Manifest tanpa tanda tangan ditolak", !service.Check(folder).Success, "unsigned");
+        WriteManifest("1.2.1", sha);
+        File.AppendAllText(Path.Combine(folder, "update.json"), " ");
+        Check("Manifest berubah ditolak", !service.Check(folder).Success, "tampered");
+        WriteManifest("1.2.1", sha);
+        Check("Kunci pengujian tidak dipercaya aplikasi produksi", !new UpdateService(settings).Check(folder).Success, "wrong key");
+        foreach (var file in new[] { "../update-src-evil/setup.exe", "..\\setup.exe", @"C:\setup.exe", "setup.exe:payload", "sub/setup.exe" })
+        {
+            WriteManifest("1.2.1", sha, file);
+            Check("Path installer keluar folder ditolak", !service.Check(folder).Success, file);
+        }
+        WriteManifest("1.2.1", "");
+        Check("Checksum tetap wajib walaupun manifest ditandatangani", !service.Check(folder).Success, "missing hash");
+        var forgedRejected = false;
+        try { service.StageVerifiedPackage(new UpdateCheckResult { Success = true, Available = true, InstallerPath = installer,
+            NewVersion = "1.2.1", Sha256 = sha }); } catch (Exception) { forgedRejected = true; }
+        Check("Hasil pemeriksaan palsu tidak melewati verifikasi staging", forgedRejected, "forged result");
     }
 
     private static void TestChangelog()

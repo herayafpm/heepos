@@ -34,12 +34,6 @@ public partial class StockInDialog : Window
             if (!Money.TryParse(CostBox.Text, out var cost) || cost <= 0)
                 throw new InvalidOperationException("Harga beli per satuan wajib diisi.");
 
-            if (ExpiryPicker.SelectedDate.HasValue && !_product.TrackExpiry)
-            {
-                _product.TrackExpiry = true;
-                _products.Save(_product);
-            }
-
             _products.StockIn(_product.Id, qty, cost, SupplierBox.Text.Trim(),
                 ExpiryPicker.SelectedDate, NoteBox.Text.Trim());
             DialogResult = true;

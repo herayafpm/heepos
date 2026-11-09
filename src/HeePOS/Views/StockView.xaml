@@ -65,7 +65,7 @@
                                       BorderThickness="0" RowHeight="42">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Kedaluwarsa" Width="120"
-                                                        Binding="{Binding ExpiryDate, StringFormat=dd/MM/yyyy}" />
+                                                        Binding="{Binding ExpiryLabel}" />
                                     <DataGridTextColumn Header="Sisa" Binding="{Binding QtyRemaining}" Width="80" />
                                     <DataGridTextColumn Header="Harga Beli" Width="120">
                                         <DataGridTextColumn.Binding>

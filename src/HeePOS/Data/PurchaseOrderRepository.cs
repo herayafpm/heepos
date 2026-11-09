@@ -222,6 +222,7 @@ public sealed class PurchaseOrderRepository
                 update.ExecuteNonQuery();
             }
 
+            StockBatchLedger.Add(conn, tx, product.Id, qty, line.UnitCost);
             ProductRepository.InsertMovement(conn, product.Id, qty, "po", po.Number,
                 line.UnitCost, "Penerimaan PO", tx);
         }

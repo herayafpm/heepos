@@ -30,7 +30,8 @@
         <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,12">
             <Border Style="{StaticResource CardBorder}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="PENJUALAN BERSIH" Style="{StaticResource StatCaptionText}" />
+                    <TextBlock Text="PENJUALAN BERSIH" Style="{StaticResource StatCaptionText}"
+                               ToolTip="Termasuk pajak, setelah retur pada tanggal retur. Retur transaksi periode lalu dapat membuat nilai periode ini negatif." />
                     <TextBlock Text="{Binding Summary.NetSales, Converter={StaticResource Rupiah}}"
                                Style="{StaticResource StatValueText}" Margin="0,2,0,0" />
                 </StackPanel>

@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using HeePOS.Models;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -24,6 +25,22 @@ public sealed class SaleRepository
 
     public Sale CreateSale(Sale sale)
     {
+        if (sale.PointsEarned < 0 || sale.PointsRedeemed < 0 ||
+            (!sale.MemberId.HasValue && (sale.PointsEarned != 0 || sale.PointsRedeemed != 0)))
+            throw new InvalidOperationException("Poin transaksi tidak valid.");
+        if (sale.Items.Count == 0 || sale.Items.Any(i => i.Qty <= 0 || i.UnitPrice < 0 ||
+                i.UnitCost < 0 || i.DiscountAmount < 0 ||
+                i.DiscountAmount > checked(i.UnitPrice * i.Qty) ||
+                i.LineTotal != checked(i.UnitPrice * i.Qty - i.DiscountAmount)))
+            throw new InvalidOperationException("Jumlah, harga, atau diskon barang tidak valid.");
+
+        if (sale.Payments.Count == 0)
+            sale.Payments.Add(new SalePayment { Method = sale.PaymentMethod, Amount = sale.PaidAmount,
+                Detail = sale.PaymentDetail });
+        sale.ChangeAmount = PaymentSettlement.CalculateChange(sale.Total, sale.Payments);
+        sale.PaidAmount = sale.Payments.Sum(p => p.Amount);
+        sale.PaymentMethod = sale.Payments.Count > 1 ? "Campuran" : sale.Payments[0].Method;
+
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
@@ -32,6 +49,7 @@ public sealed class SaleRepository
         sale.Status = "Completed";
         sale.CostTotal = sale.Items.Sum(i => i.UnitCost * i.Qty);
 
+        var batchAllocations = new Dictionary<SaleItem, List<BatchTake>>();
         foreach (var item in sale.Items)
         {
             var product = ProductRepository.GetForUpdate(conn, tx, item.ProductId)
@@ -50,25 +68,13 @@ public sealed class SaleRepository
                 update.ExecuteNonQuery();
             }
 
-            if (product.TrackExpiry)
-                DeductBatches(conn, tx, item.ProductId, item.Qty);
+            batchAllocations[item] = StockBatchLedger.Take(conn, tx, item.ProductId, item.Qty);
 
             ProductRepository.InsertMovement(conn, item.ProductId, -item.Qty, "sale", sale.Number,
                 item.UnitCost, "", tx);
         }
 
-        if (sale.Payments.Count == 0)
-        {
-            sale.Payments.Add(new SalePayment
-            {
-                Method = sale.PaymentMethod,
-                Amount = sale.PaidAmount,
-                Detail = sale.PaymentDetail
-            });
-        }
-        if (sale.Payments.Count > 1) sale.PaymentMethod = "Campuran";
         sale.PaymentDetail = string.Join(" + ", sale.Payments.Select(p => $"{p.Method} {p.Amount:N0}"));
-        sale.PaidAmount = sale.Payments.Sum(p => p.Amount);
 
         using (var cmd = conn.CreateCommand())
         {
@@ -130,6 +136,7 @@ public sealed class SaleRepository
             cmd.AddParam("$total", item.LineTotal);
             cmd.ExecuteNonQuery();
             item.Id = LastId(conn, tx);
+            StockBatchLedger.SaveAllocation(conn, tx, item.Id, batchAllocations[item]);
         }
 
         using (var pay = conn.CreateCommand())
@@ -155,13 +162,13 @@ public sealed class SaleRepository
         if (sale.MemberId.HasValue)
         {
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
-                sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now));
+                sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now), validateRedemption: true);
         }
 
         if (sale.ShiftId.HasValue)
         {
             var cash = sale.Payments.Where(p => p.Method == "Tunai").Sum(p => p.Amount);
-            var cashToDrawer = Math.Min(cash, sale.Total);
+            var cashToDrawer = cash - sale.ChangeAmount;
             CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId.Value, "sale",
                 cashToDrawer, sale.Number, Db.Iso(DateTime.Now));
         }
@@ -221,7 +228,7 @@ public sealed class SaleRepository
 
         using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = "SELECT * FROM sale_items WHERE sale_id = $id ORDER BY id";
+            cmd.CommandText = "SELECT si.*, COALESCE((SELECT SUM(amount) FROM sale_return_items WHERE sale_item_id = si.id),0) AS refunded_amount FROM sale_items si WHERE sale_id = $id ORDER BY id";
             cmd.AddParam("$id", id);
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) sale.Items.Add(MapItem(reader));
@@ -268,9 +275,7 @@ public sealed class SaleRepository
                 cmd.ExecuteNonQuery();
             }
 
-            var product = ProductRepository.GetForUpdate(conn, tx, item.ProductId);
-            if (product is { TrackExpiry: true })
-                AddBatch(conn, tx, item.ProductId, null, item.Qty, item.UnitCost);
+            StockBatchLedger.Restore(conn, tx, item, item.Qty);
 
             ProductRepository.InsertMovement(conn, item.ProductId, item.Qty, "void", sale.Number,
                 item.UnitCost, reason, tx);
@@ -311,6 +316,8 @@ public sealed class SaleRepository
 
         Sale sale = LoadSale(conn, tx, saleId) ?? throw new InvalidOperationException("Transaksi tidak ditemukan.");
         if (sale.Status != "Completed") throw new InvalidOperationException("Transaksi yang dibatalkan tidak bisa diretur.");
+        if (quantitiesBySaleItemId.Any(pair => pair.Value < 0 || !sale.Items.Any(i => i.Id == pair.Key)))
+            throw new InvalidOperationException("Barang atau jumlah retur tidak valid.");
 
         var selected = sale.Items
             .Where(i => quantitiesBySaleItemId.TryGetValue(i.Id, out var q) && q > 0)
@@ -325,19 +332,26 @@ public sealed class SaleRepository
                 throw new InvalidOperationException($"Jumlah retur \"{entry.Item.Name}\" melebihi sisa yang bisa diretur.");
         }
 
+        var previousRefund = sale.Items.Sum(i => i.RefundedAmount);
+        var remainingRefund = Math.Max(0, sale.Total - previousRefund);
+        var amounts = new Dictionary<long, long>();
         long refund = 0;
         foreach (var entry in selected)
         {
-            var unitNet = entry.Item.Qty == 0 ? 0 : entry.Item.LineTotal / entry.Item.Qty;
-            refund += unitNet * entry.Qty;
+            var amount = Math.Min(remainingRefund, ReturnSettlement.ItemRefund(sale, entry.Item, entry.Qty));
+            amounts[entry.Item.Id] = amount;
+            refund += amount;
+            remainingRefund -= amount;
         }
 
+        var netCash = CashPaid(conn, tx, saleId);
         var saleReturn = new SaleReturn
         {
             SaleId = saleId,
             SaleNumber = sale.Number,
             CreatedAt = DateTime.Now,
             RefundAmount = refund,
+            CashRefund = Math.Min(netCash, previousRefund + refund) - Math.Min(netCash, previousRefund),
             Restocked = restock,
             Note = note
         };
@@ -360,8 +374,7 @@ public sealed class SaleRepository
 
         foreach (var entry in selected)
         {
-            var unitNet = entry.Item.Qty == 0 ? 0 : entry.Item.LineTotal / entry.Item.Qty;
-            var amount = unitNet * entry.Qty;
+            var amount = amounts[entry.Item.Id];
 
             using (var cmd = conn.CreateCommand())
             {
@@ -399,9 +412,7 @@ public sealed class SaleRepository
                     cmd.ExecuteNonQuery();
                 }
 
-                var product = ProductRepository.GetForUpdate(conn, tx, entry.Item.ProductId);
-                if (product is { TrackExpiry: true })
-                    AddBatch(conn, tx, entry.Item.ProductId, null, entry.Qty, entry.Item.UnitCost);
+                StockBatchLedger.Restore(conn, tx, entry.Item, entry.Qty);
 
                 ProductRepository.InsertMovement(conn, entry.Item.ProductId, entry.Qty, "return",
                     sale.Number, entry.Item.UnitCost, note, tx);
@@ -421,13 +432,15 @@ public sealed class SaleRepository
             });
         }
 
+        if (sale.MemberId.HasValue)
+            MemberRepository.ReverseReturnBenefits(conn, tx, sale, quantitiesBySaleItemId, previousRefund + refund);
+
         var returnShift = CashDrawerRepository.GetOpenShiftId(conn, tx);
         if (returnShift.HasValue && refund > 0)
         {
-            var cash = CashPaid(conn, tx, saleId);
-            if (cash > 0)
+            if (saleReturn.CashRefund > 0)
                 CashDrawerRepository.AddMovement(conn, tx, returnShift.Value, "refund",
-                    -Math.Min(cash, refund), "Retur " + sale.Number, Db.Iso(DateTime.Now));
+                    -saleReturn.CashRefund, "Retur " + sale.Number, Db.Iso(DateTime.Now));
         }
 
         tx.Commit();
@@ -482,60 +495,12 @@ public sealed class SaleRepository
         using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = "SELECT * FROM sale_items WHERE sale_id = $id ORDER BY id";
+            cmd.CommandText = "SELECT si.*, COALESCE((SELECT SUM(amount) FROM sale_return_items WHERE sale_item_id = si.id),0) AS refunded_amount FROM sale_items si WHERE sale_id = $id ORDER BY id";
             cmd.AddParam("$id", id);
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) sale.Items.Add(MapItem(reader));
         }
         return sale;
-    }
-
-    private static void DeductBatches(SqliteConnection conn, SqliteTransaction tx, long productId, long qty)
-    {
-        var batches = new List<(long Id, long Qty)>();
-        using (var cmd = conn.CreateCommand())
-        {
-            cmd.Transaction = tx;
-            cmd.CommandText = """
-                SELECT id, qty_remaining FROM product_batches
-                WHERE product_id = $p AND qty_remaining > 0
-                ORDER BY CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END, expiry_date, id
-                """;
-            cmd.AddParam("$p", productId);
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read()) batches.Add((reader.GetInt64(0), reader.GetInt64(1)));
-        }
-
-        long remaining = qty;
-        foreach (var batch in batches)
-        {
-            if (remaining <= 0) break;
-            var take = Math.Min(remaining, batch.Qty);
-            using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = "UPDATE product_batches SET qty_remaining = qty_remaining - $q WHERE id = $id";
-            cmd.AddParam("$q", take);
-            cmd.AddParam("$id", batch.Id);
-            cmd.ExecuteNonQuery();
-            remaining -= take;
-        }
-    }
-
-    private static void AddBatch(SqliteConnection conn, SqliteTransaction tx, long productId,
-        DateTime? expiry, long qty, long unitCost)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = """
-            INSERT INTO product_batches(product_id, expiry_date, qty_remaining, unit_cost, created_at)
-            VALUES($p, $e, $q, $c, $now)
-            """;
-        cmd.AddParam("$p", productId);
-        cmd.AddParam("$e", expiry?.ToString("yyyy-MM-dd"));
-        cmd.AddParam("$q", qty);
-        cmd.AddParam("$c", unitCost);
-        cmd.AddParam("$now", Db.Iso(DateTime.Now));
-        cmd.ExecuteNonQuery();
     }
 
     private static long LastId(SqliteConnection conn, SqliteTransaction tx)
@@ -551,8 +516,9 @@ public sealed class SaleRepository
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT COALESCE(SUM(amount),0) FROM sale_payments
-            WHERE sale_id = $id AND method = 'Tunai'
+            SELECT MAX(0, COALESCE((SELECT SUM(amount) FROM sale_payments
+                WHERE sale_id = $id AND method = 'Tunai'),0) - change_amount)
+            FROM sales WHERE id = $id
             """;
         cmd.AddParam("$id", saleId);
         return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
@@ -600,7 +566,8 @@ public sealed class SaleRepository
         UnitCost = r.GetInt64(r.GetOrdinal("unit_cost")),
         DiscountAmount = r.GetInt64(r.GetOrdinal("discount_amount")),
         LineTotal = r.GetInt64(r.GetOrdinal("line_total")),
-        ReturnedQty = r.GetInt64(r.GetOrdinal("returned_qty"))
+        ReturnedQty = r.GetInt64(r.GetOrdinal("returned_qty")),
+        RefundedAmount = r.GetInt64(r.GetOrdinal("refunded_amount"))
     };
 
     private static void Audit(string action, string detail)

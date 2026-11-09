@@ -19,7 +19,7 @@ public partial class ReturnDialog : Window
 
         foreach (var item in sale.Items.Where(i => i.ReturnableQty > 0))
         {
-            var row = new ReturnRow(item);
+            var row = new ReturnRow(item, sale);
             row.PropertyChanged += (_, _) => UpdateTotal();
             Rows.Add(row);
         }
@@ -34,7 +34,8 @@ public partial class ReturnDialog : Window
 
     private void UpdateTotal()
     {
-        TotalText.Text = Money.Format(Rows.Sum(r => r.Amount));
+        TotalText.Text = Money.Format(Math.Min(Rows.Sum(r => r.Amount),
+            Math.Max(0, _sale.Total - _sale.Items.Sum(i => i.RefundedAmount))));
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)

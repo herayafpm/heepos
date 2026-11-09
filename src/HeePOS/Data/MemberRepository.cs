@@ -149,22 +149,56 @@ public sealed class MemberRepository
     }
 
     internal static void AddTransactionPoints(SqliteConnection conn, SqliteTransaction tx,
-        long memberId, long earned, long redeemed, long spend, string now)
+        long memberId, long earned, long redeemed, long spend, string now, bool validateRedemption = false)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            UPDATE members SET points = MAX(0, points + $earned - $redeemed),
+            UPDATE members SET points = points + $earned - $redeemed,
                 total_spend = MAX(0, total_spend + $spend), updated_at = $now
-            WHERE id = $id
+            WHERE id = $id AND ($validate = 0 OR (is_active = 1 AND ($redeemed = 0 OR points >= $redeemed)))
             """;
         cmd.AddParam("$earned", earned);
         cmd.AddParam("$redeemed", redeemed);
         cmd.AddParam("$spend", spend);
         cmd.AddParam("$now", now);
         cmd.AddParam("$id", memberId);
+        cmd.AddParam("$validate", validateRedemption ? 1 : 0);
         if (cmd.ExecuteNonQuery() == 0)
-            throw new InvalidOperationException("Member tidak ditemukan.");
+            throw new InvalidOperationException("Member tidak aktif, tidak ditemukan, atau saldo poin tidak mencukupi. Muat ulang member.");
+    }
+
+    internal static void ReverseReturnBenefits(SqliteConnection conn, SqliteTransaction tx,
+        Sale sale, IReadOnlyDictionary<long, long> quantities, long totalRefunded)
+    {
+        long Target(long points) => sale.Items.Sum(item => (long)decimal.Floor(
+            (decimal)Services.ReturnSettlement.Allocate(sale, item, points) *
+            (item.ReturnedQty + quantities.GetValueOrDefault(item.Id)) / item.Qty));
+        var earned = Target(sale.PointsEarned);
+        var redeemed = Target(sale.PointsRedeemed);
+        var spend = Math.Min(sale.Total, totalRefunded);
+        long oldEarned = 0, oldRedeemed = 0, oldSpend = 0;
+        using (var read = conn.CreateCommand())
+        {
+            read.Transaction = tx;
+            read.CommandText = "SELECT earned_reversed, redeemed_restored, spend_reversed FROM member_sale_reversals WHERE sale_id = $id";
+            read.AddParam("$id", sale.Id);
+            using var reader = read.ExecuteReader();
+            if (reader.Read()) { oldEarned = reader.GetInt64(0); oldRedeemed = reader.GetInt64(1); oldSpend = reader.GetInt64(2); }
+        }
+        AddTransactionPoints(conn, tx, sale.MemberId!.Value, -(earned - oldEarned),
+            -(redeemed - oldRedeemed), -(spend - oldSpend), Db.Iso(DateTime.Now));
+        using var save = conn.CreateCommand();
+        save.Transaction = tx;
+        save.CommandText = """
+            INSERT INTO member_sale_reversals(sale_id, earned_reversed, redeemed_restored, spend_reversed)
+            VALUES($id, $earned, $redeemed, $spend)
+            ON CONFLICT(sale_id) DO UPDATE SET earned_reversed = excluded.earned_reversed,
+                redeemed_restored = excluded.redeemed_restored, spend_reversed = excluded.spend_reversed
+            """;
+        save.AddParam("$id", sale.Id); save.AddParam("$earned", earned);
+        save.AddParam("$redeemed", redeemed); save.AddParam("$spend", spend);
+        save.ExecuteNonQuery();
     }
 
     private static string BuildTemporaryCode()

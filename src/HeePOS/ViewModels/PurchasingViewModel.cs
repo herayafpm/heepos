@@ -255,6 +255,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     private void ReceiveOrder()
     {
         if (SelectedOrder is null) return;
+        if (!_dialogs.RequireOwner()) return;
         if (!_dialogs.Confirm(
                 $"Terima seluruh barang pada PO {SelectedOrder.Number}?\n\n" +
                 "Stok dan harga rata-rata produk akan diperbarui.",

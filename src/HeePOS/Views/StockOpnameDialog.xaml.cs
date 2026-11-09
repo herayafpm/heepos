@@ -5,6 +5,7 @@ using System.Windows.Data;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
 using HeePOS.Models;
+using HeePOS.ViewModels;
 
 namespace HeePOS.Views;
 
@@ -40,12 +41,14 @@ public sealed class OpnameRow : ObservableObject
 public partial class StockOpnameDialog : Window
 {
     private readonly StockOpnameRepository _opnames;
+    private readonly DialogService _dialogs;
     private readonly ICollectionView _view;
 
-    public StockOpnameDialog(IEnumerable<Product> products, StockOpnameRepository opnames)
+    public StockOpnameDialog(IEnumerable<Product> products, StockOpnameRepository opnames, DialogService dialogs)
     {
         InitializeComponent();
         _opnames = opnames;
+        _dialogs = dialogs;
         Rows = new ObservableCollection<OpnameRow>(products.Select(p => new OpnameRow(p)));
         foreach (var row in Rows) row.PropertyChanged += Row_PropertyChanged;
         _view = CollectionViewSource.GetDefaultView(Rows);
@@ -90,6 +93,9 @@ public partial class StockOpnameDialog : Window
         try
         {
             ErrorText.Text = "";
+            if (!RowsGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Cell, true) ||
+                !RowsGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Row, true))
+                throw new InvalidOperationException("Periksa nilai stok fisik sebelum menyimpan.");
             var changed = Rows.Where(r => r.Difference != 0)
                 .ToDictionary(r => r.Product.Id, r => r.PhysicalStock);
             if (changed.Count == 0)
@@ -106,6 +112,7 @@ public partial class StockOpnameDialog : Window
                     "Stok Opname", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
+            if (!_dialogs.RequireOwner()) return;
             _opnames.Commit(changed, NoteBox.Text.Trim());
             DialogResult = true;
         }

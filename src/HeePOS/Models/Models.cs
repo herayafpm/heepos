@@ -34,6 +34,7 @@ public sealed class ProductBatch
     public long ProductId { get; set; }
     public string ProductName { get; set; } = "";
     public DateTime? ExpiryDate { get; set; }
+    public string ExpiryLabel => ExpiryDate?.ToString("dd/MM/yyyy") ?? "Belum diketahui";
     public long QtyRemaining { get; set; }
     public long UnitCost { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -108,6 +109,7 @@ public sealed class SaleItem
     public long DiscountAmount { get; set; }
     public long LineTotal { get; set; }
     public long ReturnedQty { get; set; }
+    public long RefundedAmount { get; set; }
 
     public long Profit => LineTotal - (UnitCost * Qty);
     public long ReturnableQty => Math.Max(0, Qty - ReturnedQty);
@@ -120,6 +122,8 @@ public sealed class SaleReturn
     public string SaleNumber { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public long RefundAmount { get; set; }
+    public long CashRefund { get; set; }
+    public long NonCashRefund => RefundAmount - CashRefund;
     public bool Restocked { get; set; }
     public string Note { get; set; } = "";
     public List<SaleReturnItem> Items { get; set; } = new();

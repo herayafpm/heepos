@@ -10,9 +10,13 @@ public sealed class AuthService
     private const int MaxPinAttempts = 5;
     private static readonly TimeSpan PinLockDuration = TimeSpan.FromMinutes(2);
     private readonly SettingsRepository _settings;
-    private readonly SupportTokenService _supportTokens = new();
+    private readonly SupportTokenService _supportTokens;
 
-    public AuthService(SettingsRepository settings) => _settings = settings;
+    public AuthService(SettingsRepository settings, SupportTokenService? supportTokens = null)
+    {
+        _settings = settings;
+        _supportTokens = supportTokens ?? new SupportTokenService();
+    }
 
     public bool PinEnabled => _settings.PinEnabled;
     public bool SupportConfigured => _supportTokens.IsConfigured;

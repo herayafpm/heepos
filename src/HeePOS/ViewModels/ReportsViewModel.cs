@@ -80,6 +80,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     private void ExportExcel()
     {
+        Refresh();
         var path = _dialogs.SaveFile(
             "Excel Workbook (*.xlsx)|*.xlsx",
             $"Laporan-{FromDate:yyyyMMdd}-{ToDate:yyyyMMdd}.xlsx",
@@ -101,6 +102,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     private void Print()
     {
+        Refresh();
         var builder = new StringBuilder();
         builder.AppendLine($"Periode: {PeriodLabel}");
         builder.AppendLine();
@@ -111,6 +113,8 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         builder.AppendLine($"Penjualan bersih   : {Money.Format(Summary.NetSales)}");
         builder.AppendLine($"Laba kotor         : {Money.Format(Summary.Profit)}");
         builder.AppendLine($"Retur              : {Summary.Returns:N0} transaksi, {Money.Format(Summary.Refunds)}");
+        builder.AppendLine("Penjualan bersih termasuk pajak, setelah retur pada tanggal retur.");
+        builder.AppendLine("Biaya barang dibalik hanya jika barang kembali ke stok.");
         builder.AppendLine();
 
         builder.AppendLine("RINCIAN HARIAN");

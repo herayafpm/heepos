@@ -54,6 +54,7 @@ ShowLanguageDialog=no
 Name: "desktopicon"; Description: "Buat shortcut di Desktop"; GroupDescription: "Shortcut tambahan:"
 
 [Files]
+Source: "restore-engine\*"; DestDir: "{tmp}\RestoreEngine"; Flags: dontcopy recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "after-install.txt"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -84,6 +85,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Jalankan {#MyAppName}"; Flags: 
 var
   RestorePage: TInputFileWizardPage;
   RestoreError: String;
+  RestoreEngineExtracted: Boolean;
 
 procedure FailRestore(const Message: String);
 begin
@@ -91,30 +93,34 @@ begin
   RaiseException(Message);
 end;
 
-function IsPosBackup(const FileName: String): Boolean;
+function RunRestoreEngine(const Operation, SourceFile: String): Boolean;
 var
-  Contents: AnsiString;
+  ExitCode: Integer;
+  ReportFile: String;
+  ReportText: AnsiString;
+  Parameters: String;
 begin
-  Result := False;
-  if not FileExists(FileName) then Exit;
-
-  try
-    if not LoadStringFromFile(FileName, Contents) then Exit;
-    Log('Backup check: length=' + IntToStr(Length(Contents)));
-
-    if Length(Contents) < 4096 then Exit;
-    if Copy(Contents, 1, 15) <> 'SQLite format 3' then Exit;
-
-    Log('Backup check: create=' + IntToStr(Pos('CREATE TABLE', Contents)) +
-        ' products=' + IntToStr(Pos('products', Contents)) +
-        ' sales=' + IntToStr(Pos('sales', Contents)));
-
-    Result := (Pos('CREATE TABLE', Contents) > 0) and
-              (Pos('products', Contents) > 0) and
-              (Pos('sales', Contents) > 0);
-  except
-    Result := False;
+  if not RestoreEngineExtracted then
+  begin
+    ExtractTemporaryFiles('{tmp}\RestoreEngine\*');
+    RestoreEngineExtracted := True;
   end;
+  ReportFile := ExpandConstant('{tmp}\restore-result.txt');
+  DeleteFile(ReportFile);
+  Parameters := Operation + ' "' + SourceFile + '" "' +
+    ExpandConstant('{localappdata}\HeePOS') + '" "' + ReportFile + '"';
+  ExitCode := -1;
+  Result := Exec(ExpandConstant('{tmp}\RestoreEngine\PosRestoreTool.exe'),
+    Parameters, ExpandConstant('{tmp}\RestoreEngine'), SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  Result := Result and (ExitCode = 0);
+  if LoadStringFromFile(ReportFile, ReportText) then
+  begin
+    Log(String(ReportText));
+    if not Result then RestoreError := String(ReportText);
+  end;
+  if (not Result) and (RestoreError = '') then
+    RestoreError := 'Mesin restore gagal dijalankan (kode ' + IntToStr(ExitCode) +
+      '). Periksa kebijakan Application Control dan log installer.';
 end;
 
 function GetRestoreFile: String;
@@ -127,82 +133,30 @@ begin
     Result := Trim(ExpandConstant('{param:RESTOREFILE|}'));
 end;
 
-function BackupExistingData(const DataDir: String): String;
-var
-  Stamp: String;
-  BackupDir: String;
-begin
-  Result := '';
-  if not FileExists(DataDir + '\pos.db') then Exit;
-
-  Stamp := GetDateTimeString('yyyymmddhhnnss', #0, #0);
-  BackupDir := DataDir + '\sebelum-restore-' + Stamp;
-
-  if not ForceDirectories(BackupDir) then
-    FailRestore('Tidak dapat membuat folder cadangan data lama.');
-
-  if not CopyFile(DataDir + '\pos.db', BackupDir + '\pos.db', False) then
-    FailRestore('Gagal mencadangkan database lama.');
-
-  if FileExists(DataDir + '\pos.db-wal') then
-    CopyFile(DataDir + '\pos.db-wal', BackupDir + '\pos.db-wal', False);
-  if FileExists(DataDir + '\pos.db-shm') then
-    CopyFile(DataDir + '\pos.db-shm', BackupDir + '\pos.db-shm', False);
-
-  Result := BackupDir;
-end;
-
 procedure DoRestore;
 var
-  DataDir: String;
   SourceFile: String;
-  TempFile: String;
-  BackupDir: String;
-  Info: String;
 begin
   RestoreError := '';
   SourceFile := GetRestoreFile;
   if SourceFile = '' then Exit;
+  if not RunRestoreEngine('restore', SourceFile) then
+    FailRestore(RestoreError);
+end;
 
-  Log('Restore: sumber=' + SourceFile);
-
-  if not FileExists(SourceFile) then
-    FailRestore('File backup tidak ditemukan: ' + SourceFile);
-
-  if not IsPosBackup(SourceFile) then
-    FailRestore('File yang dipilih bukan backup database HeePOS yang valid.');
-
-  DataDir := ExpandConstant('{localappdata}\HeePOS');
-  if not ForceDirectories(DataDir) then
-    FailRestore('Tidak dapat membuat folder data aplikasi.');
-
-  TempFile := DataDir + '\restore-source.tmp';
-  if FileExists(TempFile) then DeleteFile(TempFile);
-  if not CopyFile(SourceFile, TempFile, False) then
-    FailRestore('Gagal menyalin file backup ke folder data.');
-
-  BackupDir := BackupExistingData(DataDir);
-  Log('Restore: cadangan data lama=' + BackupDir);
-
-  if FileExists(DataDir + '\pos.db') and (not DeleteFile(DataDir + '\pos.db')) then
-    FailRestore('Gagal mengganti database lama. Data lama tidak dihapus.');
-  DeleteFile(DataDir + '\pos.db-wal');
-  DeleteFile(DataDir + '\pos.db-shm');
-
-  if not RenameFile(TempFile, DataDir + '\pos.db') then
-    FailRestore('Gagal memasang database hasil pemulihan.');
-
-  Info := 'Data dipulihkan pada ' + GetDateTimeString('dd/mm/yyyy hh:nn:ss', #0, #0) + #13#10;
-  Info := Info + 'Sumber: ' + SourceFile + #13#10;
-  if BackupDir <> '' then
-    Info := Info + 'Data lama dicadangkan di: ' + BackupDir + #13#10;
-  SaveStringToFile(DataDir + '\restore-info.txt', Info, False);
-  Log('Restore: selesai. Backup lama=' + BackupDir);
-
-  if (BackupDir <> '') and (not WizardSilent) then
-    MsgBox('Data berhasil dipulihkan.' + #13#10 + #13#10 +
-           'Data lama dicadangkan di:' + #13#10 + BackupDir,
-           mbInformation, MB_OK);
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  SourceFile: String;
+begin
+  Result := '';
+  RestoreError := '';
+  SourceFile := GetRestoreFile;
+  if SourceFile = '' then Exit;
+  try
+    if not RunRestoreEngine('validate', SourceFile) then Result := RestoreError;
+  except
+    Result := 'Validasi backup gagal: ' + GetExceptionMessage;
+  end;
 end;
 
 procedure InitializeWizard;
@@ -226,27 +180,27 @@ begin
   Result := True;
   if (RestorePage = nil) or (CurPageID <> RestorePage.ID) then Exit;
 
-  FileName := Trim(RestorePage.Values[0]);
+  FileName := GetRestoreFile;
   if FileName = '' then Exit;
 
   if not FileExists(FileName) then
   begin
-    MsgBox('File backup tidak ditemukan.', mbError, MB_OK);
+    if not WizardSilent then MsgBox('File backup tidak ditemukan.', mbError, MB_OK);
     Result := False;
     Exit;
   end;
 
-  if not IsPosBackup(FileName) then
+  RestoreError := '';
+  if not RunRestoreEngine('validate', FileName) then
   begin
-    MsgBox('File yang dipilih bukan backup database HeePOS yang valid.',
-      mbError, MB_OK);
+    if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
     Result := False;
     Exit;
   end;
 
-  if MsgBox('Data toko yang ada akan dicadangkan, lalu diganti dengan data dari file backup. Lanjutkan?',
-      mbConfirmation, MB_YESNO) <> IDYES then
-    Result := False;
+  if not WizardSilent then
+    if MsgBox('Data toko yang ada akan dicadangkan, lalu diganti dengan data dari file backup. Lanjutkan?',
+        mbConfirmation, MB_YESNO) <> IDYES then Result := False;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -18,6 +18,8 @@ public sealed class SupportTokenService
 
     private readonly string? _publicKeyPem;
 
+    public SupportTokenService(string publicKeyPem) => _publicKeyPem = publicKeyPem;
+
     public SupportTokenService()
     {
         var overridePath = Environment.GetEnvironmentVariable("HEEPOS_SUPPORT_KEY");

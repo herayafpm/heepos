@@ -46,7 +46,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (MainWindow?.DataContext is MainViewModel viewModel)
+        if (!DatabaseAccess.RestartRequired && MainWindow?.DataContext is MainViewModel viewModel)
             viewModel.BackupOnExit();
         AppLog.Info("app", "Aplikasi ditutup");
         base.OnExit(e);

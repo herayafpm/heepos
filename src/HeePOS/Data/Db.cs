@@ -77,11 +77,11 @@ public static class Db
 {
     private static string _connectionString = "";
 
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 4;
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4 };
 
     public static void Initialize()
     {
@@ -175,6 +175,77 @@ public static class Db
         }
     }
 
+    internal static void PrepareBackup(SqliteConnection backup)
+    {
+        var version = GetUserVersion(backup);
+        if (version < 0 || version > CurrentSchemaVersion)
+            throw new InvalidOperationException("Versi skema backup tidak didukung.");
+        using (var safety = backup.CreateCommand())
+        {
+            safety.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON;";
+            safety.ExecuteNonQuery();
+            safety.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')";
+            if (Convert.ToInt64(safety.ExecuteScalar()) != 0)
+                throw new InvalidOperationException("Backup memuat view atau trigger yang tidak didukung.");
+        }
+        using var expected = new SqliteConnection("Data Source=:memory:");
+        expected.Open();
+        // Version 0 is the original, unversioned schema, not permission to repair missing tables.
+        for (var i = 0; i < Math.Max(1, version); i++)
+        {
+            using var schema = expected.CreateCommand();
+            schema.CommandText = Migrations[i];
+            schema.ExecuteNonQuery();
+        }
+        VerifyBackupStructure(backup, expected);
+        ApplyMigrations(backup, version);
+        for (var i = Math.Max(1, version); i < CurrentSchemaVersion; i++)
+        {
+            using var schema = expected.CreateCommand();
+            schema.CommandText = Migrations[i];
+            schema.ExecuteNonQuery();
+        }
+        VerifyBackupStructure(backup, expected);
+        using var check = backup.CreateCommand();
+        check.CommandText = "PRAGMA foreign_key_check";
+        using var reader = check.ExecuteReader();
+        if (reader.Read()) throw new InvalidOperationException("Backup memiliki referensi data yang tidak valid.");
+    }
+
+    private static void VerifyBackupStructure(SqliteConnection backup, SqliteConnection expected)
+    {
+        static List<string> Rows(SqliteConnection conn, string sql)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            using var reader = cmd.ExecuteReader();
+            var rows = new List<string>();
+            while (reader.Read())
+                rows.Add(string.Join("|", Enumerable.Range(0, reader.FieldCount)
+                    .Select(i => reader.GetValue(i).ToString())));
+            return rows;
+        }
+        foreach (var table in Rows(expected, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))
+        {
+            var quoted = "'" + table.Replace("'", "''") + "'";
+            var columns = $"SELECT name,upper(type),[notnull],pk,COALESCE(dflt_value,'<NULL>') FROM pragma_table_info({quoted}) ORDER BY cid";
+            if (!Rows(expected, columns).SequenceEqual(Rows(backup, columns)))
+                throw new InvalidOperationException($"Struktur tabel backup tidak sesuai: {table}.");
+            var foreignKeys = $"SELECT [table],[from],[to],on_update,on_delete FROM pragma_foreign_key_list({quoted}) ORDER BY id,seq";
+            if (!Rows(expected, foreignKeys).SequenceEqual(Rows(backup, foreignKeys)))
+                throw new InvalidOperationException($"Relasi tabel backup tidak sesuai: {table}.");
+            var expectedIndexes = Rows(expected, $"SELECT name FROM pragma_index_list({quoted}) WHERE [unique]=1 ORDER BY name");
+            foreach (var index in expectedIndexes)
+            {
+                var indexQuoted = "'" + index.Replace("'", "''") + "'";
+                var indexColumns = $"SELECT name,coll FROM pragma_index_xinfo({indexQuoted}) ORDER BY seqno";
+                var actualIndexes = Rows(backup, $"SELECT name FROM pragma_index_list({quoted}) WHERE [unique]=1 AND partial=0");
+                if (!actualIndexes.Contains(index) || !Rows(expected, indexColumns).SequenceEqual(Rows(backup, indexColumns)))
+                    throw new InvalidOperationException($"Indeks unik backup tidak sesuai: {index}.");
+            }
+        }
+    }
+
     private static void BackupBeforeMigration(SqliteConnection source)
     {
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
@@ -186,6 +257,9 @@ public static class Db
 
     public static SqliteConnection Open()
     {
+        if (DatabaseAccess.RestartRequired)
+            throw new InvalidOperationException("Data telah dipulihkan. Tutup dan buka kembali aplikasi.");
+        var access = DatabaseAccess.Acquire(exclusive: false);
         if (string.IsNullOrEmpty(_connectionString))
         {
             _connectionString = new SqliteConnectionStringBuilder
@@ -198,11 +272,16 @@ public static class Db
         }
 
         var conn = new SqliteConnection(_connectionString);
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous=FULL;";
-        cmd.ExecuteNonQuery();
-        return conn;
+        conn.StateChange += (_, e) => { if (e.CurrentState == System.Data.ConnectionState.Closed) access.Dispose(); };
+        try
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous=FULL;";
+            cmd.ExecuteNonQuery();
+            return conn;
+        }
+        catch { conn.Dispose(); access.Dispose(); throw; }
     }
 
     public static void AddParam(this SqliteCommand cmd, string name, object? value)
@@ -351,6 +430,38 @@ public static class Db
             action TEXT NOT NULL,
             detail TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
+        );
+        """;
+
+    private const string Migration4 = """
+        CREATE TABLE sale_item_batches(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sale_item_id INTEGER NOT NULL REFERENCES sale_items(id) ON DELETE CASCADE,
+            batch_id INTEGER NOT NULL REFERENCES product_batches(id),
+            qty INTEGER NOT NULL CHECK(qty > 0)
+        );
+        CREATE INDEX ix_sale_item_batches_item ON sale_item_batches(sale_item_id);
+        UPDATE product_batches SET qty_remaining=MAX(0,qty_remaining);
+        WITH balances AS (
+            SELECT b.id,b.qty_remaining,p.stock,
+                SUM(b.qty_remaining) OVER (PARTITION BY product_id ORDER BY expiry_date IS NULL,expiry_date,b.id)
+                    - b.qty_remaining AS preceding
+            FROM product_batches b JOIN products p ON p.id=b.product_id
+        )
+        UPDATE product_batches SET qty_remaining=(SELECT MIN(qty_remaining,MAX(0,stock-preceding))
+            FROM balances WHERE balances.id=product_batches.id);
+        INSERT INTO product_batches(product_id,expiry_date,qty_remaining,unit_cost,created_at)
+        SELECT p.id,NULL,p.stock-COALESCE(SUM(b.qty_remaining),0),p.cost_price,p.updated_at
+        FROM products p LEFT JOIN product_batches b ON b.product_id=p.id
+        GROUP BY p.id HAVING p.stock>COALESCE(SUM(b.qty_remaining),0);
+        """;
+
+    private const string Migration3 = """
+        CREATE TABLE member_sale_reversals(
+            sale_id INTEGER PRIMARY KEY REFERENCES sales(id),
+            earned_reversed INTEGER NOT NULL DEFAULT 0,
+            redeemed_restored INTEGER NOT NULL DEFAULT 0,
+            spend_reversed INTEGER NOT NULL DEFAULT 0
         );
         """;
 

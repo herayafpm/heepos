@@ -110,6 +110,15 @@ Detail model instalasi, upgrade, uninstall, dan restore ada di `installer\README
 
 ## Pembaruan aplikasi (auto-update)
 
+**Perubahan keamanan source pengembangan:** updater kini hanya menerima `update.json`
+yang memiliki `update.json.sig` valid dan SHA256 wajib. Gunakan PowerShell 7:
+`pwsh -File tools/SignUpdate.ps1 -Installer <path-installer.exe> -Version <versi>`.
+Bagikan installer, manifest, dan signature dalam satu folder; jangan mengedit manifest
+setelah ditandatangani. Kunci privat pembaruan disimpan di `tools/UpdateKey/` (diabaikan
+Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signature
+tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
+Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
+
 Versi aplikasi saat ini **1.2.0**. Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
@@ -237,6 +246,13 @@ atau QRIS asli dan minta pelanggan memasukkan nominal sendiri; pembayaran tetap 
 oleh kasir.
 
 ## Backup dan data
+
+Source pengembangan kini memakai **skema 4**. Setiap mutasi stok mencatat batch;
+penjualan mengambil batch FEFO dan menyimpan asalnya untuk retur/void. Tanggal yang
+tidak tersedia ditampilkan sebagai **Belum diketahui**, termasuk penerimaan PO yang
+belum menyediakan input tanggal. Migrasi menyelaraskan jumlah batch dengan stok
+produk dan membuat backup lebih dulu; tanggal historis yang hilang tetap perlu
+diperiksa dari barang fisik. Binary lama tidak dapat membuka database skema 4.
 
 - Backup harian dibuat saat aplikasi dibuka, dicek ulang setiap 30 menit selama aplikasi terbuka,
   dan dicoba sekali lagi saat aplikasi ditutup. Satu hari hanya membuat satu backup otomatis.

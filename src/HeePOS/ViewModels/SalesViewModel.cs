@@ -145,6 +145,7 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
             Refresh();
             _dialogs.Info(
                 $"Retur berhasil dicatat.\n\nPengembalian dana: {Money.Format(result.RefundAmount)}\n" +
+                $"Tunai: {Money.Format(result.CashRefund)}\nNontunai (kembalikan manual): {Money.Format(result.NonCashRefund)}\n" +
                 (result.Restocked ? "Barang dikembalikan ke stok." : "Barang ditandai tidak kembali ke stok."),
                 "Retur Transaksi");
         }

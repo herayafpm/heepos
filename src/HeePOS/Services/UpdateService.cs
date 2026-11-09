@@ -26,6 +26,8 @@ public sealed class UpdateCheckResult
     public string Notes { get; init; } = "";
     public string InstallerPath { get; init; } = "";
     public string Sha256 { get; init; } = "";
+    public byte[] ManifestBytes { get; init; } = Array.Empty<byte>();
+    public byte[] SignatureBytes { get; init; } = Array.Empty<byte>();
     public long PackageSize { get; init; }
     public DateTime CheckedAt { get; init; } = DateTime.Now;
 }
@@ -37,10 +39,41 @@ public sealed class UpdateCheckResult
 public sealed class UpdateService
 {
     private readonly SettingsRepository _settings;
+    private readonly string _publicKey;
 
-    public UpdateService(SettingsRepository settings) => _settings = settings;
+    public UpdateService(SettingsRepository settings, string? publicKey = null)
+    {
+        _settings = settings;
+        using var resource = typeof(UpdateService).Assembly.GetManifestResourceStream("HeePOS.UpdatePublicKey")
+            ?? throw new InvalidOperationException("Kunci verifikasi pembaruan tidak tersedia.");
+        using var reader = new StreamReader(resource);
+        _publicKey = publicKey ?? reader.ReadToEnd();
+    }
+
+    private UpdateManifest Authenticate(byte[] payload, byte[] signature)
+    {
+        using var rsa = RSA.Create();
+        rsa.ImportFromPem(_publicKey);
+        if (!rsa.VerifyData(payload, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
+            throw new InvalidOperationException("Tanda tangan pembaruan tidak cocok dengan penerbit tepercaya.");
+        var manifest = JsonSerializer.Deserialize<UpdateManifest>(payload,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Manifest pembaruan kosong.");
+        if (string.IsNullOrWhiteSpace(manifest.File) || manifest.File.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 ||
+            manifest.File != Path.GetFileName(manifest.File) || !manifest.File.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Nama file pembaruan harus berupa nama installer .exe di folder sumber.");
+        if (manifest.Sha256 is null || manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
+            throw new InvalidOperationException("Checksum SHA256 pembaruan wajib diisi dengan 64 digit hex.");
+        return manifest;
+    }
 
     public UpdateCheckResult Check(string? sourceFolder = null)
+    {
+        try { return CheckCore(sourceFolder); }
+        catch (Exception ex) { return Fail("Pemeriksaan pembaruan gagal: " + ex.Message); }
+    }
+
+    private UpdateCheckResult CheckCore(string? sourceFolder)
     {
         var folder = string.IsNullOrWhiteSpace(sourceFolder) ? _settings.UpdateSourceFolder : sourceFolder;
         if (string.IsNullOrWhiteSpace(folder))
@@ -53,12 +86,18 @@ public sealed class UpdateService
         if (!File.Exists(manifestPath))
             return Fail("File update.json tidak ditemukan di folder sumber.");
 
-        UpdateManifest? manifest;
+        UpdateManifest manifest;
+        byte[] payload;
+        byte[] signature;
         try
         {
-            manifest = JsonSerializer.Deserialize<UpdateManifest>(
-                File.ReadAllText(manifestPath),
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var signaturePath = manifestPath + ".sig";
+            if (!File.Exists(signaturePath)) return Fail("Tanda tangan update.json.sig tidak ditemukan.");
+            if (new FileInfo(manifestPath).Length > 65_536 || new FileInfo(signaturePath).Length > 4_096)
+                return Fail("File manifest atau tanda tangan terlalu besar.");
+            payload = File.ReadAllBytes(manifestPath);
+            signature = Convert.FromBase64String(File.ReadAllText(signaturePath).Trim());
+            manifest = Authenticate(payload, signature);
         }
         catch (Exception ex)
         {
@@ -88,7 +127,7 @@ public sealed class UpdateService
         {
             var root = Path.GetFullPath(folder);
             installer = Path.GetFullPath(Path.Combine(folder, manifest.File));
-            if (!installer.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            if (!installer.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 return Fail("Nama file pada update.json tidak valid.");
         }
         catch (Exception ex)
@@ -98,6 +137,9 @@ public sealed class UpdateService
 
         if (!File.Exists(installer))
             return Fail($"File pembaruan \"{manifest.File}\" tidak ditemukan.");
+
+        if ((File.GetAttributes(installer) & FileAttributes.ReparsePoint) != 0)
+            return Fail("Installer berupa link tidak diperbolehkan.");
 
         if (!string.IsNullOrWhiteSpace(manifest.Sha256))
         {
@@ -125,6 +167,8 @@ public sealed class UpdateService
             Notes = notes,
             InstallerPath = installer,
             Sha256 = manifest.Sha256.Trim(),
+            ManifestBytes = payload,
+            SignatureBytes = signature,
             PackageSize = new FileInfo(installer).Length
         };
     }
@@ -136,21 +180,8 @@ public sealed class UpdateService
         if (!File.Exists(update.InstallerPath))
             throw new FileNotFoundException("File installer pembaruan tidak ditemukan.", update.InstallerPath);
 
-        var tempDir = Path.Combine(Path.GetTempPath(), "HeePOSUpdate-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-        var setupPath = Path.Combine(tempDir, "setup.exe");
-        File.Copy(update.InstallerPath, setupPath, true);
-
-        if (!string.IsNullOrWhiteSpace(update.Sha256))
-        {
-            var actual = ComputeSha256(setupPath);
-            if (!string.Equals(actual, update.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                try { File.Delete(setupPath); } catch { }
-                throw new InvalidOperationException(
-                    "Checksum file pembaruan berubah sejak pemeriksaan. Salin ulang paket dan periksa lagi.");
-            }
-        }
+        var setupPath = StageVerifiedPackage(update);
+        var tempDir = Path.GetDirectoryName(setupPath)!;
 
         var installedExe = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -176,13 +207,37 @@ public sealed class UpdateService
         AppLog.Info("update", $"Menjalankan pembaruan ke {update.NewVersion} dari {update.InstallerPath}");
     }
 
+    public string StageVerifiedPackage(UpdateCheckResult update)
+    {
+        var manifest = Authenticate(update.ManifestBytes, update.SignatureBytes);
+        if (!TryVersion(manifest.Version, out var version) || !TryVersion(AppInfo.Version, out var current) || version <= current ||
+            manifest.Version.Trim() != update.NewVersion ||
+            !string.Equals(manifest.Sha256, update.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Identitas paket berubah sejak pemeriksaan.");
+        var tempDir = Path.Combine(Path.GetTempPath(), "HeePOSUpdate-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var target = Path.Combine(tempDir, "setup.exe");
+        try
+        {
+            File.Copy(update.InstallerPath, target, false);
+            if (!string.Equals(ComputeSha256(target), manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Checksum paket berubah sejak pemeriksaan.");
+            return target;
+        }
+        catch
+        {
+            try { File.Delete(target); Directory.Delete(tempDir); } catch { }
+            throw;
+        }
+    }
+
     public static string BuildUpdaterScript(string setupPath, string targetExe)
     {
         static string Q(string value) => "'" + value.Replace("'", "''") + "'";
 
         return string.Join(Environment.NewLine,
             "$ErrorActionPreference = 'SilentlyContinue'",
-            "Start-Sleep -Seconds 4",
+            "Wait-Process -Id " + Environment.ProcessId + " -ErrorAction SilentlyContinue",
             "$installer = " + Q(setupPath),
             "$target = " + Q(targetExe),
             "$p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru",

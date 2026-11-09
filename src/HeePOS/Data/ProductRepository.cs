@@ -75,9 +75,11 @@ public sealed class ProductRepository
     {
         var isNew = product.Id == 0;
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
 
         using (var check = conn.CreateCommand())
         {
+            check.Transaction = tx;
             check.CommandText = "SELECT id FROM products WHERE barcode = $b AND id <> $id LIMIT 1";
             check.AddParam("$b", product.Barcode.Trim());
             check.AddParam("$id", product.Id);
@@ -86,6 +88,7 @@ public sealed class ProductRepository
         }
 
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         if (product.Id == 0)
         {
             cmd.CommandText = """
@@ -125,13 +128,22 @@ public sealed class ProductRepository
         if (product.Id == 0)
         {
             using var idCmd = conn.CreateCommand();
+            idCmd.Transaction = tx;
             idCmd.CommandText = "SELECT last_insert_rowid()";
             product.Id = (long)(idCmd.ExecuteScalar() ?? 0L);
             if (product.Stock != 0)
-                InsertMovement(conn, product.Id, product.Stock, "opening", "", product.CostPrice, "Stok awal");
+                InsertMovement(conn, product.Id, product.Stock, "opening", "", product.CostPrice, "Stok awal", tx);
+            StockBatchLedger.Add(conn, tx, product.Id, product.Stock, product.CostPrice);
         }
 
-        EnsureCategory(product.Category);
+        using (var category = conn.CreateCommand())
+        {
+            category.Transaction = tx;
+            category.CommandText = "INSERT OR IGNORE INTO categories(name) SELECT $name WHERE $name <> ''";
+            category.AddParam("$name", product.Category.Trim());
+            category.ExecuteNonQuery();
+        }
+        tx.Commit();
         Audit(isNew ? "product.add" : "product.update",
             $"{product.Name.Trim()} ({product.Barcode.Trim()}), harga jual {product.SellPrice:N0}");
     }
@@ -235,6 +247,7 @@ public sealed class ProductRepository
                     mCost.Value = product.CostPrice;
                     mNow.Value = now;
                     movement.ExecuteNonQuery();
+                    StockBatchLedger.Add(conn, tx, product.Id, product.Stock, product.CostPrice);
                 }
             }
             else
@@ -423,20 +436,12 @@ public sealed class ProductRepository
         var reference = string.IsNullOrWhiteSpace(supplier) ? "" : $"Pemasok: {supplier}";
         InsertMovement(conn, productId, qty, "in", reference, unitCost, note, tx);
 
+        StockBatchLedger.Add(conn, tx, productId, qty, unitCost, expiry);
         if (expiry.HasValue)
         {
-            using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = """
-                INSERT INTO product_batches(product_id, expiry_date, qty_remaining, unit_cost, created_at)
-                VALUES($p, $e, $q, $c, $now)
-                """;
-            cmd.AddParam("$p", productId);
-            cmd.AddParam("$e", expiry.Value.ToString("yyyy-MM-dd"));
-            cmd.AddParam("$q", qty);
-            cmd.AddParam("$c", unitCost);
-            cmd.AddParam("$now", Db.Iso(DateTime.Now));
-            cmd.ExecuteNonQuery();
+            using var tracking = conn.CreateCommand(); tracking.Transaction = tx;
+            tracking.CommandText = "UPDATE products SET track_expiry=1 WHERE id=$id";
+            tracking.AddParam("$id", productId); tracking.ExecuteNonQuery();
         }
 
         tx.Commit();
@@ -464,6 +469,7 @@ public sealed class ProductRepository
             cmd.ExecuteNonQuery();
         }
 
+        StockBatchLedger.Adjust(conn, tx, product, delta);
         InsertMovement(conn, productId, delta, "adjust", "", product.CostPrice, note, tx);
         tx.Commit();
         Audit("stock.adjust", $"{product.Name} {(delta >= 0 ? "+" : "")}{delta:N0}" +

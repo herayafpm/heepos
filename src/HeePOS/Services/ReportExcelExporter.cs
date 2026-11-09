@@ -32,6 +32,10 @@ public static class ReportExcelExporter
         AddLabelValue(summarySheet, row++, "Laba kotor", summary.Profit, true);
         AddLabelValue(summarySheet, row++, "Retur (transaksi)", summary.Returns);
         AddLabelValue(summarySheet, row++, "Nilai retur", summary.Refunds, true);
+        summarySheet.Cell(row + 1, 1).Value = "Penjualan bersih termasuk pajak, setelah retur pada tanggal retur. Biaya barang dibalik hanya jika kembali ke stok.";
+        summarySheet.Range(row + 1, 1, row + 1, 4).Merge();
+        summarySheet.Cell(row + 1, 1).Style.Alignment.WrapText = true;
+        summarySheet.Row(row + 1).Height = 45;
         summarySheet.Columns(1, 4).AdjustToContents();
         summarySheet.Column(1).Width = Math.Max(summarySheet.Column(1).Width, 24);
         summarySheet.Column(2).Width = Math.Max(summarySheet.Column(2).Width, 18);

@@ -122,6 +122,7 @@ public sealed class StockOpnameRepository
                 update.ExecuteNonQuery();
             }
 
+            StockBatchLedger.Adjust(conn, tx, product, difference);
             ProductRepository.InsertMovement(conn, product.Id, difference, "opname", number,
                 0, "Stok opname", tx);
             changed++;

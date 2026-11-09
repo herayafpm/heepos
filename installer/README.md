@@ -78,6 +78,18 @@ dapat memblokir proses pembaruan pada PC yang kebijakannya aktif.
 
 ## Membangun installer
 
+Mesin pemulihan kini memakai `tools/PosRestoreTool`, helper console yang dibangun
+self-contained bersama installer. Validator, migrasi salinan, kunci akses database,
+dan penggantian atomik berasal dari source yang sama dengan aplikasi. Pemeriksaan
+backup dijalankan sebelum instalasi; file staging diperiksa lagi saat pemulihan.
+Helper disimpan sementara dan tidak memerlukan .NET SDK di komputer toko.
+Jika Application Control memblokir helper, instalasi dengan restore dibatalkan;
+periksa log setup. Uji end-to-end pada PC bersih tetap diperlukan.
+
+Build setelah koreksi audit masih merupakan paket uji lokal bernomor 1.2.0 dengan
+skema database 3. Jangan mendistribusikannya sebagai rilis lama; tetapkan versi dan
+checksum rilis baru setelah seluruh pemeriksaan produksi selesai.
+
 Prasyarat: Inno Setup 6 sudah terpasang.
 
 ```powershell

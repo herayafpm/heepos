@@ -4,51 +4,51 @@ namespace HeePOS.Data;
 
 public sealed class ReportRepository
 {
+    // Sales are recognized on their date; refunds on their own date. Tax reversal
+    // uses cumulative refunds so partial returns preserve rounding exactly.
+    private const string Events = """
+        WITH returns_running AS (
+            SELECT r.*, SUM(refund_amount) OVER (PARTITION BY sale_id ORDER BY id) AS cumulative
+            FROM sale_returns r
+        ), events AS (
+            SELECT created_at, 1 AS transactions, subtotal + item_discount_total AS gross,
+                item_discount_total + transaction_discount + member_discount AS discounts,
+                tax_amount AS tax, total, cost_total AS cost, 0 AS returns, 0 AS refund
+            FROM sales WHERE status = 'Completed'
+            UNION ALL
+            SELECT r.created_at, 0, 0, 0,
+                -CASE WHEN s.total > 0 THEN
+                    (s.tax_amount * MIN(s.total,r.cumulative) / s.total) -
+                    (s.tax_amount * MIN(s.total,r.cumulative-r.refund_amount) / s.total)
+                    ELSE 0 END,
+                -r.refund_amount,
+                -CASE WHEN r.restocked = 1 THEN COALESCE((SELECT SUM(si.unit_cost * ri.qty)
+                    FROM sale_return_items ri JOIN sale_items si ON si.id = ri.sale_item_id
+                    WHERE ri.return_id = r.id),0) ELSE 0 END,
+                1, r.refund_amount
+            FROM returns_running r JOIN sales s ON s.id = r.sale_id
+            WHERE s.status = 'Completed'
+        )
+        """;
+
     public ReportSummary GetSummary(DateTime from, DateTime to)
     {
         using var conn = Db.Open();
-        var summary = new ReportSummary();
-
-        using (var cmd = conn.CreateCommand())
-        {
-            cmd.CommandText = """
-                SELECT COUNT(*), COALESCE(SUM(subtotal),0), COALESCE(SUM(item_discount_total + transaction_discount + member_discount),0),
-                       COALESCE(SUM(tax_amount),0), COALESCE(SUM(total),0), COALESCE(SUM(cost_total),0)
-                FROM sales
-                WHERE status = 'Completed' AND created_at >= $from AND created_at <= $to
-                """;
-            cmd.AddParam("$from", Db.Iso(from.Date));
-            cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
-            using var reader = cmd.ExecuteReader();
-            if (reader.Read())
-            {
-                summary.Transactions = reader.GetInt32(0);
-                summary.GrossSales = reader.GetInt64(1);
-                summary.Discounts = reader.GetInt64(2);
-                summary.Tax = reader.GetInt64(3);
-                summary.NetSales = reader.GetInt64(4);
-                summary.Cost = reader.GetInt64(5);
-            }
-        }
-
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = Events + """
+            SELECT COALESCE(SUM(transactions),0), COALESCE(SUM(gross),0), COALESCE(SUM(discounts),0),
+                COALESCE(SUM(tax),0), COALESCE(SUM(total),0), COALESCE(SUM(cost),0),
+                COALESCE(SUM(returns),0), COALESCE(SUM(refund),0)
+            FROM events WHERE created_at >= $from AND created_at < $to
+            """;
+        cmd.AddParam("$from", Db.Iso(from.Date));
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1)));
+        using var r = cmd.ExecuteReader();
+        r.Read();
+        var summary = new ReportSummary { Transactions = r.GetInt32(0), GrossSales = r.GetInt64(1),
+            Discounts = r.GetInt64(2), Tax = r.GetInt64(3), NetSales = r.GetInt64(4),
+            Cost = r.GetInt64(5), Returns = r.GetInt64(6), Refunds = r.GetInt64(7) };
         summary.Profit = summary.NetSales - summary.Tax - summary.Cost;
-
-        using (var cmd = conn.CreateCommand())
-        {
-            cmd.CommandText = """
-                SELECT COUNT(*), COALESCE(SUM(refund_amount),0) FROM sale_returns
-                WHERE created_at >= $from AND created_at <= $to
-                """;
-            cmd.AddParam("$from", Db.Iso(from.Date));
-            cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
-            using var reader = cmd.ExecuteReader();
-            if (reader.Read())
-            {
-                summary.Returns = reader.GetInt32(0);
-                summary.Refunds = reader.GetInt64(1);
-            }
-        }
-
         return summary;
     }
 
@@ -56,27 +56,16 @@ public sealed class ReportRepository
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT substr(created_at,1,10) AS day, COUNT(*), COALESCE(SUM(total),0),
-                   COALESCE(SUM(total - tax_amount - cost_total),0)
-            FROM sales
-            WHERE status = 'Completed' AND created_at >= $from AND created_at <= $to
-            GROUP BY day ORDER BY day
+        cmd.CommandText = Events + """
+            SELECT substr(created_at,1,10) AS day, SUM(transactions), SUM(total), SUM(total-tax-cost)
+            FROM events WHERE created_at >= $from AND created_at < $to GROUP BY day ORDER BY day
             """;
         cmd.AddParam("$from", Db.Iso(from.Date));
-        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
-        using var reader = cmd.ExecuteReader();
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1)));
+        using var r = cmd.ExecuteReader();
         var list = new List<DailyPoint>();
-        while (reader.Read())
-        {
-            list.Add(new DailyPoint
-            {
-                Date = DateTime.Parse(reader.GetString(0)),
-                Transactions = reader.GetInt32(1),
-                Total = reader.GetInt64(2),
-                Profit = reader.GetInt64(3)
-            });
-        }
+        while (r.Read()) list.Add(new DailyPoint { Date = Db.ParseDate(r.GetString(0)),
+            Transactions = r.GetInt32(1), Total = r.GetInt64(2), Profit = r.GetInt64(3) });
         return list;
     }
 
@@ -85,25 +74,31 @@ public sealed class ReportRepository
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT si.name, SUM(si.qty), SUM(si.line_total)
-            FROM sale_items si JOIN sales s ON s.id = si.sale_id
-            WHERE s.status = 'Completed' AND s.created_at >= $from AND s.created_at <= $to
-            GROUP BY si.name ORDER BY SUM(si.qty) DESC LIMIT $limit
+            WITH lines AS (
+                SELECT si.*, s.total, s.created_at,
+                    SUM(si.line_total) OVER (PARTITION BY si.sale_id ORDER BY si.id) AS cumulative,
+                    SUM(si.line_total) OVER (PARTITION BY si.sale_id) AS weight
+                FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='Completed'
+            ), changes AS (
+                SELECT product_id, name, qty,
+                    CASE WHEN weight > 0 THEN total*cumulative/weight - total*(cumulative-line_total)/weight ELSE 0 END AS revenue,
+                    created_at FROM lines
+                UNION ALL
+                SELECT si.product_id, ri.name, -ri.qty, -ri.amount, r.created_at
+                FROM sale_return_items ri JOIN sale_returns r ON r.id=ri.return_id
+                JOIN sale_items si ON si.id=ri.sale_item_id JOIN sales s ON s.id=r.sale_id
+                WHERE s.status='Completed'
+            )
+            SELECT MAX(name), SUM(qty), SUM(revenue) FROM changes
+            WHERE created_at >= $from AND created_at < $to
+            GROUP BY product_id ORDER BY SUM(qty) DESC, product_id LIMIT $limit
             """;
         cmd.AddParam("$from", Db.Iso(from.Date));
-        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1)));
         cmd.AddParam("$limit", limit);
-        using var reader = cmd.ExecuteReader();
+        using var r = cmd.ExecuteReader();
         var list = new List<TopProduct>();
-        while (reader.Read())
-        {
-            list.Add(new TopProduct
-            {
-                Name = reader.GetString(0),
-                Qty = reader.GetInt64(1),
-                Revenue = reader.GetInt64(2)
-            });
-        }
+        while (r.Read()) list.Add(new TopProduct { Name = r.GetString(0), Qty = r.GetInt64(1), Revenue = r.GetInt64(2) });
         return list;
     }
 
@@ -112,25 +107,36 @@ public sealed class ReportRepository
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT sp.method, COUNT(DISTINCT s.id), COALESCE(SUM(sp.amount),0)
-            FROM sale_payments sp
-            JOIN sales s ON s.id = sp.sale_id
-            WHERE s.status = 'Completed' AND s.created_at >= $from AND s.created_at <= $to
-            GROUP BY sp.method ORDER BY SUM(sp.amount) DESC
+            WITH net AS (
+                SELECT sp.sale_id, sp.method,
+                    MAX(0,SUM(sp.amount) - CASE WHEN sp.method='Tunai' THEN s.change_amount ELSE 0 END) AS amount,
+                    s.created_at
+                FROM sale_payments sp JOIN sales s ON s.id=sp.sale_id WHERE s.status='Completed'
+                GROUP BY sp.sale_id, sp.method
+            ), allocations AS (
+                SELECT *, SUM(amount) OVER (PARTITION BY sale_id ORDER BY
+                    CASE method WHEN 'Tunai' THEN 0 WHEN 'QRIS' THEN 1 ELSE 2 END, method) - amount AS preceding
+                FROM net
+            ), refunds AS (
+                SELECT *, SUM(refund_amount) OVER (PARTITION BY sale_id ORDER BY id) AS cumulative
+                FROM sale_returns
+            ), changes AS (
+                SELECT sale_id, method, amount, created_at FROM net
+                UNION ALL
+                SELECT a.sale_id, a.method,
+                    -(MIN(a.amount,MAX(0,r.cumulative-a.preceding)) -
+                      MIN(a.amount,MAX(0,r.cumulative-r.refund_amount-a.preceding))), r.created_at
+                FROM allocations a JOIN refunds r ON r.sale_id=a.sale_id
+            )
+            SELECT method, COUNT(DISTINCT sale_id), SUM(amount) FROM changes
+            WHERE created_at >= $from AND created_at < $to AND amount <> 0
+            GROUP BY method ORDER BY SUM(amount) DESC
             """;
         cmd.AddParam("$from", Db.Iso(from.Date));
-        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
-        using var reader = cmd.ExecuteReader();
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1)));
+        using var r = cmd.ExecuteReader();
         var list = new List<PaymentBreakdown>();
-        while (reader.Read())
-        {
-            list.Add(new PaymentBreakdown
-            {
-                Method = reader.GetString(0),
-                Transactions = reader.GetInt32(1),
-                Total = reader.GetInt64(2)
-            });
-        }
+        while (r.Read()) list.Add(new PaymentBreakdown { Method = r.GetString(0), Transactions = r.GetInt32(1), Total = r.GetInt64(2) });
         return list;
     }
 }

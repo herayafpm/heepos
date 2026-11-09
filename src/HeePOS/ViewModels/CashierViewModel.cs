@@ -34,6 +34,12 @@ public sealed class CartItem : ObservableObject
         {
             var clamped = Math.Clamp(value, 1, Math.Max(1, Product.Stock));
             if (!Set(ref _qty, clamped)) return;
+            if (_discountAmount > Gross)
+            {
+                _discountAmount = Gross;
+                OnPropertyChanged(nameof(DiscountAmount));
+                OnPropertyChanged(nameof(DiscountLabel));
+            }
             OnPropertyChanged(nameof(Gross));
             OnPropertyChanged(nameof(LineTotal));
             _owner.Recalculate();
@@ -486,7 +492,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
         var maxRedeemable = SelectedMember is null
             ? 0
-            : Math.Min(SelectedMember.Points,
+            : Math.Min(Math.Max(0, SelectedMember.Points),
                 Math.Max(0, Subtotal - TransactionDiscount) / 100);
         if (_pointsToRedeem > maxRedeemable) _pointsToRedeem = maxRedeemable;
         MemberDiscount = _pointsToRedeem * 100;
@@ -754,7 +760,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        var max = Math.Min(SelectedMember.Points,
+        var max = Math.Min(Math.Max(0, SelectedMember.Points),
             Math.Max(0, Subtotal - TransactionDiscount) / 100);
         if (max <= 0)
         {

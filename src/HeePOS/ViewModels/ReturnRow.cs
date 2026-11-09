@@ -7,11 +7,13 @@ namespace HeePOS.ViewModels;
 public sealed class ReturnRow : ObservableObject
 {
     private string _qtyText = "";
+    private readonly Sale _sale;
 
-    public ReturnRow(SaleItem item)
+    public ReturnRow(SaleItem item, Sale sale)
     {
+        _sale = sale;
         Item = item;
-        UnitNet = item.Qty == 0 ? 0 : item.LineTotal / item.Qty;
+        UnitNet = item.Qty == 0 ? 0 : ReturnSettlement.LineAllocation(sale, item) / item.Qty;
     }
 
     public SaleItem Item { get; }
@@ -33,6 +35,6 @@ public sealed class ReturnRow : ObservableObject
     }
 
     public long Qty => long.TryParse(QtyText.Trim(), out var q) ? Math.Clamp(q, 0, Returnable) : 0;
-    public long Amount => UnitNet * Qty;
+    public long Amount => ReturnSettlement.ItemRefund(_sale, Item, Qty);
     public string AmountText => Money.Format(Amount);
 }

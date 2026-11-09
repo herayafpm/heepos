@@ -333,6 +333,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void BackupNow()
     {
+        if (!_dialogs.RequireOwner()) return;
         SaveBackupSettings();
         var result = _backup.BackupNow();
         if (result.Success)
@@ -370,7 +371,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
         if (!_dialogs.Confirm(message, "Pulihkan Data")) return;
 
-        var result = _restore.Restore(path);
+        var result = _restore.Restore(path, stopDatabaseAccess: true);
         if (!result.Success)
         {
             _dialogs.Error(result.Message, "Pemulihan Gagal");
@@ -718,6 +719,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void InstallUpdate()
     {
+        if (!_dialogs.RequireOwner()) return;
         if (_lastUpdate is null || !_lastUpdate.Available) return;
         if (!_dialogs.Confirm(
                 $"Pasang pembaruan {_lastUpdate.NewVersion}?\n\n" +

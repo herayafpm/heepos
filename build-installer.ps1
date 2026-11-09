@@ -39,12 +39,29 @@ if (-not $iscc) {
     throw "Inno Setup 6 tidak ditemukan. Pasang dengan: winget install JRSoftware.InnoSetup"
 }
 
+Write-Host "Membuat mesin restore self-contained dari source validator aplikasi..."
+dotnet publish (Join-Path $root "tools\PosRestoreTool\PosRestoreTool.csproj") -c Release -r win-x64 --self-contained true -o (Join-Path $root "installer\restore-engine") --nologo
+if ($LASTEXITCODE -ne 0) { throw "Publish mesin restore gagal." }
+
 Write-Host "2/2 Membuat installer versi $version..."
 & $iscc "/DMyAppVersion=$version" $iss
 if ($LASTEXITCODE -ne 0) { throw "Pembuatan installer gagal." }
 
 $output = Join-Path $root "installer\output\HeePOS-Setup-$version.exe"
 if (-not (Test-Path $output)) { throw "File installer tidak ditemukan: $output" }
+
+$packageHash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
+"$packageHash  installer\output\HeePOS-Setup-$version.exe" |
+    Set-Content -LiteralPath (Join-Path $root "SHA256SUMS.txt") -Encoding ascii
+
+$updateKey = Join-Path $root "tools\UpdateKey\update-key.private.pem"
+if (Test-Path -LiteralPath $updateKey) {
+    & pwsh -NoProfile -File (Join-Path $root "tools\SignUpdate.ps1") -Installer $output -Version $version
+    if ($LASTEXITCODE -ne 0) { throw "Penandatanganan manifest pembaruan gagal." }
+}
+else {
+    Write-Host "Kunci pembaruan tidak tersedia; manifest bertanda tangan tidak dibuat."
+}
 
 $size = [math]::Round((Get-Item $output).Length / 1MB, 1)
 Write-Host ""

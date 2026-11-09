@@ -6,10 +6,12 @@ publish/
 
 # Kunci privat bantuan reset PIN - jangan pernah di-commit atau dibagikan.
 tools/SupportKey/support-key.private.pem
+tools/UpdateKey/update-key.private.pem
 
 *.zip
 
 installer/output/
+installer/restore-engine/
 
 # Artefak uji QRIS berisi data merchant - jangan di-commit.
 qris-uji-*

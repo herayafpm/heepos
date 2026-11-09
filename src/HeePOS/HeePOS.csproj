@@ -25,6 +25,7 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="HeePOS.CHANGELOG.md" />
+    <EmbeddedResource Include="Resources\update-public.pem" LogicalName="HeePOS.UpdatePublicKey" />
 
     <None Update="Resources\support-public.pem">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

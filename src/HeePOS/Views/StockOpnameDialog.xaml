@@ -35,7 +35,7 @@
             </Grid>
 
             <DataGrid x:Name="RowsGrid" Grid.Row="2" Style="{StaticResource AppDataGrid}"
-                      BorderThickness="1" RowHeight="40" CanUserAddRows="False">
+                      BorderThickness="1" RowHeight="40" CanUserAddRows="False" IsReadOnly="False">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Barcode" Binding="{Binding Barcode}" Width="135" IsReadOnly="True" />
                     <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*" MinWidth="180" IsReadOnly="True" />
