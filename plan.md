@@ -1,7 +1,7 @@
 # Rencana kerja HeePOS
 
 Status: 09 November 2026. Source kandidat **1.2.2 / skema 5**.
-Kandidat paket sedang diverifikasi; bukan rilis produksi. Paket lama 1.2.1 memakai
+Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi. Paket lama 1.2.1 memakai
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git
 serta CHANGELOG.md.
 
@@ -47,10 +47,10 @@ serta CHANGELOG.md.
 - [x] Smoke test 1.2.2: 375 pemeriksaan lulus pada runner PowerShell STA FromMemory.
 - [x] Checklist VM/perangkat tersedia di docs/RELEASE-CHECKLIST.md; kasus eksternal
   ditandai belum dijalankan dan dilengkapi hasil yang harus dibuktikan.
-- [ ] Installer 1.2.2 self-contained dibangun dari folder staging baru, beserta helper.
-- [ ] Verifier paket: versi app/helper/installer, skema, runtime x64, public key embedded,
+- [x] Installer 1.2.2 self-contained dibangun dari folder staging baru, beserta helper.
+- [x] Verifier paket (20 pemeriksaan lulus): versi app/helper/installer, skema, runtime x64, public key embedded,
   signature manifest dan SHA256/checksum semuanya cocok.
-- [ ] Simulasi proses mati mendadak memakai hasil publish paket 1.2.2.
+- [x] Enam pemeriksaan simulasi proses mati mendadak pada publish final 1.2.2 lulus.
 
 Verifier membaca metadata tanpa menjalankan aplikasi. Folder build aktual tercatat
 pada installer/output/build-info.json dan laporan verifikasi di output installer.
@@ -118,3 +118,7 @@ ASP.NET Core, role/audit, shift per terminal, nomor unik, backup server serta ke
 SQLite server/PostgreSQL dan perilaku saat koneksi putus. Cloud memerlukan API/
 PostgreSQL multi-tenant, outbox/sinkronisasi, konflik stok/harga, role, billing,
 monitoring, enkripsi dan rotasi kunci. Keduanya memerlukan desain terpisah.
+
+Laporan kandidat final: docs/RELEASE-1.2.2.md. Paket sekitar 72,4 MiB dan checksum
+tersedia di SHA256SUMS.txt. Manifest bertanda tangan valid; Authenticode masih NotSigned.
+Guard publish/helper lama dan manifest yang berubah telah diuji menolak input tersebut.
