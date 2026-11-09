@@ -1,0 +1,70 @@
+<UserControl x:Class="HeePOS.Views.MembersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal">
+                <TextBox Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         infra:Placeholder.Text="Cari kode, nama, atau telepon" />
+                <CheckBox Content="Tampilkan nonaktif" IsChecked="{Binding IncludeInactive}"
+                          Margin="14,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Content="Member Baru" Style="{StaticResource PrimaryButton}"
+                    HorizontalAlignment="Right" Command="{Binding NewCommand}" />
+        </Grid>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Members}"
+                      SelectedItem="{Binding SelectedMember}" BorderThickness="0"
+                      MouseDoubleClick="Grid_MouseDoubleClick">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Kode" Binding="{Binding Code}" Width="110" />
+                    <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*" MinWidth="160" />
+                    <DataGridTextColumn Header="Telepon" Binding="{Binding Phone}" Width="140" />
+                    <DataGridTextColumn Header="Poin" Binding="{Binding Points}" Width="90" />
+                    <DataGridTextColumn Header="Total Belanja" Width="140">
+                        <DataGridTextColumn.Binding>
+                            <Binding Path="TotalSpend" Converter="{StaticResource Rupiah}" />
+                        </DataGridTextColumn.Binding>
+                    </DataGridTextColumn>
+                    <DataGridTemplateColumn Header="Status" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock FontSize="12" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Aktif" />
+                                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsActive}" Value="False">
+                                                    <Setter Property="Text" Value="Nonaktif" />
+                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+            <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Ubah Member" Command="{Binding EditCommand}" Margin="0,0,6,0" />
+                <Button Content="{Binding ToggleLabel}" Style="{StaticResource DangerButton}"
+                        Command="{Binding ToggleActiveCommand}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

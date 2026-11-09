@@ -1,0 +1,49 @@
+<Window x:Class="HeePOS.Views.SupplierEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:infra="clr-namespace:HeePOS.Infrastructure"
+        Title="Pemasok" Width="520" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+    <Border Padding="24" Background="White">
+        <StackPanel>
+            <TextBlock x:Name="HeaderText" Text="Pemasok Baru" FontSize="20" FontWeight="Bold" />
+            <TextBlock Text="Data pemasok dipakai untuk purchase order dan stok masuk."
+                       Style="{StaticResource MutedText}" Margin="0,4,0,16" />
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Nama pemasok" Style="{StaticResource FieldLabelText}" />
+                    <TextBox x:Name="NameBox" infra:Placeholder.Text="Nama perusahaan/toko" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Telepon" Style="{StaticResource FieldLabelText}" />
+                    <TextBox x:Name="PhoneBox" infra:Placeholder.Text="08xxxxxxxxxx" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Alamat" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
+            <TextBox x:Name="AddressBox" Height="58" TextWrapping="Wrap" AcceptsReturn="True"
+                     VerticalContentAlignment="Top" infra:Placeholder.Text="Alamat pemasok" />
+
+            <TextBlock Text="Catatan" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
+            <TextBox x:Name="NoteBox" infra:Placeholder.Text="Catatan (opsional)" />
+
+            <Border x:Name="ErrorPanel" Background="{StaticResource DangerSoftBrush}" CornerRadius="8"
+                    Padding="10" Margin="0,12,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}"
+                           FontSize="13" TextWrapping="Wrap" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button Content="Batal" Width="90" Margin="0,0,8,0" IsCancel="True" />
+                <Button Content="Simpan Pemasok" Width="150" Style="{StaticResource PrimaryButton}"
+                        IsDefault="True" Click="Save_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

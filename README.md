@@ -1,0 +1,414 @@
+# HeePOS
+
+Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
+Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
+
+## Fitur
+
+- **Kasir**: scan barcode, cari nama barang, ubah jumlah, diskon per barang dan per transaksi, pajak opsional (termasuk/eksklusif), pembayaran tunai, QRIS, dan transfer bank dengan konfirmasi manual.
+- **Produk**: tambah/ubah/nonaktifkan produk, barcode, kategori, satuan, harga beli/jual, stok minimum, opsi pelacakan kedaluwarsa.
+- **Stok**: stok masuk dengan pemasok dan tanggal kedaluwarsa opsional, koreksi stok fisik, riwayat pergerakan, daftar batch mendekati kedaluwarsa.
+- **Pembelian**: data pemasok dan purchase order, status PO, penerimaan barang, penambahan stok, dan pembaruan harga rata-rata.
+- **Stok opname**: input stok fisik, selisih otomatis, penyesuaian stok, dan riwayat sesi opname.
+- **Member**: pelanggan dengan kode otomatis, poin belanja (1 poin per Rp10.000), penukaran poin (1 poin = Rp100), dan total belanja.
+- **Pembayaran terpisah**: satu transaksi dapat dibayar dengan kombinasi tunai, QRIS, dan transfer.
+- **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas.
+- **Riwayat**: cari transaksi, cetak ulang struk, retur sebagian dengan pilihan barang kembali ke stok, dan pembatalan transaksi.
+- **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak.
+- **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.
+- **Struk**: profil 58 mm, 80 mm, kertas kustom, dan A4.
+- **Backup**: otomatis harian ke folder pilihan (dicek setiap 30 menit saat aplikasi terbuka dan sekali lagi saat aplikasi ditutup), dengan batas kuota dan peringatan.
+- **Pulihkan data**: pemulihan langsung dari dalam aplikasi memakai file backup `.db`, dengan validasi, pencadangan data lama, dan penutupan aplikasi otomatis.
+- **Migrasi database**: skema data berversi; pembaruan aplikasi menjalankan migrasi otomatis dan mencadangkan database lama terlebih dahulu.
+- **Ekspor laporan**: ringkasan, rincian harian, produk terlaris, dan metode pembayaran ke file Excel `.xlsx`; laporan juga dapat dicetak atau disimpan sebagai PDF lewat printer PDF Windows.
+- **Audit aktivitas**: riwayat perubahan produk/harga, stok, retur, pembatalan, backup, pemulihan, pengaturan, dan keamanan.
+- **Retensi backup**: backup lama otomatis dihapus setelah melewati batas hari yang dipilih.
+- **Pemeliharaan data**: pemeriksaan integritas database dan log aplikasi harian dari Pengaturan → Data.
+- **Keamanan PIN**: setelah 5 kali PIN salah, PIN dikunci sementara dan percobaan dicatat.
+- **Struk**: logo toko opsional dan tanda SALINAN pada cetak ulang dari Riwayat.
+- **Pembaruan aplikasi**: pemeriksaan versi dari folder lokal/USB/network share, verifikasi checksum, pemasangan senyap, dan pembukaan ulang otomatis. Halaman Tentang menampilkan versi dan changelog.
+- **Keamanan opsional**: PIN + aplikasi authenticator (TOTP), reset PIN dengan authenticator, dan token bantuan sekali pakai dari pembuat aplikasi.
+- **Impor produk**: file Excel `.xlsx`, lengkap dengan template.
+
+## Tampilan dan alur kerja
+
+- Tema **ungu** dengan sidebar gelap, kartu, dan dialog yang konsisten.
+- CRUD produk memakai **modal dialog**; kategori dikelola di dialog terpisah.
+- Stok masuk dan koreksi stok memakai **modal dialog**, bukan formulir bercampur di halaman.
+- Navigasi utama mencakup Kasir, Produk, Stok, Pembelian, Opname, Member, Riwayat, Laporan, Kas, dan Pengaturan.
+- Pengaturan dipecah menjadi **tab**: Toko, Pajak, Struk, Bayar, QRIS, Backup, Keamanan, Aktivitas, Data, dan Tentang.
+- Ukuran teks, input, tombol, dan label diseragamkan. DatePicker, kalender, ComboBox, checkbox,
+  radio button, dan scrollbar memakai tema ungu yang sama.
+- Semua kolom input memiliki **placeholder** yang hilang saat field diisi.
+- Input nominal (harga, stok masuk, uang diterima, diskon, uji QRIS) otomatis memakai
+  **pemisah ribuan**, misalnya `1.500`, `100.000`.
+
+## Persyaratan
+
+- Windows 10/11 (64-bit).
+- .NET 10 SDK untuk membangun, atau gunakan hasil *publish* self-contained.
+- Printer struk/nota yang terpasang di Windows (pilihan printer diingat setelah cetak pertama).
+- Scanner barcode USB yang bekerja sebagai keyboard (umumnya langsung berfungsi).
+
+## Menjalankan dari source
+
+```powershell
+dotnet build src/HeePOS/HeePOS.csproj
+dotnet run --project src/HeePOS/HeePOS.csproj
+```
+
+Data aplikasi disimpan di:
+
+```
+%LOCALAPPDATA%\HeePOS\pos.db
+```
+
+Folder data dapat dibuka dari menu **Pengaturan → Data Aplikasi**.
+
+Jika sebelumnya memakai nama aplikasi lama, data di `%LOCALAPPDATA%\MinimarketPos` disalin
+otomatis ke `%LOCALAPPDATA%\HeePOS` saat aplikasi pertama kali dibuka. Folder lama tidak dihapus.
+
+## Membuat paket aplikasi
+
+**Satu-satunya paket distribusi adalah installer Windows.** Folder `publish\` hanya dipakai sebagai
+bahan pembuatan installer dan tidak untuk dibagikan sebagai versi portable.
+
+Self-contained (komputer toko tidak perlu memasang .NET):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File publish.ps1
+```
+
+Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
+
+### Installer Windows
+
+Installer per pengguna (tanpa hak administrator) tersedia di:
+
+```
+installer\output\HeePOS-Setup-1.2.0.exe
+```
+
+Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
+**Pulihkan Data** untuk memulihkan transaksi dari file backup `.db` saat instalasi. Data lama
+dicadangkan otomatis ke `%LOCALAPPDATA%\HeePOS\sebelum-restore-*` sebelum diganti.
+
+Instalasi senyap dengan restore:
+
+```powershell
+.\HeePOS-Setup-1.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+  /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
+```
+
+Membangun installer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build-installer.ps1
+```
+
+Detail model instalasi, upgrade, uninstall, dan restore ada di `installer\README.md`.
+
+## Pembaruan aplikasi (auto-update)
+
+Versi aplikasi saat ini **1.2.0**. Pembaruan diperiksa dari folder lokal, USB, atau network share
+yang berisi file installer dan `update.json`:
+
+```json
+{
+  "version": "1.2.1",
+  "file": "HeePOS-Setup-1.2.1.exe",
+  "sha256": "isi-dengan-hash-sha256-file-installer",
+  "notes": "Ringkasan perubahan versi ini."
+}
+```
+
+Langkah pemakaian:
+
+1. Salin installer versi baru dan `update.json` ke folder sumber.
+2. Di aplikasi buka **Pengaturan → Tentang**, pilih folder sumber, lalu klik **Periksa Pembaruan**.
+3. Jika versi baru dan checksum cocok, klik **Pasang Pembaruan**.
+4. Aplikasi menutup, installer berjalan senyap, lalu aplikasi dibuka kembali otomatis.
+5. Data toko tidak dihapus. Backup tetap disarankan sebelum memasang pembaruan.
+
+Catatan:
+
+- `sha256` sangat disarankan. Jika diisi, file dengan checksum berbeda akan ditolak.
+- Versi baru harus lebih tinggi daripada versi terpasang (misalnya `1.2.0` menjadi `1.2.1`).
+- Pemeriksaan otomatis saat aplikasi dibuka dapat dimatikan di tab Tentang.
+- Installer dan aplikasi belum ditandatangani. Jika **Smart App Control** aktif, Windows dapat
+  memblokir installer pembaruan; lihat bagian Smart App Control di bawah.
+
+## Langkah pertama
+
+Jika baru memindahkan data dari komputer lain, jalankan installer dan pilih file backup `.db` pada
+halaman **Pulihkan Data** sebelum membuka aplikasi.
+
+1. Buka **Pengaturan → Identitas Toko**, isi nama, alamat, dan telepon.
+2. Atur **Pajak** jika diperlukan (nonaktif secara default).
+3. Pilih **Ukuran kertas** struk. Printer dipilih saat pencetakan pertama.
+4. Isi **Rekening transfer** dan aktifkan metode pembayaran yang dipakai.
+5. Unggah **QRIS** dan lakukan uji nominal kecil dengan aplikasi bank/e-wallet sebelum dipakai.
+6. Atur **Folder Backup** dan batas ruangnya.
+7. Opsional: aktifkan **PIN + Authenticator**.
+8. Tambahkan produk satu per satu, atau gunakan **Template Excel** lalu **Impor Excel**.
+9. Catat stok awal lewat menu **Stok** (stok masuk) agar biaya dan batch tercatat.
+10. Tambahkan **pemasok** dan buat **Purchase Order** dari menu Pembelian jika barang dipasok rutin.
+11. Buka **Kas** sebelum mulai menerima tunai, lalu tutup saat pergantian shift.
+12. Daftarkan **Member** jika toko memakai poin pelanggan.
+13. Gunakan **Opname** secara berkala untuk mencocokkan stok fisik dengan sistem.
+
+### Format Excel
+
+Kolom yang dikenali (urutan bebas): `Barcode`, `Nama`, `Kategori`, `Satuan`, `HargaBeli`,
+`HargaJual`, `Stok`, `StokMinimum`, `LacakKadaluwarsa`.
+
+- `Barcode`, `Nama`, dan `HargaJual` wajib.
+- `LacakKadaluwarsa` diisi `Ya`/`Tidak`.
+- Baris berawalan `#` diabaikan.
+- Produk yang sudah ada hanya diperbarui data utamanya; **stok tidak diubah** dari file impor.
+- Tanggal kedaluwarsa dicatat lewat menu **Stok → Stok Masuk**.
+
+## Pintasan kasir
+
+| Tombol | Fungsi |
+| --- | --- |
+| `F2` | Fokus ke kolom scan |
+| `F4` | Fokus ke daftar belanja |
+| `F6` | Diskon transaksi |
+| `F9` | Bayar |
+| `Esc` | Bersihkan kolom scan |
+| `Delete` | Hapus barang terpilih (saat fokus bukan di kotak teks) |
+
+## PIN, authenticator, dan bantuan reset
+
+PIN bersifat opsional dan hanya diminta untuk tindakan sensitif (ubah produk/harga, koreksi stok,
+retur, pembatalan, dan pengaturan). Penjualan sehari-hari tidak meminta PIN.
+
+Saat PIN diaktifkan, aplikasi menampilkan QR untuk didaftarkan ke aplikasi authenticator
+(Google Authenticator, Microsoft Authenticator, Aegis, dan sejenisnya). Kode TOTP dapat dibuat
+tanpa internet. Jika PIN lupa, gunakan **Reset PIN dengan Authenticator**.
+
+Jika authenticator hilang, pemilik meminta bantuan kepada pembuat aplikasi:
+
+1. Di aplikasi: **Pengaturan → Keamanan → Bantuan Reset**. Salin kode permintaan.
+2. Pembuat aplikasi menjalankan alat bantuan:
+
+   ```powershell
+   dotnet run --project tools/PosSupportTool -- issue --key tools/SupportKey --request "<kode permintaan>"
+   ```
+
+   Alternatif yang tidak memerlukan build dan berguna jika Smart App Control memblokir alat .NET
+   yang belum ditandatangani (PowerShell 7):
+
+   ```powershell
+   pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Request "<kode permintaan>"
+   ```
+
+3. Kirim token yang dihasilkan. Token berlaku 24 jam dan hanya bisa dipakai sekali.
+4. Pemilik memasukkan token, lalu membuat PIN baru dan mendaftarkan authenticator baru.
+
+**Penting:** file `tools/SupportKey/support-key.private.pem` adalah kunci privat pembuat aplikasi.
+Jangan pernah membagikannya atau menyertakannya dalam paket aplikasi. Cadangkan file tersebut di
+tempat aman. Aplikasi hanya membawa kunci publik `Resources/support-public.pem`.
+
+## Catatan QRIS
+
+Aplikasi membaca payload QRIS (EMVCo TLV), mengganti nominal transaksi, menghitung ulang CRC16,
+lalu menampilkan QR baru. Dua jenis QR dapat diunggah:
+
+- **QRIS statis** (`tag 01 = 11`, tanpa `tag 54`): paling aman untuk pembuatan nominal otomatis.
+- **QRIS dinamis** (`tag 01 = 12`, sudah memuat nominal/timestamp): aplikasi mengganti `tag 54`
+  dan menghitung ulang CRC, tetapi tag lain—termasuk metadata/timestamp—tidak diubah.
+
+**Hasil pengujian:**
+
+- QR dinamis milik merchant diuji: nominal diubah dari Rp 50.000 menjadi Rp 100.000, CRC dihitung
+  ulang, QR dapat dipindai, dan aplikasi bank menampilkan nominal hasil perubahan.
+- Pemilik toko juga memiliki pengalaman pembayaran nyata berhasil dengan metode serupa di
+  aplikasi lain.
+- Ini menunjukkan bahwa pada penyedia/aplikasi bank tertentu, nominal hasil perubahan dibaca dan
+  dapat diproses. Perilaku ini **tidak otomatis berlaku untuk semua penyedia**.
+- Keberhasilan tampil saat scan belum sepenuhnya membuktikan settlement. Uji dengan nominal kecil,
+  pastikan dana masuk sesuai nominal, dan cek apakah QR dapat dipakai berulang.
+
+Peringatan di aplikasi bersifat **informasi dan konfirmasi**, bukan blokir. QR dinamis tetap dapat
+disimpan dan digunakan. Jika suatu saat penyedia menolak QR hasil modifikasi, gunakan QRIS statis
+atau QRIS asli dan minta pelanggan memasukkan nominal sendiri; pembayaran tetap dikonfirmasi manual
+oleh kasir.
+
+## Backup dan data
+
+- Backup harian dibuat saat aplikasi dibuka, dicek ulang setiap 30 menit selama aplikasi terbuka,
+  dan dicoba sekali lagi saat aplikasi ditutup. Satu hari hanya membuat satu backup otomatis.
+- Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**.
+- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Hanya file yang lebih lama dari batas hari yang dihapus; backup terbaru selalu disimpan.
+- Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
+- Arahkan folder backup ke drive/disk terpisah bila memungkinkan.
+- **Pulihkan dari aplikasi:** buka **Pengaturan → Backup → Pulihkan dari Backup**, pilih file `.db`.
+  Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
+  mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
+  aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.0.exe`, pilih file backup `.db` pada
+  halaman **Pulihkan Data**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
+- **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
+  `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.
+- **Migrasi skema:** saat aplikasi baru membuka database versi lama, migrasi dijalankan otomatis
+  dan database lama dicadangkan menjadi `pos-sebelum-update-YYYYMMDD-HHMMSS.db` di folder data.
+  Backup dengan skema lebih baru daripada aplikasi ditolak agar data tidak rusak.
+
+## Catatan penting: Smart App Control
+
+Aplikasi ini belum ditandatangani secara digital. Jika Windows di komputer toko mengaktifkan
+**Smart App Control**, aplikasi dapat diblokir saat dijalankan. Pilihannya:
+
+- gunakan komputer yang Smart App Control-nya tidak aktif, atau
+- tanda tangani aplikasi dengan sertifikat code signing yang dipercaya, atau
+- distribusikan lewat mekanisme pemasangan yang didukung (misalnya Microsoft Store/MSIX yang ditandatangani).
+
+Menonaktifkan Smart App Control bukan tindakan yang disarankan dan dapat memerlukan reset Windows.
+Pada pengujian, installer dan aplikasi berhasil dipasang serta dibuka di PC dengan **SAC nonaktif**.
+Perlu diketahui, SAC yang sudah dimatikan tidak dapat diaktifkan kembali tanpa reset Windows; ini
+adalah keputusan keamanan yang perlu disadari.
+
+## Status pengujian
+
+**Sudah diuji otomatis (133 pemeriksaan):** format tanggal dan versi skema database, produk, kategori,
+stok masuk, biaya rata-rata, batch kedaluwarsa, penjualan, pengurangan stok, retur, void, laporan,
+ekspor/impor Excel, PIN dan penguncian PIN, TOTP, token bantuan, QRIS (validasi, nominal, CRC, decode
+gambar), backup dan retensi backup, audit aktivitas, validasi/pemulihan database, penjadwalan backup,
+pemeriksaan integritas, log aplikasi, logo/SALINAN struk, ekspor laporan Excel, serta pemeriksaan
+pembaruan dan checksum.
+
+**Sudah diuji di UI dan alur nyata:**
+
+- Produk: tambah produk, ubah harga, nonaktifkan/aktifkan, serta impor Excel melalui dialog file.
+- Stok: stok masuk, koreksi stok, dan batch tanggal kedaluwarsa.
+- Kasir: scan barcode (input keyboard), keranjang, diskon barang 10%, diskon transaksi,
+  pajak termasuk dan eksklusif, pembayaran tunai, transfer, dan QRIS.
+- Riwayat: retur sebagian dengan stok kembali, serta pembatalan/void.
+- Laporan: cetak laporan ke PDF.
+- Backup: backup manual dan file backup terbentuk.
+- Ekspor laporan Excel dari halaman Laporan (dialog simpan file dan file `.xlsx` terbentuk).
+- Tab Aktivitas menampilkan audit backup/PIN; tab Tentang menampilkan versi, changelog, dan pemeriksaan pembaruan.
+- Pemeriksaan integritas database menampilkan "Database sehat" dan log aplikasi dibuat di folder data.
+- Struk: pengaturan logo tampil dan cetak ulang diberi tanda SALINAN (dokumen diuji otomatis).
+- Pulihkan data dari dalam aplikasi: validasi backup, konfirmasi ringkasan data, data lama
+  dicadangkan ke `sebelum-restore-*`, produk penanda hilang, dan aplikasi menutup otomatis.
+- Migrasi database pada data lama: backup `pos-sebelum-update-*` terbentuk dan versi skema naik.
+- PIN: aktivasi + authenticator (diuji pengguna di ponsel), reset PIN (diuji pengguna),
+  proteksi penyimpanan pengaturan, penonaktifan PIN, dan verifikasi token bantuan.
+- Struk: cetak ke PDF dan render; diskon, pajak, serta detail transfer tampil.
+- Installer: instalasi di PC lain dengan SAC nonaktif, restore backup valid, penolakan file tidak
+  valid, instalasi senyap, dan uninstall yang tidak menghapus data.
+- Backup/restore dan QRIS juga telah diuji berhasil oleh pengguna pada komputer toko.
+- Volume data besar: 20.000 produk dan 100.000 transaksi (database ±40 MB) diuji otomatis dan
+  dibuka di aplikasi. Startup ±2,8 detik, impor Excel 20.000 produk ±3 detik, laporan tahunan
+  < 300 ms, backup ±0,3 detik, dan validasi backup ±1 detik. Pencarian riwayat dengan kata kunci
+  langka pada 100.000 transaksi ±1,6 detik.
+- Impor Excel: 10.000 dan 20.000 baris diuji, termasuk impor ulang untuk memperbarui produk.
+- Pembelian: pemasok, PO, penerimaan barang, stok bertambah, dan harga rata-rata diperbarui.
+- Opname: sesi hitung fisik, selisih, penyesuaian stok, dan riwayat.
+- Member: kode otomatis, poin dari transaksi, dan total belanja.
+- Split payment: satu transaksi dengan tunai + QRIS, tersimpan sebagai pembayaran campuran.
+- Kas: shift buka/tutup, kas masuk/keluar, kas seharusnya, dan selisih kas.
+- Simulasi listrik mati: proses dibunuh paksa saat transaksi belum commit dan setelah commit;
+  transaksi yang belum commit dibatalkan, transaksi commit tetap ada, stok konsisten, dan
+  `PRAGMA integrity_check` tetap `ok`.
+- Upgrade installer lama `MinimarketPos` menjadi `HeePOS`: folder dan shortcut lama dibersihkan,
+  registry menunjuk HeePOS, dan data toko dipertahankan.
+- Auto-update: deteksi versi, verifikasi checksum, pemasangan senyap, dan pembukaan ulang otomatis.
+
+**Belum diuji dengan perangkat/lingkungan nyata:**
+
+- Printer thermal 58/80 mm dan A4 fisik (driver, ukuran kertas, auto-cut, cetak ulang).
+- Scanner barcode USB fisik dan perilaku input scanner berkecepatan tinggi.
+- QRIS di beberapa bank/e-wallet sekaligus, settlement, dan pemakaian berulang.
+- Instalasi di PC dengan Smart App Control aktif, pengujian SmartScreen, dan code signing.
+- Backup/restore saat drive eksternal terputus dan ruang disk penuh.
+- Pemutusan listrik fisik/hardware saat transaksi (simulasi proses dibunuh paksa sudah lulus).
+- Impor Excel dengan barcode duplikat, kolom tidak lengkap, file terkunci, dan produk nonaktif.
+- Penggunaan harian jangka panjang (>1 tahun) dan volume di atas 100.000 transaksi.
+- Pemasangan pembaruan end-to-end dengan installer versi lebih baru di PC toko (pemeriksaan versi, checksum, dan skrip pembaruan sudah diuji otomatis).
+
+## Perbaikan dari pengujian langsung
+
+- Struk diperbaiki: baris barang kini memakai harga bruto, subtotal bruto, lalu diskon item
+  dipotong satu kali di bagian total. Sebelumnya diskon item tampil membingungkan karena barang
+  sudah ditampilkan dengan harga neto sekaligus menampilkan baris diskon.
+- Impor Excel dipercepat dengan menyimpan semua baris dalam satu koneksi/transaksi: 10.000 produk
+  turun dari ±140 detik menjadi ±2,5 detik, dan impor ulang dari ±119 detik menjadi ±0,8 detik.
+
+## Yang belum dikerjakan
+
+- Code signing untuk aplikasi dan installer.
+- Versi LAN/multi-user dan multi-outlet/cloud sebagai aplikasi terpisah.
+- Integrasi payment gateway otomatis (QRIS saat ini dikonfirmasi manual).
+- Barcode timbangan dan konversi satuan/kemasan otomatis.
+- Ekspor PDF langsung tanpa dialog printer Windows.
+- Enkripsi database/backup.
+- Pilihan bahasa installer.
+
+## Prioritas sebelum dipakai produksi
+
+1. Instalasi di PC toko bersih dan kebijakan keamanan Windows.
+2. Uji printer dan scanner yang akan dibeli.
+3. Uji QRIS nominal kecil di minimal dua aplikasi bank/e-wallet; pastikan dana masuk.
+4. Uji backup/restore dan simulasi listrik mati saat transaksi.
+5. Uji impor Excel dan alur stok dengan data nyata.
+6. Uji PIN/authenticator di ponsel pemilik dan prosedur bantuan reset.
+
+## Struktur proyek
+
+```
+src/HeePOS        Aplikasi WPF
+  Data                   SQLite, repository
+  Models                 Model data
+  Infrastructure         Perilaku input nominal dan konverter
+  Services               QRIS, TOTP, backup, struk, Excel
+  ViewModels             Logika tampilan
+  Views                  Tampilan dan dialog
+tests/SmokeTest          Tes fungsional inti + uji beban data besar (mode --perf)
+tools/PosSupportTool     Alat pembuat token reset PIN
+tools/SupportKey         Kunci privat/publik bantuan (PRIVAT - jangan dibagikan)
+```
+
+## Tes
+
+```powershell
+dotnet run --project tests/SmokeTest/SmokeTest.csproj
+```
+
+Saat ini terdapat **133 pemeriksaan** untuk logika inti, QRIS, PIN/TOTP dan penguncian PIN, penjualan,
+retur, laporan, ekspor/impor Excel (termasuk kasus tepi), pemasok/purchase order, stok opname,
+member/poin, split payment, kas/drawer, backup dan retensi, audit aktivitas, migrasi/versi skema,
+validasi/pemulihan database, integritas, log aplikasi, pembaruan/checksum, penjadwalan backup,
+dan struk. Tes memakai folder data sementara dan tidak menyentuh data toko.
+
+### Uji beban data besar (opsional)
+
+```powershell
+# Default: 10.000 produk + 50.000 transaksi
+dotnet run --project tests/SmokeTest/SmokeTest.csproj -- --perf
+
+# Ukuran khusus
+dotnet run --project tests/SmokeTest/SmokeTest.csproj -- --perf 20000 100000
+```
+
+Uji beban membuat Excel besar, mengimpor produk, mengisi transaksi, lalu mengukur impor, pencarian,
+laporan tahunan, riwayat, backup, dan validasi restore. Batas waktu yang terlalu lama dianggap gagal.
+Tes ini memakai folder data sementara sendiri dan tidak menyentuh data toko.
+
+### Simulasi listrik mati
+
+```powershell
+pwsh -File tests/PowerLossTest.ps1
+```
+
+Skrip ini membuka transaksi, membunuh proses secara paksa, lalu memeriksa database:
+transaksi yang belum commit harus dibatalkan, transaksi yang sudah commit harus tetap ada,
+stok harus konsisten, dan `PRAGMA integrity_check` harus `ok`. Ini mensimulasikan aplikasi
+mati mendadak, bukan pemutusan listrik fisik pada hardware/drive.
+
+Jika Smart App Control memblokir hasil build yang belum ditandatangani, tes dapat dijalankan
+melalui host PowerShell 7 yang memuat assembly dari memori; prosedur internal ini tidak diperlukan
+di komputer toko yang Smart App Control-nya tidak aktif.

@@ -1,0 +1,43 @@
+using System.Windows;
+using HeePOS.Models;
+using HeePOS.Services;
+
+namespace HeePOS.Views;
+
+public partial class PaymentSuccessDialog : Window
+{
+    private readonly Sale _sale;
+    private readonly ReceiptService _receipt;
+    private readonly bool _autoPrint;
+
+    public PaymentSuccessDialog(Sale sale, ReceiptService receipt, bool autoPrint)
+    {
+        InitializeComponent();
+        _sale = sale;
+        _receipt = receipt;
+        _autoPrint = autoPrint;
+
+        InvoiceText.Text = sale.Number;
+        TotalText.Text = Money.Format(sale.Total);
+        PaidText.Text = Money.Format(sale.PaidAmount);
+        ChangeText.Text = Money.Format(sale.ChangeAmount);
+        MethodText.Text = sale.PaymentDetail;
+
+        Loaded += (_, _) =>
+        {
+            if (_autoPrint)
+            {
+                var printed = _receipt.Print(sale, showDialog: false);
+                if (!printed)
+                    MethodText.Text = sale.PaymentDetail + "\n(Struk belum tercetak. Tekan Cetak Struk.)";
+            }
+        };
+    }
+
+    private void Print_Click(object sender, RoutedEventArgs e)
+    {
+        _receipt.Print(_sale, showDialog: true);
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+}

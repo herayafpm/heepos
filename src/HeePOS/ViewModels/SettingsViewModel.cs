@@ -1,0 +1,740 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using HeePOS.Data;
+using HeePOS.Infrastructure;
+using HeePOS.Models;
+using HeePOS.Services;
+using HeePOS.Views;
+
+namespace HeePOS.ViewModels;
+
+public sealed class SettingsViewModel : ObservableObject, IRefreshable
+{
+    private readonly SettingsRepository _settings;
+    private readonly AuthService _auth;
+    private readonly BackupService _backup;
+    private readonly DialogService _dialogs;
+    private readonly RestoreService _restore = new();
+    private readonly UpdateService _update;
+
+    private string _storeName = "";
+    private string _storeAddress = "";
+    private string _storePhone = "";
+    private bool _taxEnabled;
+    private string _taxRate = "";
+    private bool _taxIncluded = true;
+    private string _receiptProfile = "80";
+    private string _receiptCustomWidth = "80";
+    private string _receiptFooter = "";
+    private bool _autoPrint;
+    private string _backupFolder = "";
+    private string _backupQuota = "";
+    private string _backupUsage = "";
+    private bool _cashEnabled;
+    private bool _qrisEnabled;
+    private bool _transferEnabled;
+    private PaymentAccount? _selectedAccount;
+    private string _qrisStatus = "";
+    private string _qrisMerchant = "";
+    private string _qrisPaste = "";
+    private string _qrisTestAmount = "";
+    private BitmapImage? _qrisPreview;
+    private string _status = "";
+    private bool _pinEnabled;
+    private bool _backupRetentionEnabled;
+    private string _backupRetentionDays = "30";
+    private string _receiptLogoPath = "";
+    private string _databaseCheckStatus = "";
+    private string _updateSource = "";
+    private bool _updateAutoCheck = true;
+    private string _updateStatus = "";
+    private bool _updateAvailable;
+    private string _updateNewVersion = "";
+    private string _updateNotes = "";
+    private UpdateCheckResult? _lastUpdate;
+
+    public SettingsViewModel(SettingsRepository settings, AuthService auth, BackupService backup,
+        DialogService dialogs)
+    {
+        _settings = settings;
+        _auth = auth;
+        _backup = backup;
+        _dialogs = dialogs;
+        _update = new UpdateService(settings);
+
+        SaveStoreCommand = new RelayCommand(SaveStore);
+        SaveTaxCommand = new RelayCommand(SaveTax);
+        SaveReceiptCommand = new RelayCommand(SaveReceipt);
+        ChooseBackupFolderCommand = new RelayCommand(ChooseBackupFolder);
+        BackupNowCommand = new RelayCommand(BackupNow);
+        RestoreCommand = new RelayCommand(Restore);
+        SavePaymentsCommand = new RelayCommand(SavePayments);
+        AddAccountCommand = new RelayCommand(() => Accounts.Add(new PaymentAccount { Bank = "BCA" }));
+        RemoveAccountCommand = new RelayCommand(RemoveAccount, () => SelectedAccount is not null);
+        UploadQrisCommand = new RelayCommand(UploadQris);
+        UseQrisPayloadCommand = new RelayCommand(UseQrisPayload);
+        RemoveQrisCommand = new RelayCommand(RemoveQris);
+        PreviewQrisAmountCommand = new RelayCommand(PreviewQrisAmount);
+        EnablePinCommand = new RelayCommand(EnablePin, () => !PinEnabled);
+        DisablePinCommand = new RelayCommand(DisablePin, () => PinEnabled);
+        ResetPinTotpCommand = new RelayCommand(ResetPinTotp, () => PinEnabled);
+        SupportResetCommand = new RelayCommand(SupportReset);
+        ChangeTotpCommand = new RelayCommand(ChangeTotp, () => PinEnabled);
+        OpenDataFolderCommand = new RelayCommand(OpenDataFolder);
+        ChooseReceiptLogoCommand = new RelayCommand(ChooseReceiptLogo);
+        RemoveReceiptLogoCommand = new RelayCommand(RemoveReceiptLogo);
+        RefreshAuditCommand = new RelayCommand(RefreshAuditLogs);
+        CheckDatabaseCommand = new RelayCommand(CheckDatabase);
+        OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
+        ChooseUpdateFolderCommand = new RelayCommand(ChooseUpdateFolder);
+        CheckUpdateCommand = new RelayCommand(CheckUpdate);
+        InstallUpdateCommand = new RelayCommand(InstallUpdate, () => UpdateAvailable);
+        RefreshCommand = new RelayCommand(Refresh);
+
+        Refresh();
+    }
+
+    public ObservableCollection<PaymentAccount> Accounts { get; } = new();
+
+    public RelayCommand SaveStoreCommand { get; }
+    public RelayCommand SaveTaxCommand { get; }
+    public RelayCommand SaveReceiptCommand { get; }
+    public RelayCommand ChooseBackupFolderCommand { get; }
+    public RelayCommand BackupNowCommand { get; }
+    public RelayCommand RestoreCommand { get; }
+    public RelayCommand SavePaymentsCommand { get; }
+    public RelayCommand AddAccountCommand { get; }
+    public RelayCommand RemoveAccountCommand { get; }
+    public RelayCommand UploadQrisCommand { get; }
+    public RelayCommand UseQrisPayloadCommand { get; }
+    public RelayCommand RemoveQrisCommand { get; }
+    public RelayCommand PreviewQrisAmountCommand { get; }
+    public RelayCommand EnablePinCommand { get; }
+    public RelayCommand DisablePinCommand { get; }
+    public RelayCommand ResetPinTotpCommand { get; }
+    public RelayCommand SupportResetCommand { get; }
+    public RelayCommand ChangeTotpCommand { get; }
+    public RelayCommand OpenDataFolderCommand { get; }
+    public RelayCommand ChooseReceiptLogoCommand { get; }
+    public RelayCommand RemoveReceiptLogoCommand { get; }
+    public RelayCommand RefreshAuditCommand { get; }
+    public RelayCommand CheckDatabaseCommand { get; }
+    public RelayCommand OpenLogFolderCommand { get; }
+    public RelayCommand ChooseUpdateFolderCommand { get; }
+    public RelayCommand CheckUpdateCommand { get; }
+    public RelayCommand InstallUpdateCommand { get; }
+    public RelayCommand RefreshCommand { get; }
+
+    public ObservableCollection<AuditLogEntry> AuditLogs { get; } = new();
+
+    public string StoreName { get => _storeName; set => Set(ref _storeName, value); }
+    public string StoreAddress { get => _storeAddress; set => Set(ref _storeAddress, value); }
+    public string StorePhone { get => _storePhone; set => Set(ref _storePhone, value); }
+    public bool TaxEnabled { get => _taxEnabled; set => Set(ref _taxEnabled, value); }
+    public string TaxRate { get => _taxRate; set => Set(ref _taxRate, value); }
+    public bool TaxIncluded { get => _taxIncluded; set => Set(ref _taxIncluded, value); }
+    public string ReceiptProfile { get => _receiptProfile; set => Set(ref _receiptProfile, value); }
+    public string ReceiptCustomWidth { get => _receiptCustomWidth; set => Set(ref _receiptCustomWidth, value); }
+    public string ReceiptFooter { get => _receiptFooter; set => Set(ref _receiptFooter, value); }
+    public bool AutoPrint { get => _autoPrint; set => Set(ref _autoPrint, value); }
+    public string BackupFolder { get => _backupFolder; set => Set(ref _backupFolder, value); }
+    public string BackupQuota { get => _backupQuota; set => Set(ref _backupQuota, value); }
+    public string BackupUsage { get => _backupUsage; set => Set(ref _backupUsage, value); }
+    public bool BackupRetentionEnabled { get => _backupRetentionEnabled; set => Set(ref _backupRetentionEnabled, value); }
+    public string BackupRetentionDays { get => _backupRetentionDays; set => Set(ref _backupRetentionDays, value); }
+
+    public string ReceiptLogoPath
+    {
+        get => _receiptLogoPath;
+        set
+        {
+            if (!Set(ref _receiptLogoPath, value)) return;
+            OnPropertyChanged(nameof(ReceiptLogoName));
+            OnPropertyChanged(nameof(HasReceiptLogo));
+        }
+    }
+    public string ReceiptLogoName => string.IsNullOrWhiteSpace(ReceiptLogoPath)
+        ? "Belum ada logo"
+        : Path.GetFileName(ReceiptLogoPath);
+    public bool HasReceiptLogo => !string.IsNullOrWhiteSpace(ReceiptLogoPath);
+
+    public string DatabaseCheckStatus { get => _databaseCheckStatus; set => Set(ref _databaseCheckStatus, value); }
+
+    public string UpdateSource { get => _updateSource; set => Set(ref _updateSource, value); }
+    public bool UpdateAutoCheck { get => _updateAutoCheck; set => Set(ref _updateAutoCheck, value); }
+    public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
+    public string UpdateNotes { get => _updateNotes; set => Set(ref _updateNotes, value); }
+    public string UpdateNewVersion { get => _updateNewVersion; set => Set(ref _updateNewVersion, value); }
+    public bool UpdateAvailable
+    {
+        get => _updateAvailable;
+        set
+        {
+            if (!Set(ref _updateAvailable, value)) return;
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public string ChangelogText => AppInfo.GetChangelog();
+    public string VersionLabel => AppInfo.FullVersionLabel;
+
+    public bool CashEnabled { get => _cashEnabled; set => Set(ref _cashEnabled, value); }
+    public bool QrisEnabled { get => _qrisEnabled; set => Set(ref _qrisEnabled, value); }
+    public bool TransferEnabled { get => _transferEnabled; set => Set(ref _transferEnabled, value); }
+    public PaymentAccount? SelectedAccount { get => _selectedAccount; set => Set(ref _selectedAccount, value); }
+    public string QrisStatus { get => _qrisStatus; set => Set(ref _qrisStatus, value); }
+    public string QrisMerchant { get => _qrisMerchant; set => Set(ref _qrisMerchant, value); }
+    public string QrisPaste { get => _qrisPaste; set => Set(ref _qrisPaste, value); }
+    public string QrisTestAmount { get => _qrisTestAmount; set => Set(ref _qrisTestAmount, value); }
+    public BitmapImage? QrisPreview { get => _qrisPreview; set => Set(ref _qrisPreview, value); }
+    public string Status { get => _status; set => Set(ref _status, value); }
+    public bool PinEnabled
+    {
+        get => _pinEnabled;
+        set
+        {
+            if (!Set(ref _pinEnabled, value)) return;
+            OnPropertyChanged(nameof(SecurityStatus));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public string SecurityStatus => PinEnabled
+        ? (_auth.HasTotp ? "PIN aktif, authenticator terdaftar." : "PIN aktif, authenticator tidak terbaca.")
+        : "PIN belum diaktifkan. Tindakan sensitif tidak meminta PIN.";
+
+    public string InstallId => _auth.InstallId;
+    public bool SupportConfigured => _auth.SupportConfigured;
+    public string DataPath => AppPaths.DataDirectory;
+
+    public void Refresh()
+    {
+        StoreName = _settings.StoreName;
+        StoreAddress = _settings.StoreAddress;
+        StorePhone = _settings.StorePhone;
+        TaxEnabled = _settings.TaxEnabled;
+        TaxRate = _settings.TaxRate.ToString("0.##");
+        TaxIncluded = _settings.TaxIncluded;
+        ReceiptProfile = _settings.ReceiptProfile;
+        ReceiptCustomWidth = _settings.ReceiptCustomWidthMm.ToString();
+        ReceiptFooter = _settings.ReceiptFooter;
+        AutoPrint = _settings.AutoPrint;
+        BackupFolder = _settings.BackupFolder;
+        BackupQuota = _settings.BackupQuotaGb.ToString();
+        BackupRetentionEnabled = _settings.BackupRetentionEnabled;
+        BackupRetentionDays = _settings.BackupRetentionDays.ToString();
+        ReceiptLogoPath = _settings.ReceiptLogoPath;
+        CashEnabled = _settings.CashEnabled;
+        QrisEnabled = _settings.QrisEnabled;
+        TransferEnabled = _settings.TransferEnabled;
+
+        Accounts.Clear();
+        foreach (var account in _settings.PaymentAccounts) Accounts.Add(account);
+
+        var validation = QrisService.Validate(_settings.QrisPayload);
+        if (validation.IsValid)
+        {
+            QrisStatus = validation.IsDynamic
+                ? $"QRIS valid, tetapi ini QR dinamis (nominal {Money.Format(validation.Amount ?? 0)}). " +
+                  "Mengganti nominal mungkin ditolak penyedia. Gunakan QRIS statis untuk hasil terbaik."
+                : "QRIS statis tersimpan dan valid.";
+            QrisMerchant = string.IsNullOrWhiteSpace(validation.MerchantName) ? "Merchant QRIS" : validation.MerchantName;
+            try
+            {
+                QrisPreview = UiImages.FromPng(QrisService.GeneratePng(validation.Payload, 5));
+            }
+            catch { QrisPreview = null; }
+        }
+        else
+        {
+            QrisStatus = string.IsNullOrWhiteSpace(_settings.QrisPayload)
+                ? "Belum ada QRIS tersimpan."
+                : "QRIS tersimpan tidak valid: " + validation.Message;
+            QrisMerchant = "";
+            QrisPreview = null;
+        }
+
+        PinEnabled = _auth.PinEnabled;
+        UpdateSource = _settings.UpdateSourceFolder;
+        UpdateAutoCheck = _settings.UpdateAutoCheck;
+        OnPropertyChanged(nameof(SecurityStatus));
+        OnPropertyChanged(nameof(InstallId));
+        OnPropertyChanged(nameof(SupportConfigured));
+        OnPropertyChanged(nameof(ChangelogText));
+        OnPropertyChanged(nameof(VersionLabel));
+        UpdateBackupUsage();
+        RefreshAuditLogs();
+    }
+
+    private void SaveStore()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(StoreName))
+                throw new InvalidOperationException("Nama toko wajib diisi.");
+            _settings.StoreName = StoreName.Trim();
+            _settings.StoreAddress = StoreAddress.Trim();
+            _settings.StorePhone = StorePhone.Trim();
+            _settings.AddAudit("settings.saved", "Identitas toko diperbarui");
+            Status = "Identitas toko disimpan.";
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "Simpan Toko");
+        }
+    }
+
+    private void SaveTax()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!decimal.TryParse(TaxRate.Replace(',', '.'), System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out var rate) || rate < 0 || rate > 100)
+        {
+            _dialogs.Error("Tarif pajak harus angka 0 sampai 100.", "Pajak");
+            return;
+        }
+
+        _settings.TaxEnabled = TaxEnabled;
+        _settings.TaxRate = rate;
+        _settings.TaxIncluded = TaxIncluded;
+        _settings.AddAudit("settings.saved", "Pengaturan pajak diperbarui");
+        Status = "Pengaturan pajak disimpan.";
+    }
+
+    private void SaveReceipt()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        _settings.ReceiptProfile = ReceiptProfile;
+        if (int.TryParse(ReceiptCustomWidth, out var width) && width is >= 40 and <= 300)
+            _settings.ReceiptCustomWidthMm = width;
+        _settings.ReceiptFooter = ReceiptFooter;
+        _settings.AutoPrint = AutoPrint;
+        _settings.AddAudit("settings.saved", "Pengaturan struk diperbarui");
+        Status = "Pengaturan struk disimpan.";
+    }
+
+    private void ChooseBackupFolder()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Pilih folder backup",
+            InitialDirectory = Directory.Exists(BackupFolder) ? BackupFolder : AppPaths.DefaultBackupFolder
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        BackupFolder = dialog.FolderName;
+        _settings.BackupFolder = dialog.FolderName;
+        UpdateBackupUsage();
+        Status = "Folder backup disimpan.";
+    }
+
+    private void BackupNow()
+    {
+        SaveBackupSettings();
+        var result = _backup.BackupNow();
+        if (result.Success)
+            _dialogs.Info(result.Message, "Backup");
+        else
+            _dialogs.Error(result.Message, "Backup");
+        UpdateBackupUsage();
+    }
+
+    private void Restore()
+    {
+        if (!_dialogs.RequireOwner()) return;
+
+        var path = _dialogs.PickFile(
+            "Backup database (*.db)|*.db|Semua file (*.*)|*.*",
+            "Pulihkan Data dari Backup");
+        if (path is null) return;
+
+        var validation = _restore.Validate(path);
+        if (!validation.IsValid)
+        {
+            _dialogs.Error(validation.Message, "Backup Tidak Valid");
+            return;
+        }
+
+        var lastSale = validation.LastSale?.ToString("dd/MM/yyyy HH:mm") ?? "-";
+        var message =
+            $"Toko: {validation.StoreName}\n" +
+            $"Produk: {validation.ProductCount:N0}\n" +
+            $"Transaksi: {validation.SaleCount:N0}\n" +
+            $"Transaksi terakhir: {lastSale}\n" +
+            $"Skema data: {validation.SchemaVersion}\n\n" +
+            "Data yang ada sekarang akan dicadangkan otomatis, lalu diganti dengan data dari backup. " +
+            "Aplikasi akan ditutup setelah pemulihan.\n\nLanjutkan?";
+
+        if (!_dialogs.Confirm(message, "Pulihkan Data")) return;
+
+        var result = _restore.Restore(path);
+        if (!result.Success)
+        {
+            _dialogs.Error(result.Message, "Pemulihan Gagal");
+            return;
+        }
+
+        var info = result.Message + "\n\n";
+        if (result.BackupFolder.Length > 0)
+            info += "Data lama dicadangkan di:\n" + result.BackupFolder + "\n\n";
+        info += "Aplikasi akan ditutup. Buka kembali untuk memakai data hasil pemulihan.";
+        _dialogs.Info(info, "Pemulihan Berhasil");
+        Application.Current.Shutdown();
+    }
+
+    private void SaveBackupSettings()
+    {
+        if (!string.IsNullOrWhiteSpace(BackupFolder)) _settings.BackupFolder = BackupFolder;
+        if (long.TryParse(BackupQuota, out var quota) && quota > 0) _settings.BackupQuotaGb = quota;
+        _settings.BackupRetentionEnabled = BackupRetentionEnabled;
+        if (int.TryParse(BackupRetentionDays, out var days) && days is >= 1 and <= 3650)
+            _settings.BackupRetentionDays = days;
+    }
+
+    private void UpdateBackupUsage()
+    {
+        var usage = _backup.GetUsage();
+        BackupUsage = $"{BackupService.FormatSize(usage.UsedBytes)} dari batas " +
+                      $"{BackupService.FormatSize(usage.QuotaBytes)} ({usage.Percent:N0}%)";
+    }
+
+    private void SavePayments()
+    {
+        if (!_dialogs.RequireOwner()) return;
+
+        if (!CashEnabled && !QrisEnabled && !TransferEnabled)
+        {
+            _dialogs.Info("Aktifkan minimal satu metode pembayaran.", "Metode Pembayaran");
+            return;
+        }
+
+        _settings.CashEnabled = CashEnabled;
+        _settings.QrisEnabled = QrisEnabled;
+        _settings.TransferEnabled = TransferEnabled;
+        _settings.PaymentAccounts = Accounts
+            .Where(a => !string.IsNullOrWhiteSpace(a.AccountNumber))
+            .ToList();
+        _settings.AddAudit("settings.saved", "Metode pembayaran diperbarui");
+        Status = "Metode pembayaran disimpan.";
+    }
+
+    private void RemoveAccount()
+    {
+        if (SelectedAccount is not null) Accounts.Remove(SelectedAccount);
+    }
+
+    private void UploadQris()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        var path = _dialogs.PickFile("Gambar QR (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp",
+            "Pilih Gambar QRIS");
+        if (path is null) return;
+
+        var payload = QrisService.DecodeFromFile(path);
+        if (payload is null)
+        {
+            _dialogs.Error("QR tidak terbaca dari gambar. Coba gambar yang lebih jelas, " +
+                           "atau tempel payload QRIS secara manual.", "QRIS");
+            return;
+        }
+
+        ApplyQrisPayload(payload);
+    }
+
+    private void UseQrisPayload()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (string.IsNullOrWhiteSpace(QrisPaste))
+        {
+            _dialogs.Info("Tempel payload QRIS terlebih dahulu.", "QRIS");
+            return;
+        }
+        ApplyQrisPayload(QrisPaste.Trim());
+    }
+
+    private void ApplyQrisPayload(string payload)
+    {
+        var validation = QrisService.Validate(payload);
+        if (!validation.IsValid)
+        {
+            _dialogs.Error(validation.Message, "QRIS Tidak Valid");
+            return;
+        }
+
+        var dynamicWarning = validation.IsDynamic
+            ? $"\n\nPERHATIAN: QRIS ini sudah dinamis (nominal {Money.Format(validation.Amount ?? 0)}). " +
+              "Aplikasi akan mengganti nominalnya, tetapi sebagian penyedia menolak QR dinamis yang diubah. " +
+              "Gunakan QRIS statis untuk hasil yang lebih aman."
+            : "";
+
+        if (!_dialogs.Confirm(
+                $"Gunakan QRIS merchant \"{(string.IsNullOrWhiteSpace(validation.MerchantName) ? "Tanpa nama" : validation.MerchantName)}\"?\n\n" +
+                "Uji pembayaran dengan nominal kecil sebelum dipakai di toko." + dynamicWarning,
+                "Simpan QRIS")) return;
+
+        _settings.QrisPayload = validation.Payload;
+        _settings.QrisMerchant = validation.MerchantName;
+        QrisPaste = "";
+        Refresh();
+        Status = "QRIS disimpan. Uji dulu dengan aplikasi pembayaran.";
+    }
+
+    private void RemoveQris()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.Confirm("Hapus QRIS tersimpan?", "QRIS")) return;
+        _settings.QrisPayload = "";
+        _settings.QrisMerchant = "";
+        Refresh();
+        Status = "QRIS dihapus.";
+    }
+
+    private void PreviewQrisAmount()
+    {
+        var payload = _settings.QrisPayload;
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            _dialogs.Info("Simpan QRIS terlebih dahulu.", "QRIS");
+            return;
+        }
+
+        if (!Money.TryParse(QrisTestAmount, out var amount) || amount <= 0)
+            amount = 1000;
+
+        var modified = QrisService.BuildWithAmount(payload, amount);
+        if (modified is null)
+        {
+            _dialogs.Error("Gagal membuat QR bernominal.", "QRIS");
+            return;
+        }
+
+        try
+        {
+            QrisPreview = UiImages.FromPng(QrisService.GeneratePng(modified, 7));
+            Status = $"Pratinjau QRIS nominal {Money.Format(amount)}. Uji scan dengan aplikasi bank.";
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "QRIS");
+        }
+    }
+
+    private void EnablePin()
+    {
+        var dialog = new PinSetupWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        if (dialog.ShowDialog() == true)
+        {
+            Refresh();
+            _dialogs.Info("PIN dan authenticator aktif. Simpan aplikasi authenticator di ponsel Anda.",
+                "Keamanan");
+        }
+    }
+
+    private void DisablePin()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.Confirm("Nonaktifkan PIN? Tindakan sensitif tidak akan meminta PIN lagi.", "Keamanan"))
+            return;
+        _auth.DisablePin();
+        Refresh();
+        Status = "PIN dinonaktifkan.";
+    }
+
+    private void ResetPinTotp()
+    {
+        var dialog = new TotpResetWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        if (dialog.ShowDialog() == true)
+        {
+            Refresh();
+            _dialogs.Info("PIN berhasil direset menggunakan authenticator.", "Keamanan");
+        }
+    }
+
+    private void SupportReset()
+    {
+        var dialog = new SupportResetWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        if (dialog.ShowDialog() != true) return;
+
+        var setup = new PinSetupWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        if (setup.ShowDialog() == true)
+        {
+            Refresh();
+            _dialogs.Info("PIN baru dan authenticator baru berhasil didaftarkan.", "Bantuan Reset");
+        }
+        else
+        {
+            _dialogs.Info("Token sudah terverifikasi. Silakan aktifkan PIN baru lewat tombol " +
+                          "\"Aktifkan PIN + Authenticator\" sebelum menutup aplikasi.", "Bantuan Reset");
+        }
+    }
+
+    private void ChangeTotp()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        var dialog = new TotpEnrollWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        if (dialog.ShowDialog() == true && dialog.ResultSecret is not null && dialog.ResultCode is not null)
+        {
+            try
+            {
+                _auth.ChangeTotp(dialog.ResultSecret, dialog.ResultCode);
+                Refresh();
+                _dialogs.Info("Authenticator berhasil diganti.", "Keamanan");
+            }
+            catch (Exception ex)
+            {
+                _dialogs.Error(ex.Message, "Keamanan");
+            }
+        }
+    }
+
+    private void OpenDataFolder()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", AppPaths.DataDirectory) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "Folder Data");
+        }
+    }
+
+    private void ChooseReceiptLogo()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        var path = _dialogs.PickFile(
+            "Gambar (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp",
+            "Pilih Logo Toko");
+        if (path is null) return;
+
+        _settings.ReceiptLogoPath = path;
+        ReceiptLogoPath = path;
+        _settings.AddAudit("settings.saved", "Logo struk diperbarui");
+        Status = "Logo struk disimpan.";
+    }
+
+    private void RemoveReceiptLogo()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.Confirm("Hapus logo dari struk?", "Logo Struk")) return;
+        _settings.ReceiptLogoPath = "";
+        ReceiptLogoPath = "";
+        _settings.AddAudit("settings.saved", "Logo struk dihapus");
+        Status = "Logo struk dihapus.";
+    }
+
+    private void RefreshAuditLogs()
+    {
+        AuditLogs.Clear();
+        foreach (var entry in _settings.GetAuditLogs(500)) AuditLogs.Add(entry);
+    }
+
+    private void CheckDatabase()
+    {
+        var result = Db.CheckIntegrity();
+        DatabaseCheckStatus = result.Message;
+        if (result.Ok)
+        {
+            _dialogs.Info(result.Message, "Periksa Database");
+        }
+        else
+        {
+            _dialogs.Error(result.Message +
+                "\n\nSegera buat backup, lalu pulihkan dari backup terakhir yang valid. " +
+                "Jangan menambah transaksi baru sebelum data dipulihkan.", "Periksa Database");
+        }
+    }
+
+    private void OpenLogFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppLog.Folder);
+            Process.Start(new ProcessStartInfo("explorer.exe", AppLog.Folder) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "Folder Log");
+        }
+    }
+
+    private void ChooseUpdateFolder()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Pilih folder sumber pembaruan",
+            InitialDirectory = Directory.Exists(UpdateSource) ? UpdateSource : ""
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        UpdateSource = dialog.FolderName;
+        _settings.UpdateSourceFolder = dialog.FolderName;
+        Status = "Folder pembaruan disimpan.";
+    }
+
+    private void SaveUpdateSettings()
+    {
+        if (!string.IsNullOrWhiteSpace(UpdateSource)) _settings.UpdateSourceFolder = UpdateSource.Trim();
+        _settings.UpdateAutoCheck = UpdateAutoCheck;
+    }
+
+    private void CheckUpdate()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        SaveUpdateSettings();
+
+        var result = _update.Check(UpdateSource);
+        _lastUpdate = result;
+        UpdateAvailable = result.Available;
+        UpdateNewVersion = result.NewVersion;
+        UpdateNotes = result.Notes;
+        UpdateStatus = result.Message;
+        if (result.Success)
+            _settings.UpdateLastCheck = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+        if (!result.Success)
+        {
+            _dialogs.Error(result.Message, "Periksa Pembaruan");
+            return;
+        }
+
+        if (!result.Available)
+        {
+            _dialogs.Info(result.Message, "Periksa Pembaruan");
+            return;
+        }
+
+        var size = result.PackageSize > 0 ? BackupService.FormatSize(result.PackageSize) : "-";
+        _dialogs.Info(
+            $"{result.Message}\n\nVersi terpasang: {AppInfo.Version}\n" +
+            $"Versi baru: {result.NewVersion}\nUkuran paket: {size}\n\n" +
+            "Buat backup data, lalu klik \"Pasang Pembaruan\".",
+            "Pembaruan Tersedia");
+    }
+
+    private void InstallUpdate()
+    {
+        if (_lastUpdate is null || !_lastUpdate.Available) return;
+        if (!_dialogs.Confirm(
+                $"Pasang pembaruan {_lastUpdate.NewVersion}?\n\n" +
+                "Aplikasi akan ditutup, installer dijalankan senyap, lalu aplikasi dibuka kembali. " +
+                "Pastikan data sudah dibackup dan jangan mematikan komputer saat proses berlangsung.",
+                "Pasang Pembaruan")) return;
+
+        try
+        {
+            _update.Apply(_lastUpdate);
+            _dialogs.Info("Installer pembaruan sedang dijalankan. Aplikasi akan ditutup dan dibuka kembali otomatis.",
+                "Pasang Pembaruan");
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error("Gagal memasang pembaruan: " + ex.Message, "Pasang Pembaruan");
+        }
+    }
+}

@@ -1,0 +1,223 @@
+using System.IO;
+using ClosedXML.Excel;
+using HeePOS.Data;
+using HeePOS.Models;
+
+namespace HeePOS.Services;
+
+public sealed class ImportResult
+{
+    public int Added { get; set; }
+    public int Updated { get; set; }
+    public int Skipped { get; set; }
+    public List<string> Errors { get; } = new();
+    public List<string> Notes { get; } = new();
+}
+
+public sealed class ExcelService
+{
+    private readonly ProductRepository _products;
+
+    public ExcelService(ProductRepository products) => _products = products;
+
+    public static void WriteTemplate(string path)
+    {
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Produk");
+        string[] headers =
+        {
+            "Barcode", "Nama", "Kategori", "Satuan", "HargaBeli", "HargaJual",
+            "Stok", "StokMinimum", "LacakKadaluwarsa"
+        };
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var cell = sheet.Cell(1, i + 1);
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.LightGray;
+        }
+
+        sheet.Cell(2, 1).Value = "8991002101234";
+        sheet.Cell(2, 2).Value = "Contoh Produk";
+        sheet.Cell(2, 3).Value = "Makanan";
+        sheet.Cell(2, 4).Value = "pcs";
+        sheet.Cell(2, 5).Value = 3000;
+        sheet.Cell(2, 6).Value = 4000;
+        sheet.Cell(2, 7).Value = 20;
+        sheet.Cell(2, 8).Value = 5;
+        sheet.Cell(2, 9).Value = "Tidak";
+
+        sheet.Cell(4, 1).Value = "# Catatan:";
+        sheet.Cell(4, 1).Style.Font.Bold = true;
+        sheet.Cell(5, 1).Value = "# Baris contoh boleh dihapus. Baris berawalan # diabaikan.";
+        sheet.Cell(6, 1).Value = "# Stok hanya dipakai untuk produk baru; produk lama tidak diubah stoknya.";
+        sheet.Columns().AdjustToContents();
+        sheet.Column(1).Width = 18;
+        sheet.Column(2).Width = 30;
+        workbook.SaveAs(path);
+    }
+
+    public ImportResult Import(string path)
+    {
+        var result = new ImportResult();
+        using var workbook = new XLWorkbook(path);
+        var sheet = workbook.Worksheets.FirstOrDefault()
+                    ?? throw new InvalidOperationException("File Excel tidak memiliki worksheet.");
+
+        var headerRow = sheet.Row(1);
+        var headers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cell in headerRow.CellsUsed())
+        {
+            var key = Normalize(cell.GetString());
+            if (key.Length > 0) headers[key] = cell.Address.ColumnNumber;
+        }
+
+        if (!headers.ContainsKey("barcode") || !headers.ContainsKey("nama") || !headers.ContainsKey("hargajual"))
+            throw new InvalidOperationException("Kolom wajib tidak ditemukan: Barcode, Nama, HargaJual.");
+
+        int Col(string name) => headers.TryGetValue(name, out var index) ? index : -1;
+        var barcodeCol = Col("barcode");
+        var nameCol = Col("nama");
+        var categoryCol = Col("kategori");
+        var unitCol = Col("satuan");
+        var costCol = Col("hargabeli");
+        var sellCol = Col("hargajual");
+        var stockCol = Col("stok");
+        var minCol = Col("stokminimum");
+        var expiryCol = Col("lacakkadaluwarsa");
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 1;
+
+        // Muat sekali agar impor ribuan baris tidak melakukan satu query per baris.
+        var existingByBarcode = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
+        foreach (var product in _products.GetAll(includeInactive: true))
+            existingByBarcode[product.Barcode] = product;
+        var toSave = new List<Product>();
+
+        for (var row = 2; row <= lastRow; row++)
+        {
+            var barcode = sheet.Cell(row, barcodeCol).GetString().Trim();
+            var name = sheet.Cell(row, nameCol).GetString().Trim();
+            if (barcode.Length == 0 && name.Length == 0) continue;
+            if (barcode.StartsWith("#") || name.StartsWith("#")) continue;
+
+            if (barcode.Length == 0)
+            {
+                result.Errors.Add($"Baris {row}: barcode kosong.");
+                result.Skipped++;
+                continue;
+            }
+
+            if (!seen.Add(barcode))
+            {
+                result.Errors.Add($"Baris {row}: barcode {barcode} ganda di file.");
+                result.Skipped++;
+                continue;
+            }
+
+            if (name.Length == 0)
+            {
+                result.Errors.Add($"Baris {row}: nama produk kosong.");
+                result.Skipped++;
+                continue;
+            }
+
+            if (!TryMoney(sheet, row, sellCol, out var sellPrice) || sellPrice <= 0)
+            {
+                result.Errors.Add($"Baris {row}: harga jual tidak valid.");
+                result.Skipped++;
+                continue;
+            }
+
+            TryMoney(sheet, row, costCol, out var costPrice);
+            var stock = TryWhole(sheet, row, stockCol, out var s) ? s : 0;
+            var minStock = TryWhole(sheet, row, minCol, out var m) ? m : 0;
+            var trackExpiry = expiryCol > 0 && IsYes(sheet.Cell(row, expiryCol).GetString());
+
+            if (existingByBarcode.TryGetValue(barcode, out var existing))
+            {
+                existing.Name = name;
+                existing.Category = categoryCol > 0 ? sheet.Cell(row, categoryCol).GetString().Trim() : existing.Category;
+                existing.Unit = unitCol > 0 && sheet.Cell(row, unitCol).GetString().Trim().Length > 0
+                    ? sheet.Cell(row, unitCol).GetString().Trim()
+                    : existing.Unit;
+                if (costPrice > 0) existing.CostPrice = costPrice;
+                existing.SellPrice = sellPrice;
+                existing.MinStock = minStock;
+                existing.TrackExpiry = trackExpiry;
+                toSave.Add(existing);
+                result.Updated++;
+            }
+            else
+            {
+                var product = new Product
+                {
+                    Barcode = barcode,
+                    Name = name,
+                    Category = categoryCol > 0 ? sheet.Cell(row, categoryCol).GetString().Trim() : "",
+                    Unit = unitCol > 0 && sheet.Cell(row, unitCol).GetString().Trim().Length > 0
+                        ? sheet.Cell(row, unitCol).GetString().Trim()
+                        : "pcs",
+                    CostPrice = costPrice,
+                    SellPrice = sellPrice,
+                    Stock = Math.Max(0, stock),
+                    MinStock = Math.Max(0, minStock),
+                    TrackExpiry = trackExpiry
+                };
+                existingByBarcode[barcode] = product;
+                toSave.Add(product);
+                result.Added++;
+            }
+        }
+
+        _products.SaveBatch(toSave);
+
+        try
+        {
+            new SettingsRepository().AddAudit("product.import",
+                $"{Path.GetFileName(path)}: {result.Added:N0} ditambah, " +
+                $"{result.Updated:N0} diperbarui, {result.Skipped:N0} dilewati.");
+        }
+        catch
+        {
+            // Audit tidak boleh menggagalkan impor.
+        }
+
+        if (result.Added > 0 || result.Updated > 0)
+            result.Notes.Add("Produk lama hanya diperbarui data utamanya; stok tidak diubah dari file.");
+        if (result.Added > 0)
+            result.Notes.Add("Untuk produk baru, tanggal kedaluwarsa perlu dicatat lewat menu Stok Masuk.");
+
+        return result;
+    }
+
+    private static bool TryMoney(IXLWorksheet sheet, int row, int col, out long value)
+    {
+        value = 0;
+        if (col <= 0) return false;
+        var text = sheet.Cell(row, col).GetString().Trim();
+        return Money.TryParse(text, out value);
+    }
+
+    private static bool TryWhole(IXLWorksheet sheet, int row, int col, out long value)
+    {
+        value = 0;
+        if (col <= 0) return false;
+        var text = sheet.Cell(row, col).GetString().Trim();
+        if (long.TryParse(text, out value)) return true;
+        return Money.TryParse(text, out value);
+    }
+
+    private static bool IsYes(string text)
+    {
+        text = text.Trim().ToLowerInvariant();
+        return text is "ya" or "y" or "1" or "true" or "yes";
+    }
+
+    private static string Normalize(string header)
+    {
+        var chars = header.Trim().ToLowerInvariant().Where(char.IsLetterOrDigit);
+        return new string(chars.ToArray());
+    }
+}

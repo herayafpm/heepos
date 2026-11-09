@@ -1,0 +1,193 @@
+using Microsoft.Data.Sqlite;
+using HeePOS.Models;
+
+namespace HeePOS.Data;
+
+public sealed class MemberRepository
+{
+    public List<Member> Search(string query, int limit = 50)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT * FROM members
+            WHERE is_active = 1 AND (code LIKE $q OR name LIKE $q OR phone LIKE $q)
+            ORDER BY name COLLATE NOCASE LIMIT $limit
+            """;
+        cmd.AddParam("$q", $"%{(query ?? "").Trim()}%");
+        cmd.AddParam("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Member>();
+        while (reader.Read()) list.Add(Map(reader));
+        return list;
+    }
+
+    public List<Member> GetAll(bool includeInactive = false)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM members" +
+                          (includeInactive ? "" : " WHERE is_active = 1") +
+                          " ORDER BY name COLLATE NOCASE";
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Member>();
+        while (reader.Read()) list.Add(Map(reader));
+        return list;
+    }
+
+    public Member? GetById(long id)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM members WHERE id = $id";
+        cmd.AddParam("$id", id);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    public Member? GetByCodeOrPhone(string text)
+    {
+        text = (text ?? "").Trim();
+        if (text.Length == 0) return null;
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT * FROM members
+            WHERE is_active = 1 AND (code = $q COLLATE NOCASE OR phone = $q)
+            LIMIT 1
+            """;
+        cmd.AddParam("$q", text);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    public void Save(Member member)
+    {
+        if (string.IsNullOrWhiteSpace(member.Name))
+            throw new InvalidOperationException("Nama member wajib diisi.");
+        if (!string.IsNullOrWhiteSpace(member.Phone) && member.Phone.Trim().Length < 6)
+            throw new InvalidOperationException("Nomor telepon member tidak valid.");
+
+        var isNew = member.Id == 0;
+        var now = Db.Iso(DateTime.Now);
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        if (!string.IsNullOrWhiteSpace(member.Phone))
+        {
+            using var check = conn.CreateCommand();
+            check.Transaction = tx;
+            check.CommandText = """
+                SELECT id FROM members WHERE phone = $phone AND id <> $id LIMIT 1
+                """;
+            check.AddParam("$phone", member.Phone.Trim());
+            check.AddParam("$id", member.Id);
+            if (check.ExecuteScalar() is not null)
+                throw new InvalidOperationException("Nomor telepon sudah dipakai member lain.");
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        if (isNew)
+        {
+            cmd.CommandText = """
+                INSERT INTO members(code, name, phone, email, address, points, total_spend,
+                    is_active, note, created_at, updated_at)
+                VALUES($code, $name, $phone, $email, $address, $points, $spend, 1, $note, $now, $now)
+                """;
+            cmd.AddParam("$code", BuildTemporaryCode());
+            cmd.AddParam("$points", member.Points);
+            cmd.AddParam("$spend", member.TotalSpend);
+        }
+        else
+        {
+            cmd.CommandText = """
+                UPDATE members SET name = $name, phone = $phone, email = $email, address = $address,
+                    points = $points, total_spend = $spend, note = $note, updated_at = $now
+                WHERE id = $id
+                """;
+            cmd.AddParam("$points", member.Points);
+            cmd.AddParam("$spend", member.TotalSpend);
+            cmd.AddParam("$id", member.Id);
+        }
+        cmd.AddParam("$name", member.Name.Trim());
+        cmd.AddParam("$phone", member.Phone.Trim());
+        cmd.AddParam("$email", member.Email.Trim());
+        cmd.AddParam("$address", member.Address.Trim());
+        cmd.AddParam("$note", member.Note.Trim());
+        cmd.AddParam("$now", now);
+        cmd.ExecuteNonQuery();
+
+        if (isNew)
+        {
+            using var idCmd = conn.CreateCommand();
+            idCmd.Transaction = tx;
+            idCmd.CommandText = "SELECT last_insert_rowid()";
+            member.Id = Convert.ToInt64(idCmd.ExecuteScalar() ?? 0L);
+            member.Code = "M" + member.Id.ToString("000000");
+            using var codeCmd = conn.CreateCommand();
+            codeCmd.Transaction = tx;
+            codeCmd.CommandText = "UPDATE members SET code = $code WHERE id = $id";
+            codeCmd.AddParam("$code", member.Code);
+            codeCmd.AddParam("$id", member.Id);
+            codeCmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        Audit(isNew ? "member.add" : "member.update", $"{member.Code} · {member.Name.Trim()}");
+    }
+
+    public void SetActive(long id, bool active)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE members SET is_active = $a, updated_at = $u WHERE id = $id";
+        cmd.AddParam("$a", active ? 1 : 0);
+        cmd.AddParam("$u", Db.Iso(DateTime.Now));
+        cmd.AddParam("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    internal static void AddTransactionPoints(SqliteConnection conn, SqliteTransaction tx,
+        long memberId, long earned, long redeemed, long spend, string now)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE members SET points = MAX(0, points + $earned - $redeemed),
+                total_spend = MAX(0, total_spend + $spend), updated_at = $now
+            WHERE id = $id
+            """;
+        cmd.AddParam("$earned", earned);
+        cmd.AddParam("$redeemed", redeemed);
+        cmd.AddParam("$spend", spend);
+        cmd.AddParam("$now", now);
+        cmd.AddParam("$id", memberId);
+        if (cmd.ExecuteNonQuery() == 0)
+            throw new InvalidOperationException("Member tidak ditemukan.");
+    }
+
+    private static string BuildTemporaryCode()
+        => "TMP-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+
+    private static Member Map(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(r.GetOrdinal("id")),
+        Code = r.GetString(r.GetOrdinal("code")),
+        Name = r.GetString(r.GetOrdinal("name")),
+        Phone = r.GetString(r.GetOrdinal("phone")),
+        Email = r.GetString(r.GetOrdinal("email")),
+        Address = r.GetString(r.GetOrdinal("address")),
+        Points = r.GetInt64(r.GetOrdinal("points")),
+        TotalSpend = r.GetInt64(r.GetOrdinal("total_spend")),
+        IsActive = r.GetInt64(r.GetOrdinal("is_active")) != 0,
+        Note = r.GetString(r.GetOrdinal("note")),
+        CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at"))),
+        UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))
+    };
+
+    private static void Audit(string action, string detail)
+    {
+        try { new SettingsRepository().AddAudit(action, detail); } catch { }
+    }
+}

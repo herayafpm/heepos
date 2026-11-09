@@ -1,0 +1,771 @@
+using System.Collections.ObjectModel;
+using System.Windows.Media.Imaging;
+using HeePOS.Data;
+using HeePOS.Infrastructure;
+using HeePOS.Models;
+using HeePOS.Services;
+
+namespace HeePOS.ViewModels;
+
+public sealed class CartItem : ObservableObject
+{
+    private readonly CashierViewModel _owner;
+    private long _qty;
+    private long _discountAmount;
+
+    public CartItem(Product product, CashierViewModel owner)
+    {
+        Product = product;
+        _owner = owner;
+        _qty = 1;
+    }
+
+    public Product Product { get; }
+    public string Name => Product.Name;
+    public string Barcode => Product.Barcode;
+    public string Unit => Product.Unit;
+    public long UnitPrice => Product.SellPrice;
+    public long Stock => Product.Stock;
+
+    public long Qty
+    {
+        get => _qty;
+        set
+        {
+            var clamped = Math.Clamp(value, 1, Math.Max(1, Product.Stock));
+            if (!Set(ref _qty, clamped)) return;
+            OnPropertyChanged(nameof(Gross));
+            OnPropertyChanged(nameof(LineTotal));
+            _owner.Recalculate();
+        }
+    }
+
+    public long Gross => UnitPrice * Qty;
+
+    public long DiscountAmount
+    {
+        get => _discountAmount;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, Gross);
+            if (!Set(ref _discountAmount, clamped)) return;
+            OnPropertyChanged(nameof(LineTotal));
+            OnPropertyChanged(nameof(DiscountLabel));
+            _owner.Recalculate();
+        }
+    }
+
+    public long LineTotal => Gross - DiscountAmount;
+
+    public string DiscountLabel => DiscountAmount > 0 ? "-" + Money.FormatShort(DiscountAmount) : "";
+
+    public void Increment()
+    {
+        if (Qty < Product.Stock) Qty++;
+    }
+
+    public void Decrement()
+    {
+        if (Qty > 1) Qty--;
+    }
+}
+
+public sealed class PaymentOption
+{
+    public string Name { get; init; } = "";
+    public bool IsEnabled { get; init; }
+}
+
+public sealed class CashierViewModel : ObservableObject, IRefreshable
+{
+    private readonly ProductRepository _products;
+    private readonly SaleRepository _sales;
+    private readonly SettingsRepository _settings;
+    private readonly DialogService _dialogs;
+    private readonly MemberRepository _members;
+    private readonly CashDrawerRepository _cash;
+
+    private string _scanText = "";
+    private string _cashReceivedText = "";
+    private long _cashReceived;
+    private long _transactionDiscount;
+    private string _transactionDiscountLabel = "";
+    private PaymentOption? _selectedPayment;
+    private PaymentAccount? _selectedAccount;
+    private Product? _selectedSearchResult;
+    private CartItem? _selectedItem;
+    private bool _showSearchResults;
+    private BitmapImage? _qrisImage;
+    private string _qrisMessage = "";
+    private string _status = "Siap menerima barcode.";
+    private Member? _selectedMember;
+    private string _memberLookupText = "";
+    private string _memberMessage = "";
+    private long _pointsToRedeem;
+
+    public CashierViewModel(ProductRepository products, SaleRepository sales, SettingsRepository settings,
+        DialogService dialogs, MemberRepository members, CashDrawerRepository cash)
+    {
+        _products = products;
+        _sales = sales;
+        _settings = settings;
+        _dialogs = dialogs;
+        _members = members;
+        _cash = cash;
+
+        AddProductCommand = new RelayCommand(() => AddSelectedSearchResult());
+        RemoveItemCommand = new RelayCommand(RemoveSelected, () => SelectedItem is not null);
+        IncreaseCommand = new RelayCommand(() => SelectedItem?.Increment(), () => SelectedItem is not null);
+        DecreaseCommand = new RelayCommand(() => SelectedItem?.Decrement(), () => SelectedItem is not null);
+        ClearCommand = new RelayCommand(ClearCart, () => Items.Count > 0);
+        DiscountItemCommand = new RelayCommand(DiscountItem, () => SelectedItem is not null);
+        DiscountTransactionCommand = new RelayCommand(DiscountTransaction, () => Items.Count > 0);
+        ClearTransactionDiscountCommand = new RelayCommand(ClearTransactionDiscount,
+            () => TransactionDiscount > 0);
+        CashExactCommand = new RelayCommand(() => CashReceived = Total, () => Total > 0);
+        CashRoundCommand = new RelayCommand(SetQuickCash);
+        CheckoutCommand = new RelayCommand(Checkout, CanCheckout);
+        SplitPaymentCommand = new RelayCommand(SplitPayment, CanCheckout);
+        FindMemberCommand = new RelayCommand(FindMember);
+        ClearMemberCommand = new RelayCommand(ClearMember, () => SelectedMember is not null);
+        RedeemPointsCommand = new RelayCommand(RedeemPoints, () => SelectedMember is not null);
+        RefreshCommand = new RelayCommand(Refresh);
+
+        Refresh();
+    }
+
+    public ObservableCollection<CartItem> Items { get; } = new();
+    public ObservableCollection<Product> SearchResults { get; } = new();
+    public ObservableCollection<PaymentOption> PaymentOptions { get; } = new();
+    public ObservableCollection<PaymentAccount> PaymentAccounts { get; } = new();
+
+    public RelayCommand AddProductCommand { get; }
+    public RelayCommand RemoveItemCommand { get; }
+    public RelayCommand IncreaseCommand { get; }
+    public RelayCommand DecreaseCommand { get; }
+    public RelayCommand ClearCommand { get; }
+    public RelayCommand DiscountItemCommand { get; }
+    public RelayCommand DiscountTransactionCommand { get; }
+    public RelayCommand ClearTransactionDiscountCommand { get; }
+    public RelayCommand CashExactCommand { get; }
+    public RelayCommand CashRoundCommand { get; }
+    public RelayCommand CheckoutCommand { get; }
+    public RelayCommand SplitPaymentCommand { get; }
+    public RelayCommand FindMemberCommand { get; }
+    public RelayCommand ClearMemberCommand { get; }
+    public RelayCommand RedeemPointsCommand { get; }
+    public RelayCommand RefreshCommand { get; }
+
+    public Action? FocusScanRequested { get; set; }
+
+    public string ScanText
+    {
+        get => _scanText;
+        set
+        {
+            if (!Set(ref _scanText, value)) return;
+            UpdateSearch();
+        }
+    }
+
+    public Product? SelectedSearchResult
+    {
+        get => _selectedSearchResult;
+        set => Set(ref _selectedSearchResult, value);
+    }
+
+    public CartItem? SelectedItem
+    {
+        get => _selectedItem;
+        set
+        {
+            if (!Set(ref _selectedItem, value)) return;
+            OnPropertyChanged(nameof(HasSelectedItem));
+        }
+    }
+
+    public bool HasSelectedItem => SelectedItem is not null;
+    public bool ShowSearchResults { get => _showSearchResults; set => Set(ref _showSearchResults, value); }
+    public bool HasItems => Items.Count > 0;
+    public bool HasNoItems => !HasItems;
+
+    public long Subtotal { get; private set; }
+    public long ItemDiscountTotal { get; private set; }
+    public long TransactionDiscount
+    {
+        get => _transactionDiscount;
+        private set => Set(ref _transactionDiscount, value);
+    }
+    public string TransactionDiscountLabel
+    {
+        get => _transactionDiscountLabel;
+        private set => Set(ref _transactionDiscountLabel, value);
+    }
+
+    public bool TaxEnabled => _settings.TaxEnabled;
+    public decimal TaxRate => _settings.TaxRate;
+    public bool TaxIncluded => _settings.TaxIncluded;
+    public long TaxAmount { get; private set; }
+    public long Total { get; private set; }
+    public long MemberDiscount { get; private set; }
+    public long PointsEarnedPreview { get; private set; }
+    public string TaxLabel => $"Pajak ({TaxRate:0.##}%)" + (TaxIncluded ? " termasuk" : "");
+
+    public Member? SelectedMember
+    {
+        get => _selectedMember;
+        private set
+        {
+            if (!Set(ref _selectedMember, value)) return;
+            _pointsToRedeem = 0;
+            MemberMessage = value is null
+                ? ""
+                : $"{value.Name} · {value.Points:N0} poin · belanja {Money.Format(value.TotalSpend)}";
+            OnPropertyChanged(nameof(HasMember));
+            OnPropertyChanged(nameof(MemberName));
+            OnPropertyChanged(nameof(MemberPoints));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            Recalculate();
+        }
+    }
+
+    public string MemberLookupText { get => _memberLookupText; set => Set(ref _memberLookupText, value); }
+    public string MemberMessage { get => _memberMessage; private set => Set(ref _memberMessage, value); }
+    public bool HasMember => SelectedMember is not null;
+    public string MemberName => SelectedMember?.Name ?? "";
+    public long MemberPoints => SelectedMember?.Points ?? 0;
+    public long PointsToRedeem
+    {
+        get => _pointsToRedeem;
+        private set
+        {
+            if (!Set(ref _pointsToRedeem, value)) return;
+            OnPropertyChanged(nameof(RedeemLabel));
+            Recalculate();
+        }
+    }
+    public string RedeemLabel => PointsToRedeem > 0
+        ? $"Tukar {PointsToRedeem:N0} poin (Rp {PointsToRedeem * 100:N0})"
+        : "Tukar Poin";
+
+    public string CashReceivedText
+    {
+        get => _cashReceivedText;
+        set
+        {
+            if (!Set(ref _cashReceivedText, value)) return;
+            if (Money.TryParse(value, out var parsed)) _cashReceived = parsed;
+            else if (string.IsNullOrWhiteSpace(value)) _cashReceived = 0;
+            OnPropertyChanged(nameof(CashReceived));
+            OnPropertyChanged(nameof(Change));
+        }
+    }
+
+    public long CashReceived
+    {
+        get => _cashReceived;
+        set
+        {
+            if (!Set(ref _cashReceived, value)) return;
+            _cashReceivedText = value == 0 ? "" : value.ToString("N0");
+            OnPropertyChanged(nameof(CashReceivedText));
+            OnPropertyChanged(nameof(Change));
+        }
+    }
+
+    public long Change => Math.Max(0, CashReceived - Total);
+
+    public PaymentOption? SelectedPayment
+    {
+        get => _selectedPayment;
+        set
+        {
+            if (!Set(ref _selectedPayment, value)) return;
+            OnPropertyChanged(nameof(IsCash));
+            OnPropertyChanged(nameof(IsQris));
+            OnPropertyChanged(nameof(IsTransfer));
+            if (IsQris) BuildQris();
+            else QrisImage = null;
+            if (IsCash && CashReceived == 0) CashReceived = Total;
+            if (!IsCash) CashReceived = Total;
+        }
+    }
+
+    public bool IsCash => SelectedPayment?.Name == "Tunai";
+    public bool IsQris => SelectedPayment?.Name == "QRIS";
+    public bool IsTransfer => SelectedPayment?.Name == "Transfer";
+
+    public PaymentAccount? SelectedAccount
+    {
+        get => _selectedAccount;
+        set => Set(ref _selectedAccount, value);
+    }
+
+    public BitmapImage? QrisImage { get => _qrisImage; private set => Set(ref _qrisImage, value); }
+    public string QrisMessage { get => _qrisMessage; private set => Set(ref _qrisMessage, value); }
+    public string Status { get => _status; set => Set(ref _status, value); }
+
+    public void Refresh()
+    {
+        PaymentOptions.Clear();
+        if (_settings.CashEnabled) PaymentOptions.Add(new PaymentOption { Name = "Tunai", IsEnabled = true });
+        if (_settings.QrisEnabled) PaymentOptions.Add(new PaymentOption { Name = "QRIS", IsEnabled = true });
+        if (_settings.TransferEnabled) PaymentOptions.Add(new PaymentOption { Name = "Transfer", IsEnabled = true });
+
+        PaymentAccounts.Clear();
+        foreach (var account in _settings.PaymentAccounts) PaymentAccounts.Add(account);
+
+        var previous = SelectedPayment?.Name;
+        SelectedPayment = PaymentOptions.FirstOrDefault(p => p.Name == previous)
+                          ?? PaymentOptions.FirstOrDefault();
+
+        SelectedAccount = PaymentAccounts.FirstOrDefault();
+        Recalculate();
+    }
+
+    private void UpdateSearch()
+    {
+        SearchResults.Clear();
+        var query = (ScanText ?? "").Trim();
+        if (query.Length == 0)
+        {
+            ShowSearchResults = false;
+            return;
+        }
+
+        var exact = _products.GetByBarcode(query);
+        if (exact is not null)
+        {
+            ShowSearchResults = false;
+            return;
+        }
+
+        foreach (var product in _products.Search(query, 8)) SearchResults.Add(product);
+        ShowSearchResults = SearchResults.Count > 0;
+    }
+
+    public void SubmitScan()
+    {
+        var text = (ScanText ?? "").Trim();
+        if (text.Length == 0) return;
+
+        var product = _products.GetByBarcode(text)
+                      ?? (SearchResults.Count == 1 ? SearchResults[0] : null)
+                      ?? SearchResults.FirstOrDefault();
+
+        if (product is null)
+        {
+            Status = $"Barang \"{text}\" tidak ditemukan.";
+            _dialogs.Info($"Barang dengan barcode/nama \"{text}\" tidak ditemukan.\n\n" +
+                          "Tambahkan produk terlebih dahulu di menu Produk atau impor dari Excel.",
+                "Barang Tidak Ditemukan");
+            ScanText = "";
+            FocusScanRequested?.Invoke();
+            return;
+        }
+
+        AddProduct(product);
+        ScanText = "";
+        ShowSearchResults = false;
+        FocusScanRequested?.Invoke();
+    }
+
+    public void AddProduct(Product product)
+    {
+        if (product.Stock <= 0)
+        {
+            Status = $"Stok \"{product.Name}\" habis.";
+            _dialogs.Info($"Stok \"{product.Name}\" sedang habis.", "Stok Habis");
+            return;
+        }
+
+        var existing = Items.FirstOrDefault(i => i.Product.Id == product.Id);
+        if (existing is not null)
+        {
+            if (existing.Qty >= product.Stock)
+            {
+                Status = $"Jumlah \"{product.Name}\" sudah mencapai stok tersedia.";
+                return;
+            }
+            existing.Qty++;
+            SelectedItem = existing;
+        }
+        else
+        {
+            var item = new CartItem(product, this);
+            Items.Add(item);
+            SelectedItem = item;
+        }
+
+        Status = $"{product.Name} ditambahkan.";
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasNoItems));
+        Recalculate();
+    }
+
+    private void AddSelectedSearchResult()
+    {
+        if (SelectedSearchResult is not null)
+        {
+            AddProduct(SelectedSearchResult);
+            ScanText = "";
+            ShowSearchResults = false;
+            FocusScanRequested?.Invoke();
+        }
+    }
+
+    private void RemoveSelected()
+    {
+        if (SelectedItem is null) return;
+        Items.Remove(SelectedItem);
+        SelectedItem = Items.LastOrDefault();
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasNoItems));
+        Recalculate();
+    }
+
+    public void ClearCart()
+    {
+        Items.Clear();
+        SelectedItem = null;
+        TransactionDiscount = 0;
+        TransactionDiscountLabel = "";
+        MemberDiscount = 0;
+        _pointsToRedeem = 0;
+        SelectedMember = null;
+        MemberLookupText = "";
+        CashReceived = 0;
+        Status = "Keranjang dikosongkan.";
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasNoItems));
+        Recalculate();
+        FocusScanRequested?.Invoke();
+    }
+
+    private void DiscountItem()
+    {
+        if (SelectedItem is null) return;
+        var input = _dialogs.AskDiscount("Diskon Barang", SelectedItem.Name);
+        if (input is null) return;
+
+        var amount = input.IsPercent
+            ? Money.Round(SelectedItem.Gross * (decimal)input.Value / 100m)
+            : input.Value;
+        SelectedItem.DiscountAmount = amount;
+        Status = $"Diskon \"{SelectedItem.Name}\" diterapkan.";
+    }
+
+    private void DiscountTransaction()
+    {
+        var input = _dialogs.AskDiscount("Diskon Transaksi", "Seluruh transaksi");
+        if (input is null) return;
+
+        var baseAmount = Items.Sum(i => i.LineTotal);
+        var amount = input.IsPercent
+            ? Money.Round(baseAmount * (decimal)input.Value / 100m)
+            : input.Value;
+        TransactionDiscount = Math.Min(amount, baseAmount);
+        TransactionDiscountLabel = input.IsPercent
+            ? $"Diskon {input.Value:N0}%"
+            : $"Diskon {Money.Format(amount)}";
+        Recalculate();
+    }
+
+    private void ClearTransactionDiscount()
+    {
+        TransactionDiscount = 0;
+        TransactionDiscountLabel = "";
+        Recalculate();
+    }
+
+    public void Recalculate()
+    {
+        Subtotal = Items.Sum(i => i.LineTotal);
+        ItemDiscountTotal = Items.Sum(i => i.DiscountAmount);
+        if (TransactionDiscount > Subtotal) TransactionDiscount = Subtotal;
+
+        var maxRedeemable = SelectedMember is null
+            ? 0
+            : Math.Min(SelectedMember.Points,
+                Math.Max(0, Subtotal - TransactionDiscount) / 100);
+        if (_pointsToRedeem > maxRedeemable) _pointsToRedeem = maxRedeemable;
+        MemberDiscount = _pointsToRedeem * 100;
+
+        var baseAmount = Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount);
+        long tax = 0;
+        long total = baseAmount;
+
+        if (TaxEnabled && TaxRate > 0 && baseAmount > 0)
+        {
+            if (TaxIncluded)
+            {
+                tax = Money.Round(baseAmount * TaxRate / (100m + TaxRate));
+                total = baseAmount;
+            }
+            else
+            {
+                tax = Money.Round(baseAmount * TaxRate / 100m);
+                total = baseAmount + tax;
+            }
+        }
+
+        TaxAmount = tax;
+        Total = total;
+        PointsEarnedPreview = SelectedMember is not null && total > 0 ? total / 10_000 : 0;
+
+        if (!IsCash) CashReceived = Total;
+        else if (CashReceived == 0 && total > 0) CashReceived = 0;
+
+        OnPropertyChanged(nameof(Subtotal));
+        OnPropertyChanged(nameof(ItemDiscountTotal));
+        OnPropertyChanged(nameof(TaxAmount));
+        OnPropertyChanged(nameof(Total));
+        OnPropertyChanged(nameof(MemberDiscount));
+        OnPropertyChanged(nameof(PointsEarnedPreview));
+        OnPropertyChanged(nameof(PointsToRedeem));
+        OnPropertyChanged(nameof(RedeemLabel));
+        OnPropertyChanged(nameof(Change));
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasNoItems));
+        OnPropertyChanged(nameof(IsCash));
+        OnPropertyChanged(nameof(IsQris));
+        OnPropertyChanged(nameof(IsTransfer));
+        OnPropertyChanged(nameof(TaxEnabled));
+        OnPropertyChanged(nameof(TaxRate));
+        OnPropertyChanged(nameof(TaxIncluded));
+        OnPropertyChanged(nameof(TaxLabel));
+        OnPropertyChanged(nameof(TransactionDiscountLabel));
+
+        if (IsQris) BuildQris();
+    }
+
+    private void BuildQris()
+    {
+        QrisImage = null;
+        var payload = _settings.QrisPayload;
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            QrisMessage = "QRIS belum diatur. Atur di menu Pengaturan.";
+            return;
+        }
+
+        if (Total <= 0)
+        {
+            QrisMessage = "Tambahkan barang terlebih dahulu.";
+            return;
+        }
+
+        var modified = QrisService.BuildWithAmount(payload, Total);
+        if (modified is null)
+        {
+            QrisMessage = "QRIS tidak dapat dibuat. Gunakan QRIS asli dan minta pelanggan memasukkan nominal.";
+            return;
+        }
+
+        try
+        {
+            QrisImage = UiImages.FromPng(QrisService.GeneratePng(modified, 7));
+            QrisMessage = $"Scan QRIS untuk membayar {Money.Format(Total)}.";
+        }
+        catch (Exception ex)
+        {
+            QrisMessage = "Gagal membuat QR: " + ex.Message;
+        }
+    }
+
+    private void SetQuickCash(object? parameter)
+    {
+        if (parameter is null) return;
+        var text = parameter.ToString() ?? "";
+        if (text == "exact")
+        {
+            CashReceived = Total;
+            return;
+        }
+        if (Money.TryParse(text, out var value)) CashReceived = value;
+    }
+
+    private bool CanCheckout() => Items.Count > 0 && Total > 0;
+
+    private void Checkout()
+    {
+        if (Items.Count == 0)
+        {
+            _dialogs.Info("Keranjang masih kosong.", "Transaksi");
+            return;
+        }
+
+        if (IsCash && CashReceived < Total)
+        {
+            _dialogs.Info($"Uang diterima {Money.Format(CashReceived)} masih kurang dari total {Money.Format(Total)}.",
+                "Pembayaran");
+            return;
+        }
+
+        var method = SelectedPayment?.Name ?? "Tunai";
+        if (method == "QRIS" && string.IsNullOrWhiteSpace(_settings.QrisPayload))
+        {
+            if (!_dialogs.Confirm("QRIS belum diatur. Tetap catat pembayaran QRIS secara manual?",
+                    "Pembayaran QRIS")) return;
+        }
+
+        if (method == "Transfer" && SelectedAccount is null && PaymentAccounts.Count > 0)
+        {
+            _dialogs.Info("Pilih rekening tujuan transfer.", "Pembayaran");
+            return;
+        }
+
+        var detail = method switch
+        {
+            "QRIS" => "QRIS (dikonfirmasi manual)",
+            "Transfer" => SelectedAccount is null
+                ? "Transfer (dikonfirmasi manual)"
+                : $"{SelectedAccount.Bank} {SelectedAccount.AccountNumber} a.n. {SelectedAccount.AccountName}",
+            _ => "Tunai"
+        };
+
+        var payments = new List<SalePayment>
+        {
+            new()
+            {
+                Method = method,
+                Amount = method == "Tunai" ? CashReceived : Total,
+                Detail = detail
+            }
+        };
+        CompleteSale(payments, method == "Tunai" ? Change : 0);
+    }
+
+    private void SplitPayment()
+    {
+        if (Items.Count == 0)
+        {
+            _dialogs.Info("Keranjang masih kosong.", "Transaksi");
+            return;
+        }
+
+        var dialog = new Views.SplitPaymentDialog(Total, _settings)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        var payments = dialog.Payments;
+        var paid = payments.Sum(p => p.Amount);
+        if (paid < Total)
+        {
+            _dialogs.Info($"Pembayaran {Money.Format(paid)} masih kurang dari total {Money.Format(Total)}.",
+                "Pembayaran");
+            return;
+        }
+
+        var method = payments.Count == 1 ? payments[0].Method : "Campuran";
+        var detail = string.Join(" + ", payments.Select(p => $"{p.Method} {p.Amount:N0}"));
+        CompleteSale(payments, Math.Max(0, paid - Total));
+    }
+
+    private void CompleteSale(List<SalePayment> payments, long change)
+    {
+        var method = payments.Count == 1 ? payments[0].Method : "Campuran";
+        var detail = string.Join(" + ", payments.Select(p => $"{p.Method} {p.Amount:N0}"));
+        var sale = new Sale
+        {
+            Subtotal = Subtotal,
+            ItemDiscountTotal = ItemDiscountTotal,
+            TransactionDiscount = TransactionDiscount,
+            MemberDiscount = MemberDiscount,
+            DiscountLabel = TransactionDiscountLabel,
+            TaxRate = TaxEnabled ? TaxRate : 0,
+            TaxIncluded = TaxIncluded,
+            TaxAmount = TaxAmount,
+            Total = Total,
+            PaidAmount = payments.Sum(p => p.Amount),
+            ChangeAmount = change,
+            PaymentMethod = method,
+            PaymentDetail = detail,
+            MemberId = SelectedMember?.Id,
+            MemberName = SelectedMember?.Name ?? "",
+            PointsEarned = SelectedMember is null ? 0 : PointsEarnedPreview,
+            PointsRedeemed = PointsToRedeem,
+            ShiftId = _cash.GetOpenShift()?.Id,
+            Note = "",
+            Items = Items.Select(i => new SaleItem
+            {
+                ProductId = i.Product.Id,
+                Barcode = i.Barcode,
+                Name = i.Name,
+                Qty = i.Qty,
+                UnitPrice = i.UnitPrice,
+                UnitCost = i.Product.CostPrice,
+                DiscountAmount = i.DiscountAmount,
+                LineTotal = i.LineTotal
+            }).ToList(),
+            Payments = payments
+        };
+
+        try
+        {
+            _sales.CreateSale(sale);
+            ClearCart();
+            Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}.";
+            _dialogs.ShowPaymentSuccess(sale);
+            FocusScanRequested?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "Transaksi Gagal");
+        }
+    }
+
+    private void FindMember()
+    {
+        var text = (MemberLookupText ?? "").Trim();
+        if (text.Length == 0)
+        {
+            _dialogs.Info("Masukkan kode atau nomor telepon member.", "Member");
+            return;
+        }
+
+        var member = _members.GetByCodeOrPhone(text);
+        if (member is null)
+        {
+            _dialogs.Info("Member tidak ditemukan.", "Member");
+            return;
+        }
+
+        SelectedMember = member;
+        MemberLookupText = "";
+    }
+
+    private void ClearMember()
+    {
+        SelectedMember = null;
+        MemberLookupText = "";
+        PointsToRedeem = 0;
+    }
+
+    private void RedeemPoints()
+    {
+        if (SelectedMember is null) return;
+        if (PointsToRedeem > 0)
+        {
+            PointsToRedeem = 0;
+            Status = "Penukaran poin dibatalkan.";
+            return;
+        }
+
+        var max = Math.Min(SelectedMember.Points,
+            Math.Max(0, Subtotal - TransactionDiscount) / 100);
+        if (max <= 0)
+        {
+            _dialogs.Info("Poin member tidak cukup untuk ditukar pada transaksi ini.", "Poin Member");
+            return;
+        }
+
+        if (!_dialogs.Confirm(
+                $"Tukar {max:N0} poin menjadi potongan {Money.Format(max * 100)}?",
+                "Tukar Poin")) return;
+        PointsToRedeem = max;
+        Status = $"Poin ditukar: {Money.Format(max * 100)}.";
+    }
+}

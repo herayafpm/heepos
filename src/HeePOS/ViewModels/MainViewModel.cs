@@ -1,0 +1,209 @@
+using System.Collections.ObjectModel;
+using System.Windows.Threading;
+using HeePOS.Data;
+using HeePOS.Infrastructure;
+using HeePOS.Services;
+
+namespace HeePOS.ViewModels;
+
+public sealed class NavItem
+{
+    public string Title { get; init; } = "";
+    public string Glyph { get; init; } = "";
+    public string Subtitle { get; init; } = "";
+    public object ViewModel { get; init; } = null!;
+}
+
+public sealed class MainViewModel : ObservableObject
+{
+    private readonly SettingsRepository _settings;
+    private readonly BackupService _backup;
+    private readonly BackupScheduler _backupScheduler;
+    private NavItem? _selectedNav;
+    private string _statusMessage = "";
+    private bool _statusIsWarning;
+    private string _storeName = "";
+    private string _startupMessage = "";
+    private string _todayLabel = "";
+    private readonly DispatcherTimer _clock;
+
+    public MainViewModel()
+    {
+        _settings = new SettingsRepository();
+        var products = new ProductRepository();
+        var sales = new SaleRepository();
+        var reports = new ReportRepository();
+        var suppliers = new SupplierRepository();
+        var orders = new PurchaseOrderRepository();
+        var opnames = new StockOpnameRepository();
+        var members = new MemberRepository();
+        var cash = new CashDrawerRepository();
+        var auth = new AuthService(_settings);
+        _backup = new BackupService(_settings);
+        var receipt = new ReceiptService(_settings);
+        var excel = new ExcelService(products);
+        var dialogs = new DialogService(auth, receipt, _settings);
+
+        Cashier = new CashierViewModel(products, sales, _settings, dialogs, members, cash);
+        Products = new ProductsViewModel(products, excel, dialogs);
+        Stock = new StockViewModel(products, dialogs);
+        Purchasing = new PurchasingViewModel(suppliers, orders, products, dialogs);
+        Opname = new StockOpnameViewModel(opnames, products, dialogs);
+        Members = new MembersViewModel(members, dialogs);
+        Sales = new SalesViewModel(sales, receipt, dialogs);
+        Reports = new ReportsViewModel(reports, receipt, dialogs);
+        CashDrawer = new CashDrawerViewModel(cash, dialogs);
+        Settings = new SettingsViewModel(_settings, auth, _backup, dialogs);
+
+        Auth = auth;
+        BackupNowCommand = new RelayCommand(BackupNow);
+
+        NavItems = new ObservableCollection<NavItem>
+        {
+            new() { Title = "Kasir", Glyph = "\uE7BF", Subtitle = "Scan, hitung, dan bayar", ViewModel = Cashier },
+            new() { Title = "Produk", Glyph = "\uE8F1", Subtitle = "Kelola barang dan harga", ViewModel = Products },
+            new() { Title = "Stok", Glyph = "\uE7B8", Subtitle = "Stok masuk dan koreksi", ViewModel = Stock },
+            new() { Title = "Pembelian", Glyph = "\uE8A5", Subtitle = "Pemasok dan purchase order", ViewModel = Purchasing },
+            new() { Title = "Opname", Glyph = "\uE9D5", Subtitle = "Hitung stok fisik", ViewModel = Opname },
+            new() { Title = "Member", Glyph = "\uE77B", Subtitle = "Pelanggan dan poin", ViewModel = Members },
+            new() { Title = "Riwayat", Glyph = "\uE81C", Subtitle = "Transaksi dan retur", ViewModel = Sales },
+            new() { Title = "Laporan", Glyph = "\uE9D2", Subtitle = "Penjualan dan laba", ViewModel = Reports },
+            new() { Title = "Kas", Glyph = "\uE8C7", Subtitle = "Buka, tutup, dan selisih kas", ViewModel = CashDrawer },
+            new() { Title = "Pengaturan", Glyph = "\uE713", Subtitle = "Toko, pajak, QRIS, backup", ViewModel = Settings }
+        };
+
+        _storeName = _settings.StoreName;
+        SelectedNav = NavItems[0];
+
+        _backupScheduler = new BackupScheduler(_backup, _settings);
+        try
+        {
+            var result = _backupScheduler.CheckNow();
+            if (result.Performed && !result.Success)
+                _startupMessage = result.Message;
+            else if (result.Performed && result.Warning)
+                _startupMessage = result.Message;
+            else if (!result.Performed && !result.Success && !string.IsNullOrEmpty(result.Message))
+                _startupMessage = result.Message;
+        }
+        catch (Exception ex)
+        {
+            _startupMessage = "Backup otomatis gagal: " + ex.Message;
+        }
+
+        _backupScheduler.BackupCompleted += result =>
+        {
+            StatusMessage = result.Message.Split('\n')[0];
+            StatusIsWarning = result.Warning || !result.Success;
+        };
+        _backupScheduler.Start();
+
+        _todayLabel = FormatToday();
+        _clock = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _clock.Tick += (_, _) => TodayLabel = FormatToday();
+        _clock.Start();
+
+        if (_settings.UpdateAutoCheck && !string.IsNullOrWhiteSpace(_settings.UpdateSourceFolder))
+        {
+            var source = _settings.UpdateSourceFolder;
+            Task.Run(() => new UpdateService(_settings).Check(source)).ContinueWith(task =>
+            {
+                if (task.Status != TaskStatus.RanToCompletion) return;
+                var result = task.Result;
+                if (!result.Success || !result.Available) return;
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    StatusMessage = $"Pembaruan {result.NewVersion} tersedia di Pengaturan → Tentang.";
+                });
+            });
+        }
+    }
+
+    public CashierViewModel Cashier { get; }
+    public ProductsViewModel Products { get; }
+    public StockViewModel Stock { get; }
+    public SalesViewModel Sales { get; }
+    public ReportsViewModel Reports { get; }
+    public PurchasingViewModel Purchasing { get; }
+    public StockOpnameViewModel Opname { get; }
+    public MembersViewModel Members { get; }
+    public CashDrawerViewModel CashDrawer { get; }
+    public SettingsViewModel Settings { get; }
+    public AuthService Auth { get; }
+
+    public ObservableCollection<NavItem> NavItems { get; }
+    public RelayCommand BackupNowCommand { get; }
+
+    public NavItem? SelectedNav
+    {
+        get => _selectedNav;
+        set
+        {
+            if (!Set(ref _selectedNav, value)) return;
+            if (value?.ViewModel is IRefreshable refreshable) refreshable.Refresh();
+            if (value?.ViewModel == Cashier) Cashier.Refresh();
+            OnPropertyChanged(nameof(Current));
+            OnPropertyChanged(nameof(PageTitle));
+            OnPropertyChanged(nameof(PageSubtitle));
+            _storeName = _settings.StoreName;
+            OnPropertyChanged(nameof(StoreName));
+        }
+    }
+
+    public object? Current => SelectedNav?.ViewModel;
+    public string PageTitle => SelectedNav?.Title ?? "";
+    public string PageSubtitle => SelectedNav?.Subtitle ?? "";
+
+    public string StoreName
+    {
+        get => _storeName;
+        private set => Set(ref _storeName, value);
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set => Set(ref _statusMessage, value);
+    }
+
+    public bool StatusIsWarning
+    {
+        get => _statusIsWarning;
+        set => Set(ref _statusIsWarning, value);
+    }
+
+    public string StartupMessage => _startupMessage;
+    public bool HasStartupMessage => !string.IsNullOrWhiteSpace(_startupMessage);
+
+    public string AppVersion => AppInfo.Version;
+    public string TodayLabel { get => _todayLabel; private set => Set(ref _todayLabel, value); }
+
+    private static string FormatToday()
+        => DateTime.Now.ToString("dddd, dd MMMM yyyy · HH:mm:ss");
+
+    public void BackupOnExit()
+    {
+        try
+        {
+            _backupScheduler.Stop();
+            _backupScheduler.RunOnExit();
+        }
+        catch
+        {
+            // Jangan menghalangi penutupan aplikasi jika backup terakhir gagal.
+        }
+    }
+
+    private void BackupNow()
+    {
+        var result = _backup.BackupNow();
+        StatusMessage = result.Message.Split('\n')[0];
+        StatusIsWarning = result.Warning || !result.Success;
+        System.Windows.MessageBox.Show(result.Message, "Backup",
+            System.Windows.MessageBoxButton.OK,
+            result.Success ? System.Windows.MessageBoxImage.Information : System.Windows.MessageBoxImage.Warning);
+    }
+}

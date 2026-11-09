@@ -1,0 +1,15 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+
+# Kunci privat bantuan reset PIN - jangan pernah di-commit atau dibagikan.
+tools/SupportKey/support-key.private.pem
+
+*.zip
+
+installer/output/
+
+# Artefak uji QRIS berisi data merchant - jangan di-commit.
+qris-uji-*

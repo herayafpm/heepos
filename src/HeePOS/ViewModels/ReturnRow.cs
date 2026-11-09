@@ -1,0 +1,38 @@
+using HeePOS.Infrastructure;
+using HeePOS.Models;
+using HeePOS.Services;
+
+namespace HeePOS.ViewModels;
+
+public sealed class ReturnRow : ObservableObject
+{
+    private string _qtyText = "";
+
+    public ReturnRow(SaleItem item)
+    {
+        Item = item;
+        UnitNet = item.Qty == 0 ? 0 : item.LineTotal / item.Qty;
+    }
+
+    public SaleItem Item { get; }
+    public long UnitNet { get; }
+    public string Name => Item.Name;
+    public long Sold => Item.Qty;
+    public long Returnable => Item.ReturnableQty;
+    public string UnitPriceText => Money.Format(UnitNet);
+
+    public string QtyText
+    {
+        get => _qtyText;
+        set
+        {
+            if (!Set(ref _qtyText, value)) return;
+            OnPropertyChanged(nameof(Amount));
+            OnPropertyChanged(nameof(AmountText));
+        }
+    }
+
+    public long Qty => long.TryParse(QtyText.Trim(), out var q) ? Math.Clamp(q, 0, Returnable) : 0;
+    public long Amount => UnitNet * Qty;
+    public string AmountText => Money.Format(Amount);
+}

@@ -1,0 +1,617 @@
+using Microsoft.Data.Sqlite;
+using HeePOS.Models;
+
+namespace HeePOS.Data;
+
+public sealed class SaleRepository
+{
+    public string NextNumber(SqliteConnection conn, SqliteTransaction tx)
+    {
+        var prefix = $"INV-{DateTime.Now:yyyyMMdd}-";
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT number FROM sales WHERE number LIKE $p ORDER BY number DESC LIMIT 1";
+        cmd.AddParam("$p", prefix + "%");
+        var last = cmd.ExecuteScalar() as string;
+        var next = 1;
+        if (last is not null)
+        {
+            var tail = last.Substring(prefix.Length);
+            if (int.TryParse(tail, out var n)) next = n + 1;
+        }
+        return prefix + next.ToString("0000");
+    }
+
+    public Sale CreateSale(Sale sale)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        sale.Number = NextNumber(conn, tx);
+        sale.CreatedAt = DateTime.Now;
+        sale.Status = "Completed";
+        sale.CostTotal = sale.Items.Sum(i => i.UnitCost * i.Qty);
+
+        foreach (var item in sale.Items)
+        {
+            var product = ProductRepository.GetForUpdate(conn, tx, item.ProductId)
+                ?? throw new InvalidOperationException($"Produk \"{item.Name}\" tidak ditemukan.");
+            if (product.Stock < item.Qty)
+                throw new InvalidOperationException(
+                    $"Stok \"{product.Name}\" tidak cukup. Tersedia {product.Stock:N0} {product.Unit}.");
+
+            using (var update = conn.CreateCommand())
+            {
+                update.Transaction = tx;
+                update.CommandText = "UPDATE products SET stock = stock - $q, updated_at = $u WHERE id = $id";
+                update.AddParam("$q", item.Qty);
+                update.AddParam("$u", Db.Iso(DateTime.Now));
+                update.AddParam("$id", item.ProductId);
+                update.ExecuteNonQuery();
+            }
+
+            if (product.TrackExpiry)
+                DeductBatches(conn, tx, item.ProductId, item.Qty);
+
+            ProductRepository.InsertMovement(conn, item.ProductId, -item.Qty, "sale", sale.Number,
+                item.UnitCost, "", tx);
+        }
+
+        if (sale.Payments.Count == 0)
+        {
+            sale.Payments.Add(new SalePayment
+            {
+                Method = sale.PaymentMethod,
+                Amount = sale.PaidAmount,
+                Detail = sale.PaymentDetail
+            });
+        }
+        if (sale.Payments.Count > 1) sale.PaymentMethod = "Campuran";
+        sale.PaymentDetail = string.Join(" + ", sale.Payments.Select(p => $"{p.Method} {p.Amount:N0}"));
+        sale.PaidAmount = sale.Payments.Sum(p => p.Amount);
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO sales(number, created_at, subtotal, item_discount_total, transaction_discount,
+                    member_discount, discount_label, tax_rate, tax_included, tax_amount, total,
+                    paid_amount, change_amount, payment_method, payment_detail, cost_total, status,
+                    note, member_id, member_name, points_earned, points_redeemed, shift_id)
+                VALUES($number, $created, $subtotal, $itemDiscount, $trxDiscount, $memberDiscount,
+                    $discountLabel, $taxRate, $taxIncluded, $taxAmount, $total, $paid, $change,
+                    $method, $detail, $cost, 'Completed', $note, $member, $memberName,
+                    $pointsEarned, $pointsRedeemed, $shift)
+                """;
+            cmd.AddParam("$number", sale.Number);
+            cmd.AddParam("$created", Db.Iso(sale.CreatedAt));
+            cmd.AddParam("$subtotal", sale.Subtotal);
+            cmd.AddParam("$itemDiscount", sale.ItemDiscountTotal);
+            cmd.AddParam("$trxDiscount", sale.TransactionDiscount);
+            cmd.AddParam("$memberDiscount", sale.MemberDiscount);
+            cmd.AddParam("$discountLabel", sale.DiscountLabel);
+            cmd.AddParam("$taxRate", sale.TaxRate.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            cmd.AddParam("$taxIncluded", sale.TaxIncluded ? 1 : 0);
+            cmd.AddParam("$taxAmount", sale.TaxAmount);
+            cmd.AddParam("$total", sale.Total);
+            cmd.AddParam("$paid", sale.PaidAmount);
+            cmd.AddParam("$change", sale.ChangeAmount);
+            cmd.AddParam("$method", sale.PaymentMethod);
+            cmd.AddParam("$detail", sale.PaymentDetail);
+            cmd.AddParam("$cost", sale.CostTotal);
+            cmd.AddParam("$note", sale.Note);
+            cmd.AddParam("$member", sale.MemberId);
+            cmd.AddParam("$memberName", sale.MemberName);
+            cmd.AddParam("$pointsEarned", sale.PointsEarned);
+            cmd.AddParam("$pointsRedeemed", sale.PointsRedeemed);
+            cmd.AddParam("$shift", sale.ShiftId);
+            cmd.ExecuteNonQuery();
+        }
+
+        sale.Id = LastId(conn, tx);
+
+        foreach (var item in sale.Items)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO sale_items(sale_id, product_id, barcode, name, qty, unit_price, unit_cost,
+                    discount_amount, line_total, returned_qty)
+                VALUES($sale, $product, $barcode, $name, $qty, $price, $cost, $discount, $total, 0)
+                """;
+            cmd.AddParam("$sale", sale.Id);
+            cmd.AddParam("$product", item.ProductId);
+            cmd.AddParam("$barcode", item.Barcode);
+            cmd.AddParam("$name", item.Name);
+            cmd.AddParam("$qty", item.Qty);
+            cmd.AddParam("$price", item.UnitPrice);
+            cmd.AddParam("$cost", item.UnitCost);
+            cmd.AddParam("$discount", item.DiscountAmount);
+            cmd.AddParam("$total", item.LineTotal);
+            cmd.ExecuteNonQuery();
+            item.Id = LastId(conn, tx);
+        }
+
+        using (var pay = conn.CreateCommand())
+        {
+            pay.Transaction = tx;
+            pay.CommandText = """
+                INSERT INTO sale_payments(sale_id, method, amount, detail) VALUES($sale, $method, $amount, $detail)
+                """;
+            var pSale = pay.Parameters.Add("$sale", SqliteType.Integer);
+            var pMethod = pay.Parameters.Add("$method", SqliteType.Text);
+            var pAmount = pay.Parameters.Add("$amount", SqliteType.Integer);
+            var pDetail = pay.Parameters.Add("$detail", SqliteType.Text);
+            foreach (var payment in sale.Payments)
+            {
+                pSale.Value = sale.Id;
+                pMethod.Value = payment.Method;
+                pAmount.Value = payment.Amount;
+                pDetail.Value = payment.Detail;
+                pay.ExecuteNonQuery();
+            }
+        }
+
+        if (sale.MemberId.HasValue)
+        {
+            MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
+                sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now));
+        }
+
+        if (sale.ShiftId.HasValue)
+        {
+            var cash = sale.Payments.Where(p => p.Method == "Tunai").Sum(p => p.Amount);
+            var cashToDrawer = Math.Min(cash, sale.Total);
+            CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId.Value, "sale",
+                cashToDrawer, sale.Number, Db.Iso(DateTime.Now));
+        }
+
+        tx.Commit();
+        return sale;
+    }
+
+    public List<Sale> GetSales(DateTime from, DateTime to, string query = "", int limit = 500)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        var q = query.Trim();
+        cmd.CommandText = """
+            SELECT * FROM sales
+            WHERE created_at >= $from AND created_at <= $to
+              AND ($q = '' OR number LIKE $like OR payment_method LIKE $like
+                   OR EXISTS(SELECT 1 FROM sale_items si WHERE si.sale_id = sales.id AND si.name LIKE $like))
+            ORDER BY id DESC LIMIT $limit
+            """;
+        cmd.AddParam("$from", Db.Iso(from.Date));
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
+        cmd.AddParam("$q", q);
+        cmd.AddParam("$like", $"%{q}%");
+        cmd.AddParam("$limit", limit);
+
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Sale>();
+        while (reader.Read()) list.Add(MapSale(reader));
+        return list;
+    }
+
+    public List<Sale> GetRecent(int limit = 100)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM sales ORDER BY id DESC LIMIT $limit";
+        cmd.AddParam("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Sale>();
+        while (reader.Read()) list.Add(MapSale(reader));
+        return list;
+    }
+
+    public Sale? GetSale(long id)
+    {
+        using var conn = Db.Open();
+        Sale? sale;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT * FROM sales WHERE id = $id";
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) return null;
+            sale = MapSale(reader);
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT * FROM sale_items WHERE sale_id = $id ORDER BY id";
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) sale.Items.Add(MapItem(reader));
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT * FROM sale_payments WHERE sale_id = $id ORDER BY id";
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                sale.Payments.Add(new SalePayment
+                {
+                    Method = reader.GetString(reader.GetOrdinal("method")),
+                    Amount = reader.GetInt64(reader.GetOrdinal("amount")),
+                    Detail = reader.GetString(reader.GetOrdinal("detail"))
+                });
+            }
+        }
+
+        return sale;
+    }
+
+    public void VoidSale(long saleId, string reason)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        Sale sale = LoadSale(conn, tx, saleId) ?? throw new InvalidOperationException("Transaksi tidak ditemukan.");
+        if (sale.Status != "Completed") throw new InvalidOperationException("Transaksi ini sudah dibatalkan.");
+        if (sale.Items.Any(i => i.ReturnedQty > 0))
+            throw new InvalidOperationException("Transaksi yang sudah memiliki retur tidak dapat dibatalkan.");
+
+        foreach (var item in sale.Items)
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE products SET stock = stock + $q, updated_at = $u WHERE id = $id";
+                cmd.AddParam("$q", item.Qty);
+                cmd.AddParam("$u", Db.Iso(DateTime.Now));
+                cmd.AddParam("$id", item.ProductId);
+                cmd.ExecuteNonQuery();
+            }
+
+            var product = ProductRepository.GetForUpdate(conn, tx, item.ProductId);
+            if (product is { TrackExpiry: true })
+                AddBatch(conn, tx, item.ProductId, null, item.Qty, item.UnitCost);
+
+            ProductRepository.InsertMovement(conn, item.ProductId, item.Qty, "void", sale.Number,
+                item.UnitCost, reason, tx);
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE sales SET status = 'Voided', note = $note WHERE id = $id";
+            cmd.AddParam("$note", reason);
+            cmd.AddParam("$id", saleId);
+            cmd.ExecuteNonQuery();
+        }
+
+        var shiftId = CashDrawerRepository.GetOpenShiftId(conn, tx);
+        if (shiftId.HasValue)
+        {
+            var cash = CashPaid(conn, tx, saleId);
+            if (cash > 0)
+                CashDrawerRepository.AddMovement(conn, tx, shiftId.Value, "refund",
+                    -Math.Min(cash, sale.Total), "Void " + sale.Number, Db.Iso(DateTime.Now));
+        }
+        if (sale.MemberId.HasValue)
+        {
+            MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
+                -sale.PointsEarned, -sale.PointsRedeemed, -sale.Total, Db.Iso(DateTime.Now));
+        }
+
+        tx.Commit();
+        Audit("sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");
+    }
+
+    public SaleReturn CreateReturn(long saleId, Dictionary<long, long> quantitiesBySaleItemId,
+        bool restock, string note)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        Sale sale = LoadSale(conn, tx, saleId) ?? throw new InvalidOperationException("Transaksi tidak ditemukan.");
+        if (sale.Status != "Completed") throw new InvalidOperationException("Transaksi yang dibatalkan tidak bisa diretur.");
+
+        var selected = sale.Items
+            .Where(i => quantitiesBySaleItemId.TryGetValue(i.Id, out var q) && q > 0)
+            .Select(i => new { Item = i, Qty = quantitiesBySaleItemId[i.Id] })
+            .ToList();
+
+        if (selected.Count == 0) throw new InvalidOperationException("Pilih minimal satu barang untuk diretur.");
+
+        foreach (var entry in selected)
+        {
+            if (entry.Qty > entry.Item.ReturnableQty)
+                throw new InvalidOperationException($"Jumlah retur \"{entry.Item.Name}\" melebihi sisa yang bisa diretur.");
+        }
+
+        long refund = 0;
+        foreach (var entry in selected)
+        {
+            var unitNet = entry.Item.Qty == 0 ? 0 : entry.Item.LineTotal / entry.Item.Qty;
+            refund += unitNet * entry.Qty;
+        }
+
+        var saleReturn = new SaleReturn
+        {
+            SaleId = saleId,
+            SaleNumber = sale.Number,
+            CreatedAt = DateTime.Now,
+            RefundAmount = refund,
+            Restocked = restock,
+            Note = note
+        };
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO sale_returns(sale_id, created_at, refund_amount, restocked, note)
+                VALUES($sale, $created, $refund, $restocked, $note)
+                """;
+            cmd.AddParam("$sale", saleId);
+            cmd.AddParam("$created", Db.Iso(saleReturn.CreatedAt));
+            cmd.AddParam("$refund", refund);
+            cmd.AddParam("$restocked", restock ? 1 : 0);
+            cmd.AddParam("$note", note);
+            cmd.ExecuteNonQuery();
+        }
+        saleReturn.Id = LastId(conn, tx);
+
+        foreach (var entry in selected)
+        {
+            var unitNet = entry.Item.Qty == 0 ? 0 : entry.Item.LineTotal / entry.Item.Qty;
+            var amount = unitNet * entry.Qty;
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO sale_return_items(return_id, sale_item_id, name, qty, amount)
+                    VALUES($ret, $item, $name, $qty, $amount)
+                    """;
+                cmd.AddParam("$ret", saleReturn.Id);
+                cmd.AddParam("$item", entry.Item.Id);
+                cmd.AddParam("$name", entry.Item.Name);
+                cmd.AddParam("$qty", entry.Qty);
+                cmd.AddParam("$amount", amount);
+                cmd.ExecuteNonQuery();
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE sale_items SET returned_qty = returned_qty + $q WHERE id = $id";
+                cmd.AddParam("$q", entry.Qty);
+                cmd.AddParam("$id", entry.Item.Id);
+                cmd.ExecuteNonQuery();
+            }
+
+            if (restock)
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.Transaction = tx;
+                    cmd.CommandText = "UPDATE products SET stock = stock + $q, updated_at = $u WHERE id = $id";
+                    cmd.AddParam("$q", entry.Qty);
+                    cmd.AddParam("$u", Db.Iso(DateTime.Now));
+                    cmd.AddParam("$id", entry.Item.ProductId);
+                    cmd.ExecuteNonQuery();
+                }
+
+                var product = ProductRepository.GetForUpdate(conn, tx, entry.Item.ProductId);
+                if (product is { TrackExpiry: true })
+                    AddBatch(conn, tx, entry.Item.ProductId, null, entry.Qty, entry.Item.UnitCost);
+
+                ProductRepository.InsertMovement(conn, entry.Item.ProductId, entry.Qty, "return",
+                    sale.Number, entry.Item.UnitCost, note, tx);
+            }
+            else
+            {
+                ProductRepository.InsertMovement(conn, entry.Item.ProductId, 0, "return-damaged",
+                    sale.Number, entry.Item.UnitCost, note, tx);
+            }
+
+            saleReturn.Items.Add(new SaleReturnItem
+            {
+                SaleItemId = entry.Item.Id,
+                Name = entry.Item.Name,
+                Qty = entry.Qty,
+                Amount = amount
+            });
+        }
+
+        var returnShift = CashDrawerRepository.GetOpenShiftId(conn, tx);
+        if (returnShift.HasValue && refund > 0)
+        {
+            var cash = CashPaid(conn, tx, saleId);
+            if (cash > 0)
+                CashDrawerRepository.AddMovement(conn, tx, returnShift.Value, "refund",
+                    -Math.Min(cash, refund), "Retur " + sale.Number, Db.Iso(DateTime.Now));
+        }
+
+        tx.Commit();
+        Audit("sale.return", $"{sale.Number}, refund {refund:N0}, " +
+            (restock ? "barang kembali ke stok" : "barang tidak kembali ke stok"));
+        return saleReturn;
+    }
+
+    public List<SaleReturn> GetReturns(DateTime from, DateTime to)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT r.*, s.number FROM sale_returns r
+            JOIN sales s ON s.id = r.sale_id
+            WHERE r.created_at >= $from AND r.created_at <= $to
+            ORDER BY r.id DESC
+            """;
+        cmd.AddParam("$from", Db.Iso(from.Date));
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
+        using var reader = cmd.ExecuteReader();
+        var list = new List<SaleReturn>();
+        while (reader.Read())
+        {
+            list.Add(new SaleReturn
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("id")),
+                SaleId = reader.GetInt64(reader.GetOrdinal("sale_id")),
+                SaleNumber = reader.GetString(reader.GetOrdinal("number")),
+                CreatedAt = Db.ParseDate(reader.GetString(reader.GetOrdinal("created_at"))),
+                RefundAmount = reader.GetInt64(reader.GetOrdinal("refund_amount")),
+                Restocked = reader.GetInt64(reader.GetOrdinal("restocked")) != 0,
+                Note = reader.GetString(reader.GetOrdinal("note"))
+            });
+        }
+        return list;
+    }
+
+    private static Sale? LoadSale(SqliteConnection conn, SqliteTransaction tx, long id)
+    {
+        Sale? sale;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT * FROM sales WHERE id = $id";
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) return null;
+            sale = MapSale(reader);
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT * FROM sale_items WHERE sale_id = $id ORDER BY id";
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) sale.Items.Add(MapItem(reader));
+        }
+        return sale;
+    }
+
+    private static void DeductBatches(SqliteConnection conn, SqliteTransaction tx, long productId, long qty)
+    {
+        var batches = new List<(long Id, long Qty)>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                SELECT id, qty_remaining FROM product_batches
+                WHERE product_id = $p AND qty_remaining > 0
+                ORDER BY CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END, expiry_date, id
+                """;
+            cmd.AddParam("$p", productId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) batches.Add((reader.GetInt64(0), reader.GetInt64(1)));
+        }
+
+        long remaining = qty;
+        foreach (var batch in batches)
+        {
+            if (remaining <= 0) break;
+            var take = Math.Min(remaining, batch.Qty);
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE product_batches SET qty_remaining = qty_remaining - $q WHERE id = $id";
+            cmd.AddParam("$q", take);
+            cmd.AddParam("$id", batch.Id);
+            cmd.ExecuteNonQuery();
+            remaining -= take;
+        }
+    }
+
+    private static void AddBatch(SqliteConnection conn, SqliteTransaction tx, long productId,
+        DateTime? expiry, long qty, long unitCost)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO product_batches(product_id, expiry_date, qty_remaining, unit_cost, created_at)
+            VALUES($p, $e, $q, $c, $now)
+            """;
+        cmd.AddParam("$p", productId);
+        cmd.AddParam("$e", expiry?.ToString("yyyy-MM-dd"));
+        cmd.AddParam("$q", qty);
+        cmd.AddParam("$c", unitCost);
+        cmd.AddParam("$now", Db.Iso(DateTime.Now));
+        cmd.ExecuteNonQuery();
+    }
+
+    private static long LastId(SqliteConnection conn, SqliteTransaction tx)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT last_insert_rowid()";
+        return (long)(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    private static long CashPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT COALESCE(SUM(amount),0) FROM sale_payments
+            WHERE sale_id = $id AND method = 'Tunai'
+            """;
+        cmd.AddParam("$id", saleId);
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    private static Sale MapSale(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(r.GetOrdinal("id")),
+        Number = r.GetString(r.GetOrdinal("number")),
+        CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at"))),
+        Subtotal = r.GetInt64(r.GetOrdinal("subtotal")),
+        ItemDiscountTotal = r.GetInt64(r.GetOrdinal("item_discount_total")),
+        TransactionDiscount = r.GetInt64(r.GetOrdinal("transaction_discount")),
+        MemberDiscount = r.GetInt64(r.GetOrdinal("member_discount")),
+        DiscountLabel = r.GetString(r.GetOrdinal("discount_label")),
+        TaxRate = decimal.TryParse(r.GetString(r.GetOrdinal("tax_rate")),
+            System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var rate) ? rate : 0,
+        TaxIncluded = r.GetInt64(r.GetOrdinal("tax_included")) != 0,
+        TaxAmount = r.GetInt64(r.GetOrdinal("tax_amount")),
+        Total = r.GetInt64(r.GetOrdinal("total")),
+        PaidAmount = r.GetInt64(r.GetOrdinal("paid_amount")),
+        ChangeAmount = r.GetInt64(r.GetOrdinal("change_amount")),
+        PaymentMethod = r.GetString(r.GetOrdinal("payment_method")),
+        PaymentDetail = r.GetString(r.GetOrdinal("payment_detail")),
+        MemberId = r.IsDBNull(r.GetOrdinal("member_id")) ? null : r.GetInt64(r.GetOrdinal("member_id")),
+        MemberName = r.GetString(r.GetOrdinal("member_name")),
+        PointsEarned = r.GetInt64(r.GetOrdinal("points_earned")),
+        PointsRedeemed = r.GetInt64(r.GetOrdinal("points_redeemed")),
+        ShiftId = r.IsDBNull(r.GetOrdinal("shift_id")) ? null : r.GetInt64(r.GetOrdinal("shift_id")),
+        CostTotal = r.GetInt64(r.GetOrdinal("cost_total")),
+        Status = r.GetString(r.GetOrdinal("status")),
+        Note = r.GetString(r.GetOrdinal("note"))
+    };
+
+    private static SaleItem MapItem(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(r.GetOrdinal("id")),
+        SaleId = r.GetInt64(r.GetOrdinal("sale_id")),
+        ProductId = r.GetInt64(r.GetOrdinal("product_id")),
+        Barcode = r.GetString(r.GetOrdinal("barcode")),
+        Name = r.GetString(r.GetOrdinal("name")),
+        Qty = r.GetInt64(r.GetOrdinal("qty")),
+        UnitPrice = r.GetInt64(r.GetOrdinal("unit_price")),
+        UnitCost = r.GetInt64(r.GetOrdinal("unit_cost")),
+        DiscountAmount = r.GetInt64(r.GetOrdinal("discount_amount")),
+        LineTotal = r.GetInt64(r.GetOrdinal("line_total")),
+        ReturnedQty = r.GetInt64(r.GetOrdinal("returned_qty"))
+    };
+
+    private static void Audit(string action, string detail)
+    {
+        try
+        {
+            new SettingsRepository().AddAudit(action, detail);
+        }
+        catch
+        {
+            // Audit tidak boleh menggagalkan operasi utama.
+        }
+    }
+}

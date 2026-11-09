@@ -1,0 +1,600 @@
+using Microsoft.Data.Sqlite;
+using HeePOS.Models;
+
+namespace HeePOS.Data;
+
+public sealed class DuplicateBarcodeException : Exception
+{
+    public DuplicateBarcodeException(string barcode)
+        : base($"Barcode \"{barcode}\" sudah dipakai produk lain.") { }
+}
+
+public sealed class ProductRepository
+{
+    public List<Product> GetAll(bool includeInactive = false)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM products" + (includeInactive ? "" : " WHERE is_active = 1") + " ORDER BY name COLLATE NOCASE";
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Product>();
+        while (reader.Read()) list.Add(Map(reader));
+        return list;
+    }
+
+    public List<Product> Search(string query, int limit = 40)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        var q = (query ?? "").Trim();
+        if (q.Length == 0)
+        {
+            cmd.CommandText = "SELECT * FROM products WHERE is_active = 1 ORDER BY name COLLATE NOCASE LIMIT $limit";
+        }
+        else
+        {
+            cmd.CommandText = """
+                SELECT * FROM products
+                WHERE is_active = 1 AND (barcode = $q OR barcode LIKE $like OR name LIKE $like OR category LIKE $like)
+                ORDER BY CASE WHEN barcode = $q THEN 0 ELSE 1 END, name COLLATE NOCASE
+                LIMIT $limit
+                """;
+            cmd.AddParam("$like", $"%{q}%");
+        }
+        cmd.AddParam("$q", q);
+        cmd.AddParam("$limit", limit);
+
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Product>();
+        while (reader.Read()) list.Add(Map(reader));
+        return list;
+    }
+
+    public Product? GetByBarcode(string barcode, bool includeInactive = false)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM products WHERE barcode = $b" +
+                          (includeInactive ? "" : " AND is_active = 1") + " LIMIT 1";
+        cmd.AddParam("$b", barcode.Trim());
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    public Product? GetById(long id)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM products WHERE id = $id LIMIT 1";
+        cmd.AddParam("$id", id);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    public void Save(Product product)
+    {
+        var isNew = product.Id == 0;
+        using var conn = Db.Open();
+
+        using (var check = conn.CreateCommand())
+        {
+            check.CommandText = "SELECT id FROM products WHERE barcode = $b AND id <> $id LIMIT 1";
+            check.AddParam("$b", product.Barcode.Trim());
+            check.AddParam("$id", product.Id);
+            var existing = check.ExecuteScalar();
+            if (existing is not null) throw new DuplicateBarcodeException(product.Barcode.Trim());
+        }
+
+        using var cmd = conn.CreateCommand();
+        if (product.Id == 0)
+        {
+            cmd.CommandText = """
+                INSERT INTO products(barcode, name, category, unit, cost_price, sell_price, stock, min_stock,
+                    track_expiry, is_active, created_at, updated_at)
+                VALUES($barcode, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated)
+                """;
+        }
+        else
+        {
+            cmd.CommandText = """
+                UPDATE products SET barcode = $barcode, name = $name, category = $category, unit = $unit,
+                    cost_price = $cost, sell_price = $sell, min_stock = $min, track_expiry = $track,
+                    updated_at = $updated
+                WHERE id = $id
+                """;
+            cmd.AddParam("$id", product.Id);
+        }
+
+        cmd.AddParam("$barcode", product.Barcode.Trim());
+        cmd.AddParam("$name", product.Name.Trim());
+        cmd.AddParam("$category", product.Category.Trim());
+        cmd.AddParam("$unit", string.IsNullOrWhiteSpace(product.Unit) ? "pcs" : product.Unit.Trim());
+        cmd.AddParam("$cost", product.CostPrice);
+        cmd.AddParam("$sell", product.SellPrice);
+        cmd.AddParam("$min", product.MinStock);
+        cmd.AddParam("$track", product.TrackExpiry ? 1 : 0);
+        cmd.AddParam("$updated", Db.Iso(DateTime.Now));
+        if (product.Id == 0)
+        {
+            cmd.AddParam("$stock", product.Stock);
+            cmd.AddParam("$active", 1);
+            cmd.AddParam("$created", Db.Iso(DateTime.Now));
+        }
+        cmd.ExecuteNonQuery();
+
+        if (product.Id == 0)
+        {
+            using var idCmd = conn.CreateCommand();
+            idCmd.CommandText = "SELECT last_insert_rowid()";
+            product.Id = (long)(idCmd.ExecuteScalar() ?? 0L);
+            if (product.Stock != 0)
+                InsertMovement(conn, product.Id, product.Stock, "opening", "", product.CostPrice, "Stok awal");
+        }
+
+        EnsureCategory(product.Category);
+        Audit(isNew ? "product.add" : "product.update",
+            $"{product.Name.Trim()} ({product.Barcode.Trim()}), harga jual {product.SellPrice:N0}");
+    }
+
+    /// <summary>
+    /// Simpan banyak produk dalam satu koneksi dan satu transaksi. Dipakai oleh impor Excel
+    /// agar ribuan baris tidak membuka koneksi/commit satu per satu.
+    /// Produk dengan Id 0 akan ditambahkan; produk dengan Id &gt; 0 akan diperbarui tanpa mengubah stok.
+    /// </summary>
+    public void SaveBatch(IReadOnlyCollection<Product> items)
+    {
+        if (items.Count == 0) return;
+
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        var now = Db.Iso(DateTime.Now);
+
+        using var insert = conn.CreateCommand();
+        insert.Transaction = tx;
+        insert.CommandText = """
+            INSERT INTO products(barcode, name, category, unit, cost_price, sell_price, stock, min_stock,
+                track_expiry, is_active, created_at, updated_at)
+            VALUES($barcode, $name, $category, $unit, $cost, $sell, $stock, $min, $track, 1, $created, $updated)
+            """;
+        var iBarcode = insert.Parameters.Add("$barcode", SqliteType.Text);
+        var iName = insert.Parameters.Add("$name", SqliteType.Text);
+        var iCategory = insert.Parameters.Add("$category", SqliteType.Text);
+        var iUnit = insert.Parameters.Add("$unit", SqliteType.Text);
+        var iCost = insert.Parameters.Add("$cost", SqliteType.Integer);
+        var iSell = insert.Parameters.Add("$sell", SqliteType.Integer);
+        var iStock = insert.Parameters.Add("$stock", SqliteType.Integer);
+        var iMin = insert.Parameters.Add("$min", SqliteType.Integer);
+        var iTrack = insert.Parameters.Add("$track", SqliteType.Integer);
+        var iCreated = insert.Parameters.Add("$created", SqliteType.Text);
+        var iUpdated = insert.Parameters.Add("$updated", SqliteType.Text);
+
+        using var update = conn.CreateCommand();
+        update.Transaction = tx;
+        update.CommandText = """
+            UPDATE products SET barcode = $barcode, name = $name, category = $category, unit = $unit,
+                cost_price = $cost, sell_price = $sell, min_stock = $min, track_expiry = $track,
+                updated_at = $updated
+            WHERE id = $id
+            """;
+        var uBarcode = update.Parameters.Add("$barcode", SqliteType.Text);
+        var uName = update.Parameters.Add("$name", SqliteType.Text);
+        var uCategory = update.Parameters.Add("$category", SqliteType.Text);
+        var uUnit = update.Parameters.Add("$unit", SqliteType.Text);
+        var uCost = update.Parameters.Add("$cost", SqliteType.Integer);
+        var uSell = update.Parameters.Add("$sell", SqliteType.Integer);
+        var uMin = update.Parameters.Add("$min", SqliteType.Integer);
+        var uTrack = update.Parameters.Add("$track", SqliteType.Integer);
+        var uUpdated = update.Parameters.Add("$updated", SqliteType.Text);
+        var uId = update.Parameters.Add("$id", SqliteType.Integer);
+
+        using var movement = conn.CreateCommand();
+        movement.Transaction = tx;
+        movement.CommandText = """
+            INSERT INTO stock_movements(product_id, qty_delta, type, reference, unit_cost, note, created_at)
+            VALUES($p, $d, 'opening', '', $c, 'Stok awal', $now)
+            """;
+        var mProduct = movement.Parameters.Add("$p", SqliteType.Integer);
+        var mDelta = movement.Parameters.Add("$d", SqliteType.Integer);
+        var mCost = movement.Parameters.Add("$c", SqliteType.Integer);
+        var mNow = movement.Parameters.Add("$now", SqliteType.Text);
+
+        using var lastId = conn.CreateCommand();
+        lastId.Transaction = tx;
+        lastId.CommandText = "SELECT last_insert_rowid()";
+
+        var categories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var product in items)
+        {
+            var barcode = product.Barcode.Trim();
+            var name = product.Name.Trim();
+            var category = product.Category.Trim();
+            var unit = string.IsNullOrWhiteSpace(product.Unit) ? "pcs" : product.Unit.Trim();
+            var track = product.TrackExpiry ? 1 : 0;
+
+            if (product.Id == 0)
+            {
+                iBarcode.Value = barcode;
+                iName.Value = name;
+                iCategory.Value = category;
+                iUnit.Value = unit;
+                iCost.Value = product.CostPrice;
+                iSell.Value = product.SellPrice;
+                iStock.Value = product.Stock;
+                iMin.Value = product.MinStock;
+                iTrack.Value = track;
+                iCreated.Value = now;
+                iUpdated.Value = now;
+                insert.ExecuteNonQuery();
+
+                product.Id = Convert.ToInt64(lastId.ExecuteScalar() ?? 0L);
+                if (product.Stock != 0)
+                {
+                    mProduct.Value = product.Id;
+                    mDelta.Value = product.Stock;
+                    mCost.Value = product.CostPrice;
+                    mNow.Value = now;
+                    movement.ExecuteNonQuery();
+                }
+            }
+            else
+            {
+                uBarcode.Value = barcode;
+                uName.Value = name;
+                uCategory.Value = category;
+                uUnit.Value = unit;
+                uCost.Value = product.CostPrice;
+                uSell.Value = product.SellPrice;
+                uMin.Value = product.MinStock;
+                uTrack.Value = track;
+                uUpdated.Value = now;
+                uId.Value = product.Id;
+                update.ExecuteNonQuery();
+            }
+
+            if (category.Length > 0) categories.Add(category);
+        }
+
+        using var insertCategory = conn.CreateCommand();
+        insertCategory.Transaction = tx;
+        insertCategory.CommandText = "INSERT OR IGNORE INTO categories(name) VALUES($name)";
+        var cName = insertCategory.Parameters.Add("$name", SqliteType.Text);
+        foreach (var category in categories)
+        {
+            cName.Value = category;
+            insertCategory.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+    }
+
+    public List<string> GetCategories()
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT name FROM categories ORDER BY name COLLATE NOCASE";
+        using var reader = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (reader.Read()) list.Add(reader.GetString(0));
+        return list;
+    }
+
+    public List<CategoryInfo> GetCategoryUsage()
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT c.name, COUNT(p.id)
+            FROM categories c
+            LEFT JOIN products p ON TRIM(p.category) = c.name
+            GROUP BY c.name
+            ORDER BY c.name COLLATE NOCASE
+            """;
+        using var reader = cmd.ExecuteReader();
+        var list = new List<CategoryInfo>();
+        while (reader.Read())
+        {
+            list.Add(new CategoryInfo
+            {
+                Name = reader.GetString(0),
+                ProductCount = reader.GetInt32(1)
+            });
+        }
+        return list;
+    }
+
+    public void EnsureCategory(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "INSERT OR IGNORE INTO categories(name) VALUES($name)";
+        cmd.AddParam("$name", name.Trim());
+        cmd.ExecuteNonQuery();
+    }
+
+    public void AddCategory(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new InvalidOperationException("Nama kategori wajib diisi.");
+        EnsureCategory(name);
+    }
+
+    public void RenameCategory(string oldName, string newName)
+    {
+        oldName = (oldName ?? "").Trim();
+        newName = (newName ?? "").Trim();
+        if (oldName.Length == 0 || newName.Length == 0)
+            throw new InvalidOperationException("Nama kategori lama dan baru wajib diisi.");
+        if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)) return;
+
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        using (var check = conn.CreateCommand())
+        {
+            check.Transaction = tx;
+            check.CommandText = "SELECT id FROM categories WHERE name = $name COLLATE NOCASE AND name <> $old";
+            check.AddParam("$name", newName);
+            check.AddParam("$old", oldName);
+            if (check.ExecuteScalar() is not null)
+                throw new InvalidOperationException($"Kategori \"{newName}\" sudah ada.");
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE categories SET name = $new WHERE name = $old COLLATE NOCASE";
+            cmd.AddParam("$new", newName);
+            cmd.AddParam("$old", oldName);
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE products SET category = $new WHERE category = $old COLLATE NOCASE";
+            cmd.AddParam("$new", newName);
+            cmd.AddParam("$old", oldName);
+            cmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+    }
+
+    public void DeleteCategory(string name)
+    {
+        using var conn = Db.Open();
+        using (var check = conn.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(*) FROM products WHERE category = $name COLLATE NOCASE";
+            check.AddParam("$name", name);
+            var count = Convert.ToInt64(check.ExecuteScalar() ?? 0L);
+            if (count > 0)
+                throw new InvalidOperationException(
+                    $"Kategori \"{name}\" masih dipakai oleh {count} produk. Pindahkan produknya terlebih dahulu.");
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM categories WHERE name = $name COLLATE NOCASE";
+        cmd.AddParam("$name", name);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void SetActive(long id, bool active)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE products SET is_active = $a, updated_at = $u WHERE id = $id";
+        cmd.AddParam("$a", active ? 1 : 0);
+        cmd.AddParam("$u", Db.Iso(DateTime.Now));
+        cmd.AddParam("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void StockIn(long productId, long qty, long unitCost, string supplier, DateTime? expiry, string note)
+    {
+        if (qty <= 0) throw new ArgumentException("Jumlah stok masuk harus lebih dari nol.");
+
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        var product = GetForUpdate(conn, tx, productId)
+            ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+
+        var newStock = product.Stock + qty;
+        var newCost = unitCost > 0
+            ? EqWeightedCost(product.Stock, product.CostPrice, qty, unitCost)
+            : product.CostPrice;
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                UPDATE products SET stock = $stock, cost_price = $cost, updated_at = $u WHERE id = $id
+                """;
+            cmd.AddParam("$stock", newStock);
+            cmd.AddParam("$cost", newCost);
+            cmd.AddParam("$u", Db.Iso(DateTime.Now));
+            cmd.AddParam("$id", productId);
+            cmd.ExecuteNonQuery();
+        }
+
+        var reference = string.IsNullOrWhiteSpace(supplier) ? "" : $"Pemasok: {supplier}";
+        InsertMovement(conn, productId, qty, "in", reference, unitCost, note, tx);
+
+        if (expiry.HasValue)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO product_batches(product_id, expiry_date, qty_remaining, unit_cost, created_at)
+                VALUES($p, $e, $q, $c, $now)
+                """;
+            cmd.AddParam("$p", productId);
+            cmd.AddParam("$e", expiry.Value.ToString("yyyy-MM-dd"));
+            cmd.AddParam("$q", qty);
+            cmd.AddParam("$c", unitCost);
+            cmd.AddParam("$now", Db.Iso(DateTime.Now));
+            cmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        Audit("stock.in", $"{product.Name} +{qty:N0}" +
+            (unitCost > 0 ? $", biaya {unitCost:N0}" : "") +
+            (expiry.HasValue ? $", kedaluwarsa {expiry.Value:dd/MM/yyyy}" : ""));
+    }
+
+    public void AdjustStock(long productId, long delta, string note)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        var product = GetForUpdate(conn, tx, productId)
+            ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+        if (product.Stock + delta < 0)
+            throw new InvalidOperationException("Stok tidak boleh menjadi negatif.");
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE products SET stock = stock + $d, updated_at = $u WHERE id = $id";
+            cmd.AddParam("$d", delta);
+            cmd.AddParam("$u", Db.Iso(DateTime.Now));
+            cmd.AddParam("$id", productId);
+            cmd.ExecuteNonQuery();
+        }
+
+        InsertMovement(conn, productId, delta, "adjust", "", product.CostPrice, note, tx);
+        tx.Commit();
+        Audit("stock.adjust", $"{product.Name} {(delta >= 0 ? "+" : "")}{delta:N0}" +
+            (string.IsNullOrWhiteSpace(note) ? "" : $" ({note.Trim()})"));
+    }
+
+    public List<ProductBatch> GetBatches(long? productId = null, bool onlyAvailable = true)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        var availability = onlyAvailable ? " AND b.qty_remaining > 0" : "";
+        cmd.CommandText = $"""
+            SELECT b.*, p.name FROM product_batches b
+            JOIN products p ON p.id = b.product_id
+            WHERE ($pid = 0 OR b.product_id = $pid){availability}
+            ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END, b.expiry_date, b.id
+            """;
+        cmd.AddParam("$pid", productId ?? 0);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<ProductBatch>();
+        while (reader.Read())
+        {
+            list.Add(new ProductBatch
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("id")),
+                ProductId = reader.GetInt64(reader.GetOrdinal("product_id")),
+                ProductName = reader.GetString(reader.GetOrdinal("name")),
+                ExpiryDate = reader.IsDBNull(reader.GetOrdinal("expiry_date"))
+                    ? null
+                    : Db.ParseDate(reader.GetString(reader.GetOrdinal("expiry_date"))),
+                QtyRemaining = reader.GetInt64(reader.GetOrdinal("qty_remaining")),
+                UnitCost = reader.GetInt64(reader.GetOrdinal("unit_cost")),
+                CreatedAt = Db.ParseDate(reader.GetString(reader.GetOrdinal("created_at")))
+            });
+        }
+        return list;
+    }
+
+    public List<StockMovement> GetMovements(int limit = 200)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT m.*, p.name, p.barcode FROM stock_movements m
+            JOIN products p ON p.id = m.product_id
+            ORDER BY m.id DESC LIMIT $limit
+            """;
+        cmd.AddParam("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<StockMovement>();
+        while (reader.Read())
+        {
+            list.Add(new StockMovement
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("id")),
+                ProductId = reader.GetInt64(reader.GetOrdinal("product_id")),
+                ProductName = reader.GetString(reader.GetOrdinal("name")),
+                Barcode = reader.GetString(reader.GetOrdinal("barcode")),
+                QtyDelta = reader.GetInt64(reader.GetOrdinal("qty_delta")),
+                Type = reader.GetString(reader.GetOrdinal("type")),
+                Reference = reader.GetString(reader.GetOrdinal("reference")),
+                UnitCost = reader.GetInt64(reader.GetOrdinal("unit_cost")),
+                Note = reader.GetString(reader.GetOrdinal("note")),
+                CreatedAt = Db.ParseDate(reader.GetString(reader.GetOrdinal("created_at")))
+            });
+        }
+        return list;
+    }
+
+    internal static Product? GetForUpdate(SqliteConnection conn, SqliteTransaction tx, long id)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT * FROM products WHERE id = $id";
+        cmd.AddParam("$id", id);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    internal static void InsertMovement(SqliteConnection conn, long productId, long delta, string type,
+        string reference, long unitCost, string note, SqliteTransaction? tx = null)
+    {
+        using var cmd = conn.CreateCommand();
+        if (tx is not null) cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO stock_movements(product_id, qty_delta, type, reference, unit_cost, note, created_at)
+            VALUES($p, $d, $t, $r, $c, $n, $now)
+            """;
+        cmd.AddParam("$p", productId);
+        cmd.AddParam("$d", delta);
+        cmd.AddParam("$t", type);
+        cmd.AddParam("$r", reference);
+        cmd.AddParam("$c", unitCost);
+        cmd.AddParam("$n", note);
+        cmd.AddParam("$now", Db.Iso(DateTime.Now));
+        cmd.ExecuteNonQuery();
+    }
+
+    internal static long EqWeightedCost(long oldQty, long oldCost, long inQty, long inCost)
+    {
+        if (oldQty <= 0) return inCost;
+        var total = (decimal)oldQty * oldCost + (decimal)inQty * inCost;
+        return (long)Math.Round(total / (oldQty + inQty), MidpointRounding.AwayFromZero);
+    }
+
+    internal static Product Map(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(r.GetOrdinal("id")),
+        Barcode = r.GetString(r.GetOrdinal("barcode")),
+        Name = r.GetString(r.GetOrdinal("name")),
+        Category = r.GetString(r.GetOrdinal("category")),
+        Unit = r.GetString(r.GetOrdinal("unit")),
+        CostPrice = r.GetInt64(r.GetOrdinal("cost_price")),
+        SellPrice = r.GetInt64(r.GetOrdinal("sell_price")),
+        Stock = r.GetInt64(r.GetOrdinal("stock")),
+        MinStock = r.GetInt64(r.GetOrdinal("min_stock")),
+        TrackExpiry = r.GetInt64(r.GetOrdinal("track_expiry")) != 0,
+        IsActive = r.GetInt64(r.GetOrdinal("is_active")) != 0,
+        CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at"))),
+        UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))
+    };
+
+    private static void Audit(string action, string detail)
+    {
+        try
+        {
+            new SettingsRepository().AddAudit(action, detail);
+        }
+        catch
+        {
+            // Audit tidak boleh menggagalkan operasi utama.
+        }
+    }
+}

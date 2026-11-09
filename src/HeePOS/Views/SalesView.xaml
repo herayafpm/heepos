@@ -1,0 +1,145 @@
+<UserControl x:Class="HeePOS.Views.SalesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Dari" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                           FontSize="13" Margin="0,0,6,0" />
+                <DatePicker SelectedDate="{Binding FromDate}" Width="162" />
+                <TextBlock Text="s.d." VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                           FontSize="13" Margin="8,0" />
+                <DatePicker SelectedDate="{Binding ToDate}" Width="162" />
+                <TextBox Width="230" Margin="12,0,0,0" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Cari nomor transaksi atau barang"
+                         ToolTip="Cari nomor transaksi, metode, atau nama barang" />
+                <Button Content="Cari" Margin="8,0,0,0" Command="{Binding RefreshCommand}" />
+                <Button Content="Hari Ini" Style="{StaticResource GhostButton}" Command="{Binding TodayCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{StaticResource MutedBrush}" FontSize="13" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="380" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,14,0">
+                <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Sales}"
+                          SelectedItem="{Binding SelectedSale}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Nomor" Binding="{Binding Number}" Width="172" />
+                        <DataGridTextColumn Header="Waktu" Width="138"
+                                            Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
+                        <DataGridTextColumn Header="Total" Width="118">
+                            <DataGridTextColumn.Binding>
+                                <Binding Path="Total" Converter="{StaticResource Rupiah}" />
+                            </DataGridTextColumn.Binding>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Metode" Binding="{Binding PaymentMethod}" Width="96" />
+                        <DataGridTemplateColumn Header="Status" Width="108">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource Badge}">
+                                                <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Voided">
+                                                        <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock FontSize="12" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Selesai" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Voided">
+                                                            <Setter Property="Text" Value="Dibatalkan" />
+                                                            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="{Binding SelectedSale.Number, TargetNullValue=Pilih transaksi}"
+                                   Style="{StaticResource SectionTitleText}" />
+                        <TextBlock Text="{Binding SelectedSale.CreatedAt, StringFormat='{}{0:dddd, dd MMMM yyyy HH:mm}'}"
+                                   Foreground="{StaticResource MutedBrush}" FontSize="13" />
+
+                        <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding SelectedItems}"
+                                  Margin="0,12,0,0" MaxHeight="320" RowHeight="42">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Barang" Binding="{Binding Name}" Width="*" MinWidth="140" />
+                                <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="50" />
+                                <DataGridTextColumn Header="Total" Width="95">
+                                    <DataGridTextColumn.Binding>
+                                        <Binding Path="LineTotal" Converter="{StaticResource Rupiah}" />
+                                    </DataGridTextColumn.Binding>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Retur" Binding="{Binding ReturnedQty}" Width="55" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Style="{StaticResource InnerCardBorder}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <Grid Margin="0,2">
+                                    <TextBlock Text="Subtotal" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock Text="{Binding SelectedSale.Subtotal, Converter={StaticResource Rupiah}}"
+                                               HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid Margin="0,2">
+                                    <TextBlock Text="Diskon" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock Text="{Binding SelectedSale.TransactionDiscount, Converter={StaticResource Rupiah}}"
+                                               HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid Margin="0,2">
+                                    <TextBlock Text="Pajak" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock Text="{Binding SelectedSale.TaxAmount, Converter={StaticResource Rupiah}}"
+                                               HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid Margin="0,6,0,0">
+                                    <TextBlock Text="Total" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding SelectedSale.Total, Converter={StaticResource Rupiah}}"
+                                               HorizontalAlignment="Right" FontWeight="Bold" FontSize="18"
+                                               Foreground="{StaticResource PrimaryBrush}" />
+                                </Grid>
+                                <TextBlock Text="{Binding SelectedSale.PaymentDetail}"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Content="Cetak Struk" Command="{Binding PrintCommand}" Margin="0,0,6,0" />
+                            <Button Content="Retur" Command="{Binding ReturnCommand}" Margin="0,0,6,0" />
+                            <Button Content="Batalkan" Style="{StaticResource DangerButton}"
+                                    Command="{Binding VoidCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

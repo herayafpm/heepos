@@ -1,0 +1,41 @@
+HEEPOS 1.2.0 - SELESAI DIPASANG
+
+Aplikasi terpasang di:
+  %LOCALAPPDATA%\Programs\HeePOS
+
+Shortcut tersedia di Start Menu dan (jika dipilih) Desktop.
+
+LANGKAH PERTAMA
+1. Buka HeePOS.
+2. Pengaturan -> Identitas Toko: isi nama, alamat, dan telepon toko.
+3. Atur Pajak, Ukuran Struk, Rekening Transfer, dan QRIS.
+4. Atur Folder Backup dan retensi backup. Backup dicek setiap 30 menit dan saat aplikasi ditutup.
+5. Opsional: aktifkan PIN + Authenticator untuk melindungi tindakan sensitif.
+6. Produk -> Template Excel, isi data, lalu Impor Excel.
+7. Stok -> Stok Masuk untuk mencatat stok awal dan tanggal kedaluwarsa.
+
+DATA TOKO
+Data disimpan di:
+  %LOCALAPPDATA%\HeePOS\pos.db
+
+Uninstall TIDAK menghapus folder data tersebut. Ini disengaja agar transaksi
+tidak hilang saat upgrade atau pemasangan ulang. Cadangkan folder data secara
+berkala melalui menu Backup.
+
+RESTORE SAAT INSTALASI
+Saat memasang ulang atau memindahkan komputer, pilih file backup .db pada
+halaman "Pulihkan Data" di installer. Data yang ada akan dicadangkan otomatis
+ke:
+  %LOCALAPPDATA%\HeePOS\sebelum-restore-YYYYMMDDHHMMSS
+Hasil restore dicatat di restore-info.txt.
+
+PENTING
+- Aplikasi ini belum ditandatangani secara digital. Jika Windows Smart App
+  Control aktif, aplikasi dapat diblokir. Gunakan PC yang Smart App Control-nya
+  tidak aktif atau tanda tangani aplikasi dengan sertifikat code signing.
+- QRIS: uji QR bernominal dengan aplikasi bank/e-wallet sebelum dipakai di toko.
+- Printer: pilih printer saat mencetak struk pertama. Dukungan ukuran kertas
+  bergantung pada driver printer.
+- Jangan pernah menyalin kunci privat bantuan reset PIN ke komputer toko.
+
+PEMBARUAN APLIKASI\nPembaruan dapat diperiksa dari Pengaturan -> Tentang. Letakkan update.json dan\ninstaller versi baru di folder lokal/USB/network share, lalu klik Periksa Pembaruan.\n\nPanduan lengkap: lihat README.md di folder aplikasi.

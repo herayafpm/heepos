@@ -1,0 +1,108 @@
+using System.Windows;
+using HeePOS.Data;
+using HeePOS.Models;
+using HeePOS.Services;
+
+namespace HeePOS.Views;
+
+public partial class ProductEditorDialog : Window
+{
+    private readonly ProductRepository _products;
+    private readonly Product _product;
+    private readonly bool _isNew;
+
+    public ProductEditorDialog(Product? existing, ProductRepository products, IEnumerable<string> categories)
+    {
+        InitializeComponent();
+        _products = products;
+        _isNew = existing is null || existing.Id == 0;
+        _product = existing?.Clone() ?? new Product();
+        Title = _isNew ? "Tambah Produk" : "Ubah Produk";
+        HeaderText.Text = Title;
+
+        var categoryList = categories.ToList();
+        if (!string.IsNullOrWhiteSpace(_product.Category) &&
+            !categoryList.Any(c => string.Equals(c, _product.Category, StringComparison.OrdinalIgnoreCase)))
+            categoryList.Add(_product.Category);
+        CategoryBox.ItemsSource = categoryList;
+
+        if (_isNew)
+        {
+            StockBox.Text = "";
+            MinStockBox.Text = "";
+        }
+        else
+        {
+            BarcodeBox.Text = _product.Barcode;
+            NameBox.Text = _product.Name;
+            CategoryBox.Text = _product.Category;
+            UnitBox.Text = _product.Unit;
+            CostBox.Text = _product.CostPrice.ToString("N0");
+            SellBox.Text = _product.SellPrice.ToString("N0");
+            StockBox.Text = _product.Stock.ToString("N0");
+            StockBox.IsEnabled = false;
+            MinStockBox.Text = _product.MinStock.ToString("N0");
+            TrackExpiryCheck.IsChecked = _product.TrackExpiry;
+            StockHint.Visibility = Visibility.Visible;
+        }
+
+        Loaded += (_, _) => BarcodeBox.Focus();
+    }
+
+    public Product? SavedProduct { get; private set; }
+
+    private void Generate_Click(object sender, RoutedEventArgs e)
+    {
+        BarcodeBox.Text = "P" + DateTime.Now.ToString("yyMMddHHmmss");
+        BarcodeBox.CaretIndex = BarcodeBox.Text.Length;
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            HideError();
+            var barcode = BarcodeBox.Text.Trim();
+            var name = NameBox.Text.Trim();
+            if (barcode.Length == 0) throw new InvalidOperationException("Barcode wajib diisi.");
+            if (name.Length == 0) throw new InvalidOperationException("Nama produk wajib diisi.");
+
+            if (!Money.TryParse(SellBox.Text, out var sell) || sell <= 0)
+                throw new InvalidOperationException("Harga jual harus lebih dari nol.");
+
+            Money.TryParse(CostBox.Text, out var cost);
+            Money.TryParse(StockBox.Text, out var stock);
+            Money.TryParse(MinStockBox.Text, out var minStock);
+
+            _product.Barcode = barcode;
+            _product.Name = name;
+            _product.Category = (CategoryBox.Text ?? "").Trim();
+            _product.Unit = string.IsNullOrWhiteSpace(UnitBox.Text) ? "pcs" : UnitBox.Text.Trim();
+            _product.CostPrice = cost;
+            _product.SellPrice = sell;
+            _product.MinStock = Math.Max(0, minStock);
+            _product.TrackExpiry = TrackExpiryCheck.IsChecked == true;
+            if (_isNew)
+            {
+                _product.Stock = Math.Max(0, stock);
+                _product.IsActive = true;
+            }
+
+            _products.Save(_product);
+            SavedProduct = _product;
+            DialogResult = true;
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorText.Text = message;
+        ErrorPanel.Visibility = Visibility.Visible;
+    }
+
+    private void HideError() => ErrorPanel.Visibility = Visibility.Collapsed;
+}

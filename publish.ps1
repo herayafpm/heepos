@@ -1,0 +1,28 @@
+param(
+    [string]$Output = (Join-Path $PSScriptRoot "publish"),
+    [switch]$FrameworkDependent
+)
+
+$ErrorActionPreference = "Stop"
+$project = Join-Path $PSScriptRoot "src\HeePOS\HeePOS.csproj"
+
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+    throw "dotnet SDK tidak ditemukan. Pasang .NET 10 SDK terlebih dahulu."
+}
+
+if ($FrameworkDependent) {
+    Write-Host "Membuat paket framework-dependent (komputer toko perlu .NET 10 Desktop Runtime)..."
+    dotnet publish $project -c Release -o $Output --nologo
+}
+else {
+    Write-Host "Membuat paket self-contained untuk Windows x64..."
+    dotnet publish $project -c Release -r win-x64 --self-contained true -o $Output --nologo
+}
+
+if ($LASTEXITCODE -ne 0) { throw "Publish gagal." }
+
+Copy-Item (Join-Path $PSScriptRoot "README.md") (Join-Path $Output "README.md") -Force
+Copy-Item (Join-Path $PSScriptRoot "CHANGELOG.md") (Join-Path $Output "CHANGELOG.md") -Force
+Write-Host ""
+Write-Host "Selesai. Folder aplikasi: $Output"
+Write-Host "Jalankan HeePOS.exe dari folder tersebut."

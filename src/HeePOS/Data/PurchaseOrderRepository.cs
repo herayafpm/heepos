@@ -1,0 +1,336 @@
+using Microsoft.Data.Sqlite;
+using HeePOS.Models;
+
+namespace HeePOS.Data;
+
+public sealed class PurchaseOrderRepository
+{
+    public List<PurchaseOrder> GetAll(DateTime from, DateTime to, string? status = null)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT po.*, s.name AS supplier_name
+            FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id
+            WHERE po.order_date >= $from AND po.order_date <= $to
+              AND ($status = '' OR po.status = $status)
+            ORDER BY po.id DESC
+            """;
+        cmd.AddParam("$from", Db.Iso(from.Date));
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
+        cmd.AddParam("$status", status ?? "");
+        using var reader = cmd.ExecuteReader();
+        var list = new List<PurchaseOrder>();
+        while (reader.Read()) list.Add(Map(reader));
+        return list;
+    }
+
+    public PurchaseOrder? GetById(long id)
+    {
+        using var conn = Db.Open();
+        PurchaseOrder? po;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT po.*, s.name AS supplier_name
+                FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id
+                WHERE po.id = $id
+                """;
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) return null;
+            po = Map(reader);
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT * FROM purchase_order_items WHERE purchase_order_id = $id ORDER BY id";
+            cmd.AddParam("$id", id);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) po.Items.Add(MapItem(reader));
+        }
+        return po;
+    }
+
+    public void Save(PurchaseOrder po)
+    {
+        if (po.SupplierId <= 0)
+            throw new InvalidOperationException("Pilih pemasok terlebih dahulu.");
+        if (po.Items.Count == 0)
+            throw new InvalidOperationException("Tambahkan minimal satu barang.");
+        if (po.Items.Any(i => i.Qty <= 0))
+            throw new InvalidOperationException("Jumlah barang harus lebih dari nol.");
+        if (po.Items.Any(i => i.UnitCost < 0))
+            throw new InvalidOperationException("Harga beli tidak boleh negatif.");
+
+        var isNew = po.Id == 0;
+        po.Total = po.Items.Sum(i => i.Qty * i.UnitCost);
+        var now = Db.Iso(DateTime.Now);
+
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        using (var supplier = conn.CreateCommand())
+        {
+            supplier.Transaction = tx;
+            supplier.CommandText = "SELECT COUNT(*) FROM suppliers WHERE id = $id AND is_active = 1";
+            supplier.AddParam("$id", po.SupplierId);
+            if (Convert.ToInt64(supplier.ExecuteScalar() ?? 0L) == 0)
+                throw new InvalidOperationException("Pemasok tidak ditemukan atau nonaktif.");
+        }
+
+        if (isNew)
+        {
+            po.Number = NextNumber(conn, tx);
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO purchase_orders(number, supplier_id, status, order_date, expected_date,
+                    received_at, note, total, created_at, updated_at)
+                VALUES($number, $supplier, $status, $order, $expected, NULL, $note, $total, $now, $now)
+                """;
+            cmd.AddParam("$number", po.Number);
+            cmd.AddParam("$supplier", po.SupplierId);
+            cmd.AddParam("$status", string.IsNullOrWhiteSpace(po.Status) ? "Draft" : po.Status);
+            cmd.AddParam("$order", Db.Iso(po.OrderDate == default ? DateTime.Now : po.OrderDate));
+            cmd.AddParam("$expected", po.ExpectedDate.HasValue
+                ? Db.Iso(po.ExpectedDate.Value.Date) : null);
+            cmd.AddParam("$note", po.Note.Trim());
+            cmd.AddParam("$total", po.Total);
+            cmd.AddParam("$now", now);
+            cmd.ExecuteNonQuery();
+            po.Id = Convert.ToInt64(LastId(conn, tx));
+        }
+        else
+        {
+            using var check = conn.CreateCommand();
+            check.Transaction = tx;
+            check.CommandText = "SELECT status FROM purchase_orders WHERE id = $id";
+            check.AddParam("$id", po.Id);
+            var status = check.ExecuteScalar()?.ToString();
+            if (status is null) throw new InvalidOperationException("PO tidak ditemukan.");
+            if (status != "Draft")
+                throw new InvalidOperationException("Hanya PO berstatus draf yang dapat diubah.");
+
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                UPDATE purchase_orders SET supplier_id = $supplier, order_date = $order,
+                    expected_date = $expected, note = $note, total = $total, updated_at = $now
+                WHERE id = $id
+                """;
+            cmd.AddParam("$supplier", po.SupplierId);
+            cmd.AddParam("$order", Db.Iso(po.OrderDate == default ? DateTime.Now : po.OrderDate));
+            cmd.AddParam("$expected", po.ExpectedDate.HasValue
+                ? Db.Iso(po.ExpectedDate.Value.Date) : null);
+            cmd.AddParam("$note", po.Note.Trim());
+            cmd.AddParam("$total", po.Total);
+            cmd.AddParam("$now", now);
+            cmd.AddParam("$id", po.Id);
+            cmd.ExecuteNonQuery();
+            using var delete = conn.CreateCommand();
+            delete.Transaction = tx;
+            delete.CommandText = "DELETE FROM purchase_order_items WHERE purchase_order_id = $id";
+            delete.AddParam("$id", po.Id);
+            delete.ExecuteNonQuery();
+        }
+
+        using var item = conn.CreateCommand();
+        item.Transaction = tx;
+        item.CommandText = """
+            INSERT INTO purchase_order_items(purchase_order_id, product_id, barcode, name,
+                qty, unit_cost, received_qty, line_total)
+            VALUES($po, $product, $barcode, $name, $qty, $cost, 0, $total)
+            """;
+        var pPo = item.Parameters.Add("$po", SqliteType.Integer);
+        var pProduct = item.Parameters.Add("$product", SqliteType.Integer);
+        var pBarcode = item.Parameters.Add("$barcode", SqliteType.Text);
+        var pName = item.Parameters.Add("$name", SqliteType.Text);
+        var pQty = item.Parameters.Add("$qty", SqliteType.Integer);
+        var pCost = item.Parameters.Add("$cost", SqliteType.Integer);
+        var pTotal = item.Parameters.Add("$total", SqliteType.Integer);
+        foreach (var line in po.Items)
+        {
+            pPo.Value = po.Id;
+            pProduct.Value = line.ProductId;
+            pBarcode.Value = line.Barcode;
+            pName.Value = line.Name;
+            pQty.Value = line.Qty;
+            pCost.Value = line.UnitCost;
+            pTotal.Value = line.Qty * line.UnitCost;
+            item.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        Audit(isNew ? "po.add" : "po.update", $"{po.Number} · {po.Total:N0}");
+    }
+
+    public void SetStatus(long id, string status)
+    {
+        if (status is not ("Ordered" or "Cancelled" or "Draft"))
+            throw new InvalidOperationException("Status PO tidak valid.");
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE purchase_orders SET status = $status, updated_at = $now
+            WHERE id = $id AND status = 'Draft'
+            """;
+        cmd.AddParam("$status", status);
+        cmd.AddParam("$now", Db.Iso(DateTime.Now));
+        cmd.AddParam("$id", id);
+        if (cmd.ExecuteNonQuery() == 0)
+            throw new InvalidOperationException("Hanya PO draf yang dapat diubah statusnya.");
+        Audit("po.status", $"PO #{id} → {status}");
+    }
+
+    /// <summary>Terima seluruh sisa barang pada PO, tambah stok, dan perbarui harga rata-rata.</summary>
+    public void Receive(long id)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+
+        var po = GetForUpdate(conn, tx, id)
+                 ?? throw new InvalidOperationException("PO tidak ditemukan.");
+        if (po.Status is not ("Draft" or "Ordered"))
+            throw new InvalidOperationException("PO ini sudah diterima atau dibatalkan.");
+
+        var items = LoadItems(conn, tx, id);
+        var remainingItems = items.Where(i => i.RemainingQty > 0).ToList();
+        if (remainingItems.Count == 0)
+            throw new InvalidOperationException("Tidak ada barang yang belum diterima.");
+
+        foreach (var line in remainingItems)
+        {
+            var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId)
+                          ?? throw new InvalidOperationException($"Produk \"{line.Name}\" tidak ditemukan.");
+            var qty = line.RemainingQty;
+            var newStock = product.Stock + qty;
+            var newCost = ProductRepository.EqWeightedCost(product.Stock, product.CostPrice,
+                qty, line.UnitCost);
+
+            using (var update = conn.CreateCommand())
+            {
+                update.Transaction = tx;
+                update.CommandText = """
+                    UPDATE products SET stock = $stock, cost_price = $cost, updated_at = $now
+                    WHERE id = $id
+                    """;
+                update.AddParam("$stock", newStock);
+                update.AddParam("$cost", newCost);
+                update.AddParam("$now", Db.Iso(DateTime.Now));
+                update.AddParam("$id", product.Id);
+                update.ExecuteNonQuery();
+            }
+
+            ProductRepository.InsertMovement(conn, product.Id, qty, "po", po.Number,
+                line.UnitCost, "Penerimaan PO", tx);
+        }
+
+        using (var itemCmd = conn.CreateCommand())
+        {
+            itemCmd.Transaction = tx;
+            itemCmd.CommandText = """
+                UPDATE purchase_order_items SET received_qty = qty
+                WHERE purchase_order_id = $id
+                """;
+            itemCmd.AddParam("$id", id);
+            itemCmd.ExecuteNonQuery();
+        }
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                UPDATE purchase_orders SET status = 'Received', received_at = $now, updated_at = $now
+                WHERE id = $id
+                """;
+            cmd.AddParam("$now", Db.Iso(DateTime.Now));
+            cmd.AddParam("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        Audit("po.receive", $"{po.Number} · {remainingItems.Sum(i => i.RemainingQty):N0} barang");
+    }
+
+    private static string NextNumber(SqliteConnection conn, SqliteTransaction tx)
+    {
+        var prefix = $"PO-{DateTime.Now:yyyyMMdd}-";
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT number FROM purchase_orders WHERE number LIKE $p ORDER BY number DESC LIMIT 1";
+        cmd.AddParam("$p", prefix + "%");
+        var last = cmd.ExecuteScalar() as string;
+        var next = 1;
+        if (last is not null && int.TryParse(last[prefix.Length..], out var n)) next = n + 1;
+        return prefix + next.ToString("0000");
+    }
+
+    private static PurchaseOrder? GetForUpdate(SqliteConnection conn, SqliteTransaction tx, long id)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT po.*, s.name AS supplier_name
+            FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id
+            WHERE po.id = $id
+            """;
+        cmd.AddParam("$id", id);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    private static List<PurchaseOrderItem> LoadItems(SqliteConnection conn, SqliteTransaction tx, long id)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT * FROM purchase_order_items WHERE purchase_order_id = $id ORDER BY id";
+        cmd.AddParam("$id", id);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<PurchaseOrderItem>();
+        while (reader.Read()) list.Add(MapItem(reader));
+        return list;
+    }
+
+    private static long LastId(SqliteConnection conn, SqliteTransaction tx)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT last_insert_rowid()";
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    private static PurchaseOrder Map(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(r.GetOrdinal("id")),
+        Number = r.GetString(r.GetOrdinal("number")),
+        SupplierId = r.GetInt64(r.GetOrdinal("supplier_id")),
+        SupplierName = r.GetString(r.GetOrdinal("supplier_name")),
+        Status = r.GetString(r.GetOrdinal("status")),
+        OrderDate = Db.ParseDate(r.GetString(r.GetOrdinal("order_date"))),
+        ExpectedDate = r.IsDBNull(r.GetOrdinal("expected_date"))
+            ? null : Db.ParseDate(r.GetString(r.GetOrdinal("expected_date"))),
+        ReceivedAt = r.IsDBNull(r.GetOrdinal("received_at"))
+            ? null : Db.ParseDate(r.GetString(r.GetOrdinal("received_at"))),
+        Note = r.GetString(r.GetOrdinal("note")),
+        Total = r.GetInt64(r.GetOrdinal("total"))
+    };
+
+    private static PurchaseOrderItem MapItem(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(r.GetOrdinal("id")),
+        PurchaseOrderId = r.GetInt64(r.GetOrdinal("purchase_order_id")),
+        ProductId = r.GetInt64(r.GetOrdinal("product_id")),
+        Barcode = r.GetString(r.GetOrdinal("barcode")),
+        Name = r.GetString(r.GetOrdinal("name")),
+        Qty = r.GetInt64(r.GetOrdinal("qty")),
+        UnitCost = r.GetInt64(r.GetOrdinal("unit_cost")),
+        ReceivedQty = r.GetInt64(r.GetOrdinal("received_qty")),
+        LineTotal = r.GetInt64(r.GetOrdinal("line_total"))
+    };
+
+    private static void Audit(string action, string detail)
+    {
+        try { new SettingsRepository().AddAudit(action, detail); } catch { }
+    }
+}
