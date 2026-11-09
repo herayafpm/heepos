@@ -77,11 +77,11 @@ public static class Db
 {
     private static string _connectionString = "";
 
-    public const int CurrentSchemaVersion = 4;
+    public const int CurrentSchemaVersion = 5;
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5 };
 
     public static void Initialize()
     {
@@ -167,6 +167,12 @@ public static class Db
             using var tx = conn.BeginTransaction();
             using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
+            if (version == 4)
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM cash_shifts WHERE status='Open'";
+                if (Convert.ToInt64(cmd.ExecuteScalar()) > 1)
+                    throw new InvalidOperationException("Data lama memiliki lebih dari satu shift kas terbuka. Rekonsiliasi shift pada salinan database sebelum migrasi; data asli tidak ditutup otomatis.");
+            }
             cmd.CommandText = Migrations[version];
             cmd.ExecuteNonQuery();
             cmd.CommandText = $"PRAGMA user_version = {version + 1}";
@@ -239,9 +245,12 @@ public static class Db
             {
                 var indexQuoted = "'" + index.Replace("'", "''") + "'";
                 var indexColumns = $"SELECT name,coll FROM pragma_index_xinfo({indexQuoted}) ORDER BY seqno";
-                var actualIndexes = Rows(backup, $"SELECT name FROM pragma_index_list({quoted}) WHERE [unique]=1 AND partial=0");
+                var actualIndexes = Rows(backup, $"SELECT name FROM pragma_index_list({quoted}) WHERE [unique]=1");
                 if (!actualIndexes.Contains(index) || !Rows(expected, indexColumns).SequenceEqual(Rows(backup, indexColumns)))
                     throw new InvalidOperationException($"Indeks unik backup tidak sesuai: {index}.");
+                var definition = $"SELECT sql FROM sqlite_master WHERE type='index' AND name={indexQuoted}";
+                if (!Rows(expected, definition).SequenceEqual(Rows(backup, definition)))
+                    throw new InvalidOperationException($"Definisi indeks unik backup tidak sesuai: {index}.");
             }
         }
     }
@@ -431,6 +440,10 @@ public static class Db
             detail TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );
+        """;
+
+    private const string Migration5 = """
+        CREATE UNIQUE INDEX ux_cash_one_open ON cash_shifts(status) WHERE status='Open';
         """;
 
     private const string Migration4 = """

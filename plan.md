@@ -1,6 +1,7 @@
 # Rencana kerja HeePOS
 
-Status: 09 November 2026. Kandidat rilis **1.2.1**, skema database **4**.
+Status: 09 November 2026. Paket kandidat terakhir **1.2.1 / skema 4**.
+Source pengembangan setelah kandidat kini memakai **skema 5**; belum dipaketkan ulang.
 Baseline sebelum audit: 1.2.0 / skema 2. Perbaikan audit sudah di-commit dan di-push
 sebagai `58cabc3` di main; persiapan kandidat rilis dilanjutkan setelah commit itu.
 Dokumen ini merupakan status terkini, bukan catatan verifikasi binary lama.
@@ -68,10 +69,15 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
 
 ## Temuan audit lanjutan
 
-- [ ] Parser nominal yang ketat, batas input, dan pemeriksaan overflow.
+- [x] Parser nominal rupiah bulat yang ketat (angka polos, ribuan titik, prefix Rp, atau ,00);
+  tolak negatif/pecahan/teks campuran/overflow, jangan potong digit atau ubah input invalid ke nol saat impor/editor.
+  Aritmetika C# diperiksa overflow; perubahan saldo member dihitung checked sebelum UPDATE SQLite,
+  dan saldo kas yang overflow menggagalkan transaksi.
 - [ ] Debounce pencarian, pagination/filter SQL, pekerjaan latar dengan progress, uji performa ulang.
-- [ ] Validasi ulang status/harga/biaya produk keranjang saat checkout.
-- [ ] Invariant satu shift terbuka dan mutasi kas hanya pada shift yang masih terbuka.
+- [x] Validasi ulang status/harga/biaya produk di dalam transaksi checkout; bila berubah, batalkan
+  seluruh transaksi dan minta hapus/scan ulang barang, tanpa menagih total baru secara diam-diam.
+- [x] Skema 5: unique partial index satu shift Open, pemeriksaan buka/tutup dan saldo dalam
+  transaksi, arah nominal kas manual, serta penolakan mutasi/checkout pada shift tertutup.
 - [ ] Settings atomik, cache setelah commit, dan sinkronisasi akses cache.
 - [ ] Retensi backup saat kuota penuh dan penetapan target kehilangan data maksimum.
 - [ ] Pembatasan percobaan TOTP, recovery token/setup yang dapat dilanjutkan, prosedur migrasi authenticator.
@@ -81,6 +87,15 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
 - [ ] Audit perubahan penting dalam transaksi, observabilitas dan penanganan exception.
 - [ ] CI, build/dependency yang reproducible, serta pemisahan domain dari ViewModel/repository besar.
 - [ ] Model perlindungan database/backup lokal dan akses file.
+
+Verifikasi source skema 5: 266 pemeriksaan lulus melalui runner PowerShell STA,
+termasuk input invalid/overflow, impor negatif, checkout stale, rollback stok/batch,
+dua permintaan buka shift serentak, mutasi shift tertutup, dan migrasi backup v4.
+Data lama dengan lebih dari satu shift Open ditolak sebelum migrasi; tidak ada shift
+yang ditutup atau saldo yang diubah otomatis. Rekonsiliasi pada salinan diperlukan.
+Paket installer 1.2.1 dan checksum di atas masih hasil build skema 4; perlu nomor versi
+dan build baru sebelum mendistribusikan source skema 5. Database skema 5 tidak dapat
+dibuka dengan binary skema 4. Belum ada perubahan pada data toko aktif.
 
 ## Penyempurnaan single-store (P1)
 

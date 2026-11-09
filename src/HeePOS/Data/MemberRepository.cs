@@ -151,21 +151,25 @@ public sealed class MemberRepository
     internal static void AddTransactionPoints(SqliteConnection conn, SqliteTransaction tx,
         long memberId, long earned, long redeemed, long spend, string now, bool validateRedemption = false)
     {
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = """
-            UPDATE members SET points = points + $earned - $redeemed,
-                total_spend = MAX(0, total_spend + $spend), updated_at = $now
-            WHERE id = $id AND ($validate = 0 OR (is_active = 1 AND ($redeemed = 0 OR points >= $redeemed)))
-            """;
-        cmd.AddParam("$earned", earned);
-        cmd.AddParam("$redeemed", redeemed);
-        cmd.AddParam("$spend", spend);
-        cmd.AddParam("$now", now);
-        cmd.AddParam("$id", memberId);
-        cmd.AddParam("$validate", validateRedemption ? 1 : 0);
-        if (cmd.ExecuteNonQuery() == 0)
-            throw new InvalidOperationException("Member tidak aktif, tidak ditemukan, atau saldo poin tidak mencukupi. Muat ulang member.");
+        long points, totalSpend;
+        bool active;
+        using (var read = conn.CreateCommand())
+        {
+            read.Transaction = tx;
+            read.CommandText = "SELECT points,total_spend,is_active FROM members WHERE id=$id";
+            read.AddParam("$id", memberId);
+            using var row = read.ExecuteReader();
+            if (!row.Read()) throw new InvalidOperationException("Member tidak ditemukan.");
+            points = row.GetInt64(0); totalSpend = row.GetInt64(1); active = row.GetInt64(2) != 0;
+        }
+        if (validateRedemption && (!active || (redeemed > 0 && points < redeemed)))
+            throw new InvalidOperationException("Member tidak aktif atau saldo poin tidak mencukupi. Muat ulang member.");
+        var newPoints = checked(points + earned - redeemed);
+        var newSpend = Math.Max(0, checked(totalSpend + spend));
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE members SET points=$points,total_spend=$spend,updated_at=$now WHERE id=$id";
+        cmd.AddParam("$points", newPoints); cmd.AddParam("$spend", newSpend);
+        cmd.AddParam("$now", now); cmd.AddParam("$id", memberId); cmd.ExecuteNonQuery();
     }
 
     internal static void ReverseReturnBenefits(SqliteConnection conn, SqliteTransaction tx,

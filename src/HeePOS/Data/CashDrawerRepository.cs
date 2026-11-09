@@ -45,11 +45,11 @@ public sealed class CashDrawerRepository
     public CashShift Open(long openingCash, string openedBy, string note)
     {
         if (openingCash < 0) throw new InvalidOperationException("Kas awal tidak boleh negatif.");
-        if (GetOpenShift() is not null)
-            throw new InvalidOperationException("Masih ada shift kas yang terbuka. Tutup terlebih dahulu.");
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        if (GetOpenShiftId(conn, tx).HasValue)
+            throw new InvalidOperationException("Masih ada shift kas yang terbuka. Tutup terlebih dahulu.");
         var now = Db.Iso(DateTime.Now);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
@@ -70,12 +70,12 @@ public sealed class CashDrawerRepository
 
     public CashShift Close(long shiftId, long closingCash, string note)
     {
-        var shift = GetShift(shiftId) ?? throw new InvalidOperationException("Shift tidak ditemukan.");
-        if (!shift.IsOpen) throw new InvalidOperationException("Shift sudah ditutup.");
-        var expected = GetExpectedCash(shiftId);
-
+        if (closingCash < 0) throw new InvalidOperationException("Kas akhir tidak boleh negatif.");
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        EnsureOpenShift(conn, tx, shiftId);
+        var expected = checked(Scalar(conn, "SELECT opening_cash FROM cash_shifts WHERE id=$id", shiftId, tx) +
+            Scalar(conn, "SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=$id", shiftId, tx));
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -98,19 +98,21 @@ public sealed class CashDrawerRepository
 
     public void AddMovement(long shiftId, string type, long signedAmount, string note)
     {
-        if (signedAmount == 0) return;
+        if (type is not ("in" or "out") || (type == "in" ? signedAmount <= 0 : signedAmount >= 0))
+            throw new InvalidOperationException("Jenis atau arah nominal kas tidak valid.");
         using var conn = Db.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO cash_movements(shift_id, type, amount, note, created_at)
-            VALUES($shift, $type, $amount, $note, $now)
-            """;
-        cmd.AddParam("$shift", shiftId);
-        cmd.AddParam("$type", type);
-        cmd.AddParam("$amount", signedAmount);
-        cmd.AddParam("$note", note.Trim());
-        cmd.AddParam("$now", Db.Iso(DateTime.Now));
-        cmd.ExecuteNonQuery();
+        using var tx = conn.BeginTransaction();
+        AddMovement(conn, tx, shiftId, type, signedAmount, note.Trim(), Db.Iso(DateTime.Now));
+        tx.Commit();
+    }
+
+    internal static void EnsureOpenShift(SqliteConnection conn, SqliteTransaction tx, long shiftId)
+    {
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COUNT(*) FROM cash_shifts WHERE id=$id AND status='Open'";
+        cmd.AddParam("$id", shiftId);
+        if (Convert.ToInt64(cmd.ExecuteScalar()) != 1)
+            throw new InvalidOperationException("Shift kas sudah ditutup atau tidak ditemukan. Muat ulang kas.");
     }
 
     internal static long? GetOpenShiftId(SqliteConnection conn, SqliteTransaction tx)
@@ -125,6 +127,7 @@ public sealed class CashDrawerRepository
     internal static void AddMovement(SqliteConnection conn, SqliteTransaction tx, long shiftId,
         string type, long signedAmount, string note, string now)
     {
+        EnsureOpenShift(conn, tx, shiftId);
         if (signedAmount == 0) return;
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
@@ -138,6 +141,8 @@ public sealed class CashDrawerRepository
         cmd.AddParam("$note", note.Trim());
         cmd.AddParam("$now", now);
         cmd.ExecuteNonQuery();
+        _ = checked(Scalar(conn, "SELECT opening_cash FROM cash_shifts WHERE id=$id", shiftId, tx) +
+            Scalar(conn, "SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=$id", shiftId, tx));
     }
 
     public long GetExpectedCash(long shiftId)
@@ -161,9 +166,10 @@ public sealed class CashDrawerRepository
         return list;
     }
 
-    private static long Scalar(SqliteConnection conn, string sql, long id)
+    private static long Scalar(SqliteConnection conn, string sql, long id, SqliteTransaction? tx = null)
     {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = sql;
         cmd.AddParam("$id", id);
         return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);

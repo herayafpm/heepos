@@ -131,6 +131,15 @@ public sealed class ExcelService
             }
 
             TryMoney(sheet, row, costCol, out var costPrice);
+            bool HasValue(int col) => col > 0 && !string.IsNullOrWhiteSpace(sheet.Cell(row, col).GetString());
+            if ((HasValue(costCol) && !TryMoney(sheet, row, costCol, out costPrice)) ||
+                (HasValue(stockCol) && !TryWhole(sheet, row, stockCol, out _)) ||
+                (HasValue(minCol) && !TryWhole(sheet, row, minCol, out _)))
+            {
+                result.Errors.Add($"Baris {row}: harga beli, stok, atau stok minimum tidak valid.");
+                result.Skipped++;
+                continue;
+            }
             var stock = TryWhole(sheet, row, stockCol, out var s) ? s : 0;
             var minStock = TryWhole(sheet, row, minCol, out var m) ? m : 0;
             var trackExpiry = expiryCol > 0 && IsYes(sheet.Cell(row, expiryCol).GetString());
@@ -205,7 +214,6 @@ public sealed class ExcelService
         value = 0;
         if (col <= 0) return false;
         var text = sheet.Cell(row, col).GetString().Trim();
-        if (long.TryParse(text, out value)) return true;
         return Money.TryParse(text, out value);
     }
 

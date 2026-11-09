@@ -247,12 +247,16 @@ oleh kasir.
 
 ## Backup dan data
 
-Source pengembangan kini memakai **skema 4**. Setiap mutasi stok mencatat batch;
+Source pengembangan kini memakai **skema 5**; installer kandidat 1.2.1 masih memakai
+**skema 4** dan belum mencakup perubahan setelah kandidat. Skema 5 membatasi satu
+shift terbuka dan menolak migrasi jika data lama memiliki beberapa shift terbuka;
+rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
+Setiap mutasi stok mencatat batch;
 penjualan mengambil batch FEFO dan menyimpan asalnya untuk retur/void. Tanggal yang
 tidak tersedia ditampilkan sebagai **Belum diketahui**, termasuk penerimaan PO yang
 belum menyediakan input tanggal. Migrasi menyelaraskan jumlah batch dengan stok
 produk dan membuat backup lebih dulu; tanggal historis yang hilang tetap perlu
-diperiksa dari barang fisik. Binary lama tidak dapat membuka database skema 4.
+diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5.
 
 - Backup harian dibuat saat aplikasi dibuka, dicek ulang setiap 30 menit selama aplikasi terbuka,
   dan dicoba sekali lagi saat aplikasi ditutup. Satu hari hanya membuat satu backup otomatis.

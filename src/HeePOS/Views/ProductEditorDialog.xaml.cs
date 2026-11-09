@@ -70,9 +70,9 @@ public partial class ProductEditorDialog : Window
             if (!Money.TryParse(SellBox.Text, out var sell) || sell <= 0)
                 throw new InvalidOperationException("Harga jual harus lebih dari nol.");
 
-            Money.TryParse(CostBox.Text, out var cost);
-            Money.TryParse(StockBox.Text, out var stock);
-            Money.TryParse(MinStockBox.Text, out var minStock);
+            var cost = Money.ParseOptional(CostBox.Text, "Harga beli");
+            var stock = Money.ParseOptional(StockBox.Text, "Stok");
+            var minStock = Money.ParseOptional(MinStockBox.Text, "Stok minimum");
 
             _product.Barcode = barcode;
             _product.Name = name;

@@ -261,7 +261,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         {
             if (!Set(ref _cashReceivedText, value)) return;
             if (Money.TryParse(value, out var parsed)) _cashReceived = parsed;
-            else if (string.IsNullOrWhiteSpace(value)) _cashReceived = 0;
+            else _cashReceived = 0;
             OnPropertyChanged(nameof(CashReceived));
             OnPropertyChanged(nameof(Change));
         }

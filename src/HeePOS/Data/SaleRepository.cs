@@ -54,6 +54,10 @@ public sealed class SaleRepository
         {
             var product = ProductRepository.GetForUpdate(conn, tx, item.ProductId)
                 ?? throw new InvalidOperationException($"Produk \"{item.Name}\" tidak ditemukan.");
+            if (!product.IsActive)
+                throw new InvalidOperationException($"Produk \"{product.Name}\" sudah nonaktif. Hapus dari keranjang.");
+            if (item.UnitPrice != product.SellPrice || item.UnitCost != product.CostPrice)
+                throw new InvalidOperationException($"Harga atau biaya \"{product.Name}\" berubah. Hapus barang lalu scan ulang sebelum membayar.");
             if (product.Stock < item.Qty)
                 throw new InvalidOperationException(
                     $"Stok \"{product.Name}\" tidak cukup. Tersedia {product.Stock:N0} {product.Unit}.");
@@ -167,6 +171,7 @@ public sealed class SaleRepository
 
         if (sale.ShiftId.HasValue)
         {
+            CashDrawerRepository.EnsureOpenShift(conn, tx, sale.ShiftId.Value);
             var cash = sale.Payments.Where(p => p.Method == "Tunai").Sum(p => p.Amount);
             var cashToDrawer = cash - sale.ChangeAmount;
             CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId.Value, "sale",

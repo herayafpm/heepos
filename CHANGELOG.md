@@ -1,5 +1,13 @@
 # Riwayat Perubahan
 
+## Belum dirilis — setelah kandidat 1.2.1
+
+- Parser rupiah ketat dan formatter yang tidak mengubah input invalid/negatif atau memotong digit.
+- Impor/editor menolak angka opsional yang invalid; aritmetika C# dan saldo member/kas diperiksa overflow.
+- Checkout memvalidasi ulang status, harga jual, biaya produk, dan status shift dalam transaksi.
+- Skema 5 melarang dua shift terbuka; buka/tutup dan mutasi kas divalidasi atomik. Data lama dengan shift ganda memerlukan rekonsiliasi sebelum migrasi.
+- Source ini belum masuk installer kandidat 1.2.1 (skema 4).
+
 ## [1.2.1] - 09 November 2026
 
 Kandidat rilis; pengujian hardware dan pemasangan pada PC/VM bersih masih terbuka.
