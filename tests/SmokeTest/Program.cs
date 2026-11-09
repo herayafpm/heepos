@@ -78,6 +78,8 @@ internal static class Program
             TestCashInvariants();
             TestReturnReports(temp, settings);
             TestAuth(settings);
+            TestTotpLockout(settings);
+            TestHistoryPaging(settings);
             TestSupportToken(settings);
             TestBackup(settings);
             TestReceipt(settings);
@@ -1292,6 +1294,164 @@ internal static class Program
         try { auth.ResetPinWithTotp(code, "9999"); }
         catch { replayRejected = true; }
         Check("Kode TOTP tidak bisa dipakai ulang", replayRejected, "replay diterima");
+    }
+
+    private static void TestTotpLockout(SettingsRepository settings)
+    {
+        var keys = new[] { "pin.hash", "pin.enabled", "pin.failed_count", "pin.locked_until", "totp.secret",
+            "totp.last_step", "totp.failed_count", "totp.locked_until" };
+        var original = keys.Select(k => (k, (object)settings.Get(k))).ToArray();
+        var auth = new AuthService(settings);
+        var secret = auth.GenerateTotpSecret();
+        auth.SetTotpSecret(secret);
+        settings.SetMany([("totp.failed_count", 0), ("totp.locked_until", "")]);
+        for (var i = 0; i < 5; i++) new AuthService(new SettingsRepository()).VerifyTotp("invalid");
+        var fresh = new SettingsRepository();
+        var reopened = new AuthService(fresh);
+        var code = TotpService.ComputeCode(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+        Check("TOTP terkunci setelah lima gagal lintas instance", reopened.TotpLockRemainingSeconds() > 0 &&
+            fresh.GetLong("totp.failed_count") == 5, "persistent attempts");
+        Check("Kode valid dan enrollment ditolak selama TOTP terkunci", !reopened.VerifyTotp(code) &&
+            !reopened.ValidateEnrollmentCode(secret, code) && fresh.GetLong("totp.last_step") == 0 &&
+            reopened.TotpErrorMessage.Contains("dikunci"), "locked recovery");
+        fresh.Set("totp.locked_until", Db.Iso(DateTime.Now.AddSeconds(-1)));
+        Check("Jendela percobaan TOTP dimulai ulang setelah lock habis", !reopened.VerifyTotp("invalid") &&
+            fresh.GetLong("totp.failed_count") == 1 && reopened.TotpLockRemainingSeconds() == 0, "expired lock");
+        Check("TOTP valid menghapus kegagalan", reopened.VerifyTotp(code) && fresh.GetLong("totp.failed_count") == 0,
+            "success resets attempts");
+        Check("Replay TOTP ditolak lintas instance", !new AuthService(new SettingsRepository()).VerifyTotp(code), "persistent replay");
+        fresh.SetMany([("totp.last_step", 0), ("totp.failed_count", 0), ("totp.locked_until", "")]);
+        using var gate = new ManualResetEventSlim(false);
+        var attempts = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+        {
+            var concurrent = new AuthService(new SettingsRepository()); gate.Wait(); return concurrent.VerifyTotp(code);
+        })).ToArray();
+        gate.Set(); Task.WaitAll(attempts);
+        Check("Kode TOTP serentak hanya diterima sekali", attempts.Count(t => t.Result) == 1, "atomic consumption");
+        fresh.SetMany([("totp.last_step", 0), ("totp.failed_count", 0), ("totp.locked_until", "")]);
+        var rejectedPin = false;
+        try { reopened.ResetPinWithTotp(code, "12"); } catch (InvalidOperationException) { rejectedPin = true; }
+        Check("PIN baru invalid tidak menghabiskan kode TOTP", rejectedPin && fresh.GetLong("totp.last_step") == 0, "validate PIN first");
+        using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "CREATE TRIGGER reject_totp_pin BEFORE UPDATE ON settings WHEN NEW.key='pin.hash' BEGIN SELECT RAISE(ABORT,'injected reset failure'); END";
+            cmd.ExecuteNonQuery();
+        }
+        var failed = false;
+        try { reopened.ResetPinWithTotp(code, "9876"); }
+        catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
+        finally
+        {
+            using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DROP TRIGGER reject_totp_pin"; cmd.ExecuteNonQuery();
+        }
+        Check("Kegagalan reset PIN rollback konsumsi kode", failed && new SettingsRepository().GetLong("totp.last_step") == 0,
+            "reset rollback");
+        reopened.ResetPinWithTotp(code, "9876");
+        Check("Kode setelah rollback dapat dipakai untuk reset", reopened.VerifyPin("9876"), "reset retry");
+        settings.SetMany(original);
+    }
+
+    private static void TestHistoryPaging(SettingsRepository settings)
+    {
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "PAGE-TARGET", Name = "Paging Target", Category = "Paging", SellPrice = 10, CostPrice = 5 };
+        var other = new Product { Barcode = "PAGE-OTHER", Name = "Paging Other", Stock = 2, SellPrice = 10, CostPrice = 5 };
+        products.Save(product); products.Save(other);
+        var day = new DateTime(2024, 2, 14);
+        using (var conn = Db.Open()) using (var tx = conn.BeginTransaction())
+        {
+            for (var i = 0; i < 205; i++)
+            {
+                using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO sales(number,created_at,subtotal,item_discount_total,transaction_discount,total,paid_amount,change_amount,payment_method)
+                    VALUES($n,$date,10,0,0,10,10,0,'Tunai');
+                    INSERT INTO stock_movements(product_id,qty_delta,type,reference,unit_cost,note,created_at)
+                    VALUES($pid,1,'adjust','',5,'paging fixture',$date);
+                    """;
+                cmd.AddParam("$n", "PAGE-" + i.ToString("000")); cmd.AddParam("$date", Db.Iso(day.AddHours(12)));
+                cmd.AddParam("$pid", product.Id); cmd.ExecuteNonQuery();
+            }
+            // More than the former global limit, all belonging to a different product.
+            for (var i = 0; i < 301; i++)
+            {
+                using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+                cmd.CommandText = "INSERT INTO stock_movements(product_id,qty_delta,type,reference,unit_cost,note,created_at) VALUES($pid,1,'adjust','',5,'other fixture',$date)";
+                cmd.AddParam("$pid", other.Id); cmd.AddParam("$date", Db.Iso(day)); cmd.ExecuteNonQuery();
+            }
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "INSERT INTO sales(number,created_at,subtotal,item_discount_total,transaction_discount,total,paid_amount,change_amount,payment_method) VALUES('PAGE-LAST-SECOND',$date,0,0,0,0,0,0,'Tunai')";
+                cmd.AddParam("$date", Db.Iso(day.AddDays(1).AddMilliseconds(-1))); cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        Check("Riwayat stok memfilter produk sebelum LIMIT", products.GetMovements(100, product.Id).Count == 100 &&
+            products.GetMovements(100, product.Id).All(m => m.ProductId == product.Id), "product history beyond global 300");
+        var receipt = new ReceiptService(settings);
+        var dialogs = new DialogService(new AuthService(settings), receipt, settings);
+        var stock = new StockViewModel(products, dialogs) { SearchText = "PAGE-TARGET" };
+        stock.SelectedProduct = stock.Products.Single();
+        var firstIds = stock.Movements.Select(m => m.Id).ToArray();
+        stock.NextMovementCommand.Execute(null);
+        Check("Pagination stok tidak berulang", stock.Movements.Count == 100 && !stock.Movements.Any(m => firstIds.Contains(m.Id)), "stock second page");
+        stock.NextMovementCommand.Execute(null);
+        Check("Halaman terakhir stok lengkap", stock.Movements.Count == 5 && !stock.NextMovementCommand.CanExecute(null), "stock last page");
+        stock.PreviousMovementCommand.Execute(null); stock.PreviousMovementCommand.Execute(null);
+        Check("Navigasi balik stok stabil", firstIds.SequenceEqual(stock.Movements.Select(m => m.Id)), "stock previous page");
+        stock.SelectedProduct = null;
+        Check("Hapus pilihan stok mereset pagination", stock.Movements.Count == 0 && !stock.PreviousMovementCommand.CanExecute(null) &&
+            !stock.NextMovementCommand.CanExecute(null), "stock selection reset");
+        var sales = new SaleRepository();
+        var history = new SalesViewModel(sales, receipt, dialogs) { FromDate = day, ToDate = day, Query = "PAGE-" };
+        history.Refresh();
+        Check("Transaksi pecahan detik terakhir hari masuk filter", history.Sales.Any(x => x.Number == "PAGE-LAST-SECOND"), "exclusive upper date");
+        var firstSales = history.Sales.Select(x => x.Id).ToArray();
+        var seen = firstSales.ToHashSet();
+        history.NextPageCommand.Execute(null);
+        Check("Pagination transaksi tidak berulang", history.Sales.Count == 100 && !history.Sales.Any(x => seen.Contains(x.Id)), "sales second page");
+        foreach (var sale in history.Sales) seen.Add(sale.Id);
+        history.NextPageCommand.Execute(null);
+        foreach (var sale in history.Sales) seen.Add(sale.Id);
+        Check("Seluruh transaksi dapat ditelusuri", seen.Count == 206 && history.Sales.Count == 6 &&
+            !history.NextPageCommand.CanExecute(null), "sales complete");
+        history.PreviousPageCommand.Execute(null); history.PreviousPageCommand.Execute(null);
+        Check("Navigasi balik transaksi stabil", firstSales.SequenceEqual(history.Sales.Select(x => x.Id)), "sales previous page");
+        history.Query = "PAGE-000"; history.Refresh();
+        Check("Filter baru mereset pagination transaksi", history.Sales.Count == 1 && !history.PreviousPageCommand.CanExecute(null), "sales filter reset");
+        var literal = new Product { Barcode = "LITERAL-%_", Name = "Literal %_ product", SellPrice = 1 };
+        products.Save(literal);
+        Check("Filter produk SQL memperlakukan wildcard sebagai teks", products.GetAll(query: "%_").Single().Id == literal.Id,
+            "literal wildcard filter");
+        var productList = new ProductsViewModel(products, new ExcelService(products), dialogs);
+        productList.SearchText = "Paging";
+        Check("Pencarian kategori/nama produk di SQL", productList.Products.Count == 2, "SQL search");
+        for (var i = 0; i < 205; i++) products.Save(new Product { Barcode = "CATALOG-" + i,
+            Name = "Catalog Bulk " + i.ToString("000"), Category = "Bulk catalog", SellPrice = 1 });
+        productList.SearchText = "Catalog Bulk";
+        var productIds = productList.Products.Select(p => p.Id).ToArray();
+        productList.NextPageCommand.Execute(null);
+        Check("Produk dimuat per halaman tanpa duplikat", productList.Products.Count == 100 &&
+            !productList.Products.Any(p => productIds.Contains(p.Id)), "catalog pagination");
+        productList.NextPageCommand.Execute(null);
+        Check("Halaman terakhir produk dan tombol navigasi benar", productList.Products.Count == 5 &&
+            !productList.NextPageCommand.CanExecute(null), "catalog last page");
+        productList.PreviousPageCommand.Execute(null); productList.PreviousPageCommand.Execute(null);
+        Check("Navigasi balik produk stabil", productIds.SequenceEqual(productList.Products.Select(p => p.Id)), "catalog previous");
+        stock.SearchText = "Catalog Bulk"; stock.NextProductCommand.Execute(null); stock.NextProductCommand.Execute(null);
+        Check("Daftar stok memakai pagination produk", stock.Products.Count == 5 && !stock.NextProductCommand.CanExecute(null), "stock catalog page");
+        productList.SearchText = "PAGE-TARGET";
+        Check("Filter produk mereset halaman", productList.Products.Count == 1 &&
+            !productList.PreviousPageCommand.CanExecute(null), "catalog filter reset");
+        var cashier = new CashierViewModel(products, sales, settings, dialogs, new MemberRepository(), new CashDrawerRepository());
+        var scan = new Product { Barcode = "PAGE-SCAN", Name = "Scan immediate", Stock = 2, SellPrice = 10, CostPrice = 5 };
+        products.Save(scan);
+        cashier.ScanText = scan.Barcode; cashier.SubmitScan();
+        Check("Scanner Enter langsung bekerja sebelum debounce", cashier.Items.Single().Product.Id == scan.Id && cashier.ScanText == "", "immediate scanner");
+        cashier.ScanText = other.Name; cashier.SubmitScan();
+        Check("Pencarian Enter memakai query terkini", cashier.Items.Last().Product.Id == other.Id, "no stale results");
     }
 
     private static void TestSupportToken(SettingsRepository settings)

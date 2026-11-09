@@ -16,6 +16,13 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
     private string _searchText = "";
     private Product? _selectedProduct;
     private string _status = "";
+    private const int MovementPageSize = 100;
+    private readonly List<long?> _movementCursors = [null];
+    private int _movementPage;
+    private bool _hasMoreMovements;
+    private int _productPage;
+    private bool _hasMoreProducts;
+    private const int ProductPageSize = 100;
 
     public StockViewModel(ProductRepository products, DialogService dialogs)
     {
@@ -25,6 +32,13 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         StockInCommand = new RelayCommand(OpenStockIn, () => SelectedProduct is not null);
         AdjustCommand = new RelayCommand(OpenAdjust, () => SelectedProduct is not null);
         RefreshCommand = new RelayCommand(Refresh);
+        PreviousProductCommand = new RelayCommand(() => { _productPage--; LoadProducts(); }, () => _productPage > 0);
+        NextProductCommand = new RelayCommand(() => { _productPage++; LoadProducts(); }, () => _hasMoreProducts);
+        PreviousMovementCommand = new RelayCommand(() => { _movementPage--; LoadMovements(); }, () => _movementPage > 0);
+        NextMovementCommand = new RelayCommand(() =>
+        {
+            _movementCursors.Add(Movements.Last().Id); _movementPage++; LoadMovements();
+        }, () => _hasMoreMovements);
         Refresh();
     }
 
@@ -36,11 +50,17 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
     public RelayCommand StockInCommand { get; }
     public RelayCommand AdjustCommand { get; }
     public RelayCommand RefreshCommand { get; }
+    public RelayCommand PreviousProductCommand { get; }
+    public RelayCommand NextProductCommand { get; }
+    public string ProductPageLabel => $"Halaman {_productPage + 1}";
+    public RelayCommand PreviousMovementCommand { get; }
+    public RelayCommand NextMovementCommand { get; }
+    public string MovementPageLabel => $"Halaman {_movementPage + 1}";
 
     public string SearchText
     {
         get => _searchText;
-        set { if (Set(ref _searchText, value)) Refresh(); }
+        set { if (Set(ref _searchText, value)) { _productPage = 0; LoadProducts(); } }
     }
 
     public Product? SelectedProduct
@@ -59,13 +79,20 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
 
     public void Refresh()
     {
+        _productPage = 0;
+        LoadProducts();
+        ExpiringSoon.Clear();
+        foreach (var batch in _products.GetBatches(expiresBefore: DateTime.Today.AddDays(31)))
+            ExpiringSoon.Add(batch);
+    }
+
+    private void LoadProducts()
+    {
         var selectedId = SelectedProduct?.Id ?? 0;
         var query = SearchText.Trim();
-        var list = _products.GetAll();
-        if (query.Length > 0)
-            list = list.Where(p =>
-                p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                p.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        var list = _products.GetAll(query: query, limit: ProductPageSize + 1, offset: _productPage * ProductPageSize);
+        _hasMoreProducts = list.Count > ProductPageSize;
+        if (_hasMoreProducts) list.RemoveAt(ProductPageSize);
 
         Products.Clear();
         foreach (var product in list) Products.Add(product);
@@ -74,26 +101,35 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
             ? Products.FirstOrDefault(p => p.Id == selectedId)
             : null;
 
-        ExpiringSoon.Clear();
-        foreach (var batch in _products.GetBatches(null)
-                     .Where(b => b.ExpiryDate.HasValue && b.ExpiryDate.Value.Date <= DateTime.Today.AddDays(30)))
-            ExpiringSoon.Add(batch);
-
         LoadDetails();
+        OnPropertyChanged(nameof(ProductPageLabel));
+        PreviousProductCommand.RaiseCanExecuteChanged(); NextProductCommand.RaiseCanExecuteChanged();
     }
 
     private void LoadDetails()
     {
         Batches.Clear();
-        Movements.Clear();
+        _movementCursors.Clear(); _movementCursors.Add(null); _movementPage = 0;
+        LoadMovements();
 
         if (SelectedProduct is null) return;
 
         foreach (var batch in _products.GetBatches(SelectedProduct.Id)) Batches.Add(batch);
-        foreach (var movement in _products.GetMovements(300)
-                     .Where(m => m.ProductId == SelectedProduct.Id)) Movements.Add(movement);
 
         Status = $"Stok {SelectedProduct.Name}: {SelectedProduct.Stock:N0} {SelectedProduct.Unit}";
+    }
+
+    private void LoadMovements()
+    {
+        Movements.Clear();
+        var list = SelectedProduct is null ? new List<StockMovement>() :
+            _products.GetMovements(MovementPageSize + 1, SelectedProduct.Id, _movementCursors[_movementPage]);
+        _hasMoreMovements = list.Count > MovementPageSize;
+        foreach (var movement in list.Take(MovementPageSize)) Movements.Add(movement);
+        if (_movementCursors.Count > _movementPage + 1)
+            _movementCursors.RemoveRange(_movementPage + 1, _movementCursors.Count - _movementPage - 1);
+        OnPropertyChanged(nameof(MovementPageLabel));
+        PreviousMovementCommand.RaiseCanExecuteChanged(); NextMovementCommand.RaiseCanExecuteChanged();
     }
 
     private void OpenStockIn()

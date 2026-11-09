@@ -188,7 +188,19 @@ Kolom yang dikenali (urutan bebas): `Barcode`, `Nama`, `Kategori`, `Satuan`, `Ha
 | `Esc` | Bersihkan kolom scan |
 | `Delete` | Hapus barang terpilih (saat fokus bukan di kotak teks) |
 
+Pada source pengembangan setelah kandidat 1.2.1, Produk/Stok/Riwayat memakai
+halaman berisi maksimal 100 baris dengan tombol Sebelumnya/Berikutnya. Pencarian
+produk dan stok menggunakan filter SQL; pencarian kasir diberi jeda 200 ms,
+sedangkan Enter scanner tetap langsung diproses. Gunakan Muat Ulang/Cari untuk
+memuat perubahan data baru; navigasi halaman tidak mengunci snapshot database.
+
 ## PIN, authenticator, dan bantuan reset
+
+Pada source setelah kandidat 1.2.1, lima percobaan TOTP gagal mengunci verifikasi
+selama dua menit. Batas ini tersimpan di database dan tetap berlaku setelah dialog
+atau aplikasi dibuka ulang. Reset PIN dan konsumsi kode disimpan bersama; kode yang
+sama tidak dapat dipakai dua kali, termasuk lewat permintaan bersamaan.
+
 
 PIN bersifat opsional dan hanya diminta untuk tindakan sensitif (ubah produk/harga, koreksi stok,
 retur, pembatalan, dan pengaturan). Penjualan sehari-hari tidak meminta PIN.

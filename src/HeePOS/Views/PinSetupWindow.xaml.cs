@@ -64,7 +64,7 @@ public partial class PinSetupWindow : Window
         {
             if (!_auth.ValidateEnrollmentCode(_secret, CodeBox.Text))
             {
-                Step2Error.Text = "Kode authenticator tidak valid. Pastikan jam ponsel dan komputer benar.";
+                Step2Error.Text = _auth.TotpErrorMessage;
                 return;
             }
 

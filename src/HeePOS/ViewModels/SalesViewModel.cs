@@ -17,6 +17,12 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
     private string _query = "";
     private Sale? _selectedSale;
     private string _status = "";
+    private const int PageSize = 100;
+    private readonly List<long?> _cursors = [null];
+    private int _pageIndex;
+    private bool _hasNext;
+    private DateTime _appliedFrom, _appliedTo;
+    private string _appliedQuery = "";
 
     public SalesViewModel(SaleRepository sales, ReceiptService receipt, DialogService dialogs)
     {
@@ -25,6 +31,13 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
         _dialogs = dialogs;
 
         RefreshCommand = new RelayCommand(Refresh);
+        PreviousPageCommand = new RelayCommand(() => { _pageIndex--; LoadPage(); }, () => _pageIndex > 0);
+        NextPageCommand = new RelayCommand(() =>
+        {
+            _cursors.Add(Sales.Last().Id);
+            _pageIndex++;
+            LoadPage();
+        }, () => _hasNext);
         PrintCommand = new RelayCommand(Print, () => SelectedSale is not null);
         VoidCommand = new RelayCommand(Void, () => SelectedSale is { Status: "Completed" });
         ReturnCommand = new RelayCommand(Return, () => SelectedSale is { Status: "Completed" });
@@ -37,6 +50,9 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
     public ObservableCollection<SaleItem> SelectedItems { get; } = new();
 
     public RelayCommand RefreshCommand { get; }
+    public RelayCommand PreviousPageCommand { get; }
+    public RelayCommand NextPageCommand { get; }
+    public string PageLabel => $"Halaman {_pageIndex + 1}";
     public RelayCommand PrintCommand { get; }
     public RelayCommand VoidCommand { get; }
     public RelayCommand ReturnCommand { get; }
@@ -78,12 +94,26 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
 
     public void Refresh()
     {
+        _appliedFrom = FromDate.Date;
+        _appliedTo = ToDate.Date;
+        _appliedQuery = Query;
+        _cursors.Clear(); _cursors.Add(null); _pageIndex = 0;
+        LoadPage();
+    }
+
+    private void LoadPage()
+    {
         var selectedId = SelectedSale?.Id ?? 0;
-        var list = _sales.GetSales(FromDate.Date, ToDate.Date, Query, 1000);
+        var list = _sales.GetSales(_appliedFrom, _appliedTo, _appliedQuery, PageSize + 1, _cursors[_pageIndex]);
+        _hasNext = list.Count > PageSize;
+        if (_hasNext) list.RemoveAt(PageSize);
+        if (_cursors.Count > _pageIndex + 1) _cursors.RemoveRange(_pageIndex + 1, _cursors.Count - _pageIndex - 1);
         Sales.Clear();
         foreach (var sale in list) Sales.Add(sale);
         SelectedSale = selectedId > 0 ? Sales.FirstOrDefault(s => s.Id == selectedId) : Sales.FirstOrDefault();
-        Status = $"{Sales.Count:N0} transaksi ditemukan.";
+        Status = $"{Sales.Count:N0} transaksi pada halaman ini.";
+        OnPropertyChanged(nameof(PageLabel));
+        PreviousPageCommand.RaiseCanExecuteChanged(); NextPageCommand.RaiseCanExecuteChanged();
     }
 
     private void LoadDetails()

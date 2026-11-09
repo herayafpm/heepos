@@ -54,6 +54,14 @@ internal static class PerfTest
         Report("Muat semua produk", all, 2_000);
         Check("Semua produk termuat", all.Result.Count == productCount, all.Result.Count.ToString("N0"));
 
+        var catalogPage = Measure(() => products.GetAll(limit: 101, offset: productCount / 2));
+        Report("Halaman katalog tengah", catalogPage, 1_000);
+        Check("Katalog dibatasi per halaman", catalogPage.Result.Count == Math.Min(101, productCount - productCount / 2),
+            catalogPage.Result.Count.ToString());
+        var catalogSearch = Measure(() => products.GetAll(query: "Produk Uji " + (productCount / 2).ToString("00000"), limit: 101));
+        Report("Filter SQL katalog", catalogSearch, 1_000);
+        Check("Filter katalog menemukan produk", catalogSearch.Result.Count > 0, catalogSearch.Result.Count.ToString());
+
         var searchEmpty = Measure(() => products.Search("", 40));
         Report("Cari produk (kosong)", searchEmpty, 1_000);
         var searchTerm = Measure(() => products.Search("Produk Uji " + (productCount / 2).ToString("00000"), 40));
@@ -101,6 +109,12 @@ internal static class PerfTest
         var history = Measure(() => sales.GetSales(from30, today));
         Report("Riwayat transaksi 30 hari", history, 2_000);
         Check("Riwayat transaksi terisi", history.Result.Count > 0, history.Result.Count.ToString("N0"));
+
+        var firstPage = Measure(() => sales.GetSales(from365, today, limit: 101));
+        Report("Halaman pertama transaksi", firstPage, 1_000);
+        var nextPage = Measure(() => sales.GetSales(from365, today, limit: 101, beforeId: firstPage.Result.Last().Id));
+        Report("Halaman berikutnya transaksi", nextPage, 1_000);
+        Check("Halaman transaksi tanpa duplikat", !nextPage.Result.Any(x => firstPage.Result.Any(y => x.Id == y.Id)), "keyset paging");
 
         var historySearch = Measure(() => sales.GetSales(from365, today, "00001"));
         Report("Cari riwayat (kata kunci jarang)", historySearch, 5_000);

@@ -29,7 +29,7 @@ public partial class TotpEnrollWindow : Window
     {
         if (!_auth.ValidateEnrollmentCode(_secret, CodeBox.Text))
         {
-            ErrorText.Text = "Kode tidak valid. Periksa jam ponsel dan coba lagi.";
+            ErrorText.Text = _auth.TotpErrorMessage;
             return;
         }
 

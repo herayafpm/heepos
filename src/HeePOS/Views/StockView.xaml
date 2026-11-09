@@ -10,7 +10,7 @@
 
         <Grid Grid.Row="0" Margin="0,0,0,12">
             <StackPanel Orientation="Horizontal">
-                <TextBox Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Cari nama barang"
+                <TextBox Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}" infra:Placeholder.Text="Cari nama barang"
                          ToolTip="Cari nama atau barcode" />
                 <Button Content="Muat Ulang" Style="{StaticResource GhostButton}"
                         Command="{Binding RefreshCommand}" />
@@ -27,14 +27,21 @@
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0">
-                <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Products}"
-                          SelectedItem="{Binding SelectedProduct}" BorderThickness="0">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*" MinWidth="150" />
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
+                        <Button Content="Sebelumnya" Command="{Binding PreviousProductCommand}" Style="{StaticResource GhostButton}" />
+                        <TextBlock Text="{Binding ProductPageLabel}" VerticalAlignment="Center" Margin="8,0" />
+                        <Button Content="Berikutnya" Command="{Binding NextProductCommand}" Style="{StaticResource GhostButton}" />
+                    </StackPanel>
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Products}"
+                              SelectedItem="{Binding SelectedProduct}" BorderThickness="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*" MinWidth="150" />
                         
-                        <DataGridTextColumn Header="Stok" Binding="{Binding StockLabel}" Width="90" />
-                    </DataGrid.Columns>
-                </DataGrid>
+                            <DataGridTextColumn Header="Stok" Binding="{Binding StockLabel}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
             </Border>
 
             <Grid Grid.Column="2">
@@ -87,16 +94,23 @@
                             </DataGrid>
                         </TabItem>
                         <TabItem Header="Riwayat" ToolTip="Riwayat pergerakan stok">
-                            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Movements}"
-                                      BorderThickness="0" RowHeight="42">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Waktu" Width="130"
-                                                        Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
-                                    <DataGridTextColumn Header="Perubahan" Binding="{Binding QtyDelta}" Width="80" />
-                                    <DataGridTextColumn Header="Jenis" Binding="{Binding Type}" Width="100" />
-                                    <DataGridTextColumn Header="Catatan" Binding="{Binding Note}" Width="*" />
-                                </DataGrid.Columns>
-                            </DataGrid>
+                            <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
+                        <Button Content="Sebelumnya" Command="{Binding PreviousMovementCommand}" Style="{StaticResource GhostButton}" />
+                        <TextBlock Text="{Binding MovementPageLabel}" VerticalAlignment="Center" Margin="8,0" />
+                        <Button Content="Berikutnya" Command="{Binding NextMovementCommand}" Style="{StaticResource GhostButton}" />
+                    </StackPanel>
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Movements}"
+                                          BorderThickness="0" RowHeight="42">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Waktu" Width="130"
+                                                            Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
+                                        <DataGridTextColumn Header="Perubahan" Binding="{Binding QtyDelta}" Width="80" />
+                                        <DataGridTextColumn Header="Jenis" Binding="{Binding Type}" Width="100" />
+                                        <DataGridTextColumn Header="Catatan" Binding="{Binding Note}" Width="*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                </DockPanel>
                         </TabItem>
                     </TabControl>
                 </Border>

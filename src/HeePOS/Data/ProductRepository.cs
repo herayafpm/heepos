@@ -11,11 +11,21 @@ public sealed class DuplicateBarcodeException : Exception
 
 public sealed class ProductRepository
 {
-    public List<Product> GetAll(bool includeInactive = false)
+    public List<Product> GetAll(bool includeInactive = false, string query = "", int? limit = null, int offset = 0)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM products" + (includeInactive ? "" : " WHERE is_active = 1") + " ORDER BY name COLLATE NOCASE";
+        cmd.CommandText = """
+            SELECT * FROM products
+            WHERE ($inactive = 1 OR is_active = 1)
+              AND ($q = '' OR instr(lower(name), lower($q)) > 0
+                   OR instr(lower(barcode), lower($q)) > 0 OR instr(lower(category), lower($q)) > 0)
+            ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset
+            """;
+        cmd.AddParam("$inactive", includeInactive ? 1 : 0);
+        cmd.AddParam("$q", query.Trim());
+        cmd.AddParam("$limit", limit.HasValue ? Math.Clamp(limit.Value, 1, 1001) : -1);
+        cmd.AddParam("$offset", Math.Max(0, offset));
         using var reader = cmd.ExecuteReader();
         var list = new List<Product>();
         while (reader.Read()) list.Add(Map(reader));
@@ -476,7 +486,7 @@ public sealed class ProductRepository
             (string.IsNullOrWhiteSpace(note) ? "" : $" ({note.Trim()})"));
     }
 
-    public List<ProductBatch> GetBatches(long? productId = null, bool onlyAvailable = true)
+    public List<ProductBatch> GetBatches(long? productId = null, bool onlyAvailable = true, DateTime? expiresBefore = null)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
@@ -485,9 +495,11 @@ public sealed class ProductRepository
             SELECT b.*, p.name FROM product_batches b
             JOIN products p ON p.id = b.product_id
             WHERE ($pid = 0 OR b.product_id = $pid){availability}
+              AND ($expiry IS NULL OR b.expiry_date < $expiry)
             ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END, b.expiry_date, b.id
             """;
         cmd.AddParam("$pid", productId ?? 0);
+        cmd.AddParam("$expiry", expiresBefore.HasValue ? Db.Iso(expiresBefore.Value) : null);
         using var reader = cmd.ExecuteReader();
         var list = new List<ProductBatch>();
         while (reader.Read())
@@ -508,16 +520,20 @@ public sealed class ProductRepository
         return list;
     }
 
-    public List<StockMovement> GetMovements(int limit = 200)
+    public List<StockMovement> GetMovements(int limit = 200, long? productId = null, long? beforeId = null)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
+        var productFilter = productId.HasValue ? "m.product_id = $product" : "1 = 1";
+        cmd.CommandText = $"""
             SELECT m.*, p.name, p.barcode FROM stock_movements m
             JOIN products p ON p.id = m.product_id
+            WHERE {productFilter} AND m.id < $before
             ORDER BY m.id DESC LIMIT $limit
             """;
-        cmd.AddParam("$limit", limit);
+        cmd.AddParam("$limit", Math.Clamp(limit, 1, 1001));
+        cmd.AddParam("$product", productId);
+        cmd.AddParam("$before", beforeId ?? long.MaxValue);
         using var reader = cmd.ExecuteReader();
         var list = new List<StockMovement>();
         while (reader.Read())

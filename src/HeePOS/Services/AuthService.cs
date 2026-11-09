@@ -8,6 +8,8 @@ public sealed class AuthService
 {
     private const int Pbkdf2Iterations = 120_000;
     private const int MaxPinAttempts = 5;
+    private const int MaxTotpAttempts = 5;
+    private static readonly TimeSpan TotpLockDuration = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan PinLockDuration = TimeSpan.FromMinutes(2);
     private readonly SettingsRepository _settings;
     private readonly SupportTokenService _supportTokens;
@@ -111,8 +113,19 @@ public sealed class AuthService
         return TotpService.BuildOtpUri("HeePOS", account, secret);
     }
 
+    public int TotpLockRemainingSeconds()
+    {
+        var text = _settings.Get("totp.locked_until");
+        return DateTime.TryParse(text, out var until)
+            ? (int)Math.Clamp(Math.Ceiling((until - DateTime.Now).TotalSeconds), 0, int.MaxValue) : 0;
+    }
+
+    public string TotpErrorMessage => TotpLockRemainingSeconds() > 0
+        ? $"Authenticator dikunci sementara. Coba lagi dalam {TotpLockRemainingSeconds()} detik."
+        : "Kode authenticator tidak valid atau sudah dipakai. Periksa jam ponsel dan coba lagi.";
+
     public bool ValidateEnrollmentCode(string secret, string code)
-        => TotpService.Verify(secret, code, out _);
+        => ValidateTotpAttempt(code, secret);
 
     public void SetTotpSecret(string secret)
     {
@@ -122,38 +135,62 @@ public sealed class AuthService
 
     public string? GetTotpSecret()
     {
-        var stored = _settings.Get("totp.secret");
+        return UnprotectSecret(_settings.Get("totp.secret"));
+    }
+
+    private static string? UnprotectSecret(string stored)
+    {
         if (string.IsNullOrWhiteSpace(stored)) return null;
         try
         {
             var bytes = ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser);
             return Encoding.UTF8.GetString(bytes);
         }
-        catch
-        {
-            return null;
-        }
+        catch { return null; }
     }
 
     public bool HasTotp => !string.IsNullOrWhiteSpace(GetTotpSecret());
 
     public bool VerifyTotp(string code, bool preventReuse = true)
+        => ValidateTotpAttempt(code, preventReuse: preventReuse);
+
+    private bool ValidateTotpAttempt(string code, string? enrollmentSecret = null, bool preventReuse = true,
+        (string Key, object Value)[]? onSuccess = null, string? auditDetail = null)
     {
-        var secret = GetTotpSecret();
-        if (secret is null) return false;
-        if (!TotpService.Verify(secret, code, out var step)) return false;
-
-        var last = _settings.GetLong("totp.last_step", 0);
-        if (preventReuse && step <= last) return false;
-
-        _settings.Set("totp.last_step", step);
-        return true;
+        var accepted = false;
+        _settings.UpdateMany(state =>
+        {
+            string Read(string key) => state.TryGetValue(key, out var value) ? value : "";
+            if (DateTime.TryParse(Read("totp.locked_until"), out var until) && until > DateTime.Now)
+                return [];
+            var secret = enrollmentSecret ?? UnprotectSecret(Read("totp.secret"));
+            var last = long.TryParse(Read("totp.last_step"), out var previous) ? previous : 0;
+            if (secret is not null && TotpService.Verify(secret, code, out var step) &&
+                (enrollmentSecret is not null || !preventReuse || step > last))
+            {
+                accepted = true;
+                var changes = new List<(string Key, object Value)>
+                    { ("totp.failed_count", 0), ("totp.locked_until", "") };
+                if (enrollmentSecret is null) changes.Add(("totp.last_step", Math.Max(step, last)));
+                if (onSuccess is not null) changes.AddRange(onSuccess);
+                return changes.ToArray();
+            }
+            var failed = long.TryParse(Read("totp.failed_count"), out var count)
+                ? Math.Clamp(count, 0, MaxTotpAttempts) : 0;
+            // A completed lock period starts a new attempt window.
+            if (!string.IsNullOrEmpty(Read("totp.locked_until"))) failed = 0;
+            failed++;
+            return [("totp.failed_count", failed), ("totp.locked_until", failed >= MaxTotpAttempts
+                ? Db.Iso(DateTime.Now.Add(TotpLockDuration)) : "")];
+        });
+        if (accepted && auditDetail is not null) Audit("pin.reset.totp", auditDetail);
+        return accepted;
     }
 
     public void EnablePin(string pin, string totpSecret, string confirmCode)
     {
         if (!ValidateEnrollmentCode(totpSecret, confirmCode))
-            throw new InvalidOperationException("Kode authenticator tidak valid.");
+            throw new InvalidOperationException(TotpErrorMessage);
 
         var protectedSecret = ProtectedData.Protect(Encoding.UTF8.GetBytes(totpSecret), null, DataProtectionScope.CurrentUser);
         _settings.SetMany([("pin.hash", BuildPinHash(pin)), ("pin.failed_count", 0), ("pin.locked_until", ""),
@@ -163,18 +200,18 @@ public sealed class AuthService
 
     public void ResetPinWithTotp(string code, string newPin)
     {
-        if (!VerifyTotp(code))
-            throw new InvalidOperationException("Kode authenticator tidak valid atau sudah dipakai.");
-
-        SetPin(newPin);
-        _settings.PinEnabled = true;
-        _settings.AddAudit("pin.reset.totp", "PIN direset menggunakan authenticator");
+        // Validate the new PIN first; persist its hash and consume the code in one transaction.
+        var hash = BuildPinHash(newPin);
+        if (!ValidateTotpAttempt(code, onSuccess: [("pin.hash", hash), ("pin.enabled", true),
+                ("pin.failed_count", 0), ("pin.locked_until", "")],
+                auditDetail: "PIN direset menggunakan authenticator"))
+            throw new InvalidOperationException(TotpErrorMessage);
     }
 
     public void ChangeTotp(string newSecret, string confirmCode)
     {
         if (!ValidateEnrollmentCode(newSecret, confirmCode))
-            throw new InvalidOperationException("Kode authenticator tidak valid.");
+            throw new InvalidOperationException(TotpErrorMessage);
 
         SetTotpSecret(newSecret);
         _settings.AddAudit("totp.changed", "Authenticator diganti");

@@ -182,23 +182,25 @@ public sealed class SaleRepository
         return sale;
     }
 
-    public List<Sale> GetSales(DateTime from, DateTime to, string query = "", int limit = 500)
+    public List<Sale> GetSales(DateTime from, DateTime to, string query = "", int limit = 500, long? beforeId = null)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
         var q = query.Trim();
         cmd.CommandText = """
             SELECT * FROM sales
-            WHERE created_at >= $from AND created_at <= $to
+            WHERE created_at >= $from AND created_at < $to
+              AND id < $before
               AND ($q = '' OR number LIKE $like OR payment_method LIKE $like
                    OR EXISTS(SELECT 1 FROM sale_items si WHERE si.sale_id = sales.id AND si.name LIKE $like))
             ORDER BY id DESC LIMIT $limit
             """;
         cmd.AddParam("$from", Db.Iso(from.Date));
-        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1).AddSeconds(-1)));
+        cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1)));
         cmd.AddParam("$q", q);
         cmd.AddParam("$like", $"%{q}%");
-        cmd.AddParam("$limit", limit);
+        cmd.AddParam("$limit", Math.Clamp(limit, 1, 1001));
+        cmd.AddParam("$before", beforeId ?? long.MaxValue);
 
         using var reader = cmd.ExecuteReader();
         var list = new List<Sale>();

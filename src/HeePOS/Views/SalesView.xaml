@@ -32,52 +32,59 @@
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,14,0">
-                <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Sales}"
-                          SelectedItem="{Binding SelectedSale}" BorderThickness="0">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Nomor" Binding="{Binding Number}" Width="172" />
-                        <DataGridTextColumn Header="Waktu" Width="138"
-                                            Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
-                        <DataGridTextColumn Header="Total" Width="118">
-                            <DataGridTextColumn.Binding>
-                                <Binding Path="Total" Converter="{StaticResource Rupiah}" />
-                            </DataGridTextColumn.Binding>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Metode" Binding="{Binding PaymentMethod}" Width="96" />
-                        <DataGridTemplateColumn Header="Status" Width="108">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border HorizontalAlignment="Left" VerticalAlignment="Center">
-                                        <Border.Style>
-                                            <Style TargetType="Border" BasedOn="{StaticResource Badge}">
-                                                <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Status}" Value="Voided">
-                                                        <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock FontSize="12" FontWeight="SemiBold">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Text" Value="Selesai" />
-                                                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
+                        <Button Content="Sebelumnya" Command="{Binding PreviousPageCommand}" Style="{StaticResource GhostButton}" />
+                        <TextBlock Text="{Binding PageLabel}" VerticalAlignment="Center" Margin="8,0" />
+                        <Button Content="Berikutnya" Command="{Binding NextPageCommand}" Style="{StaticResource GhostButton}" />
+                    </StackPanel>
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Sales}"
+                              SelectedItem="{Binding SelectedSale}" BorderThickness="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nomor" Binding="{Binding Number}" Width="172" />
+                            <DataGridTextColumn Header="Waktu" Width="138"
+                                                Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
+                            <DataGridTextColumn Header="Total" Width="118">
+                                <DataGridTextColumn.Binding>
+                                    <Binding Path="Total" Converter="{StaticResource Rupiah}" />
+                                </DataGridTextColumn.Binding>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Metode" Binding="{Binding PaymentMethod}" Width="96" />
+                            <DataGridTemplateColumn Header="Status" Width="108">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Badge}">
+                                                    <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Status}" Value="Voided">
-                                                            <Setter Property="Text" Value="Dibatalkan" />
-                                                            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                                            <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Border>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
+                                            </Border.Style>
+                                            <TextBlock FontSize="12" FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Selesai" />
+                                                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Status}" Value="Voided">
+                                                                <Setter Property="Text" Value="Dibatalkan" />
+                                                                <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
             </Border>
 
             <Border Grid.Column="1" Style="{StaticResource CardBorder}">

@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using System.Collections.ObjectModel;
 using System.Windows.Media.Imaging;
 using HeePOS.Data;
@@ -84,6 +85,7 @@ public sealed class PaymentOption
 
 public sealed class CashierViewModel : ObservableObject, IRefreshable
 {
+    private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly ProductRepository _products;
     private readonly SaleRepository _sales;
     private readonly SettingsRepository _settings;
@@ -112,6 +114,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public CashierViewModel(ProductRepository products, SaleRepository sales, SettingsRepository settings,
         DialogService dialogs, MemberRepository members, CashDrawerRepository cash)
     {
+        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); UpdateSearch(); };
         _products = products;
         _sales = sales;
         _settings = settings;
@@ -170,7 +173,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         set
         {
             if (!Set(ref _scanText, value)) return;
-            UpdateSearch();
+            _searchTimer.Stop();
+            SearchResults.Clear(); SelectedSearchResult = null; ShowSearchResults = false;
+            if (!string.IsNullOrWhiteSpace(value)) _searchTimer.Start();
         }
     }
 
@@ -355,9 +360,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         var text = (ScanText ?? "").Trim();
         if (text.Length == 0) return;
 
-        var product = _products.GetByBarcode(text)
-                      ?? (SearchResults.Count == 1 ? SearchResults[0] : null)
-                      ?? SearchResults.FirstOrDefault();
+        _searchTimer.Stop();
+        // Enter from a scanner must work immediately, even before the debounce tick.
+        var product = _products.GetByBarcode(text) ?? _products.Search(text, 1).FirstOrDefault();
 
         if (product is null)
         {

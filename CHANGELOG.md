@@ -8,6 +8,9 @@
 - Skema 5 melarang dua shift terbuka; buka/tutup dan mutasi kas divalidasi atomik. Data lama dengan shift ganda memerlukan rekonsiliasi sebelum migrasi.
 - Pengaturan berkelompok dan audit disimpan dalam satu transaksi; cache diperbarui setelah commit dan aksesnya disinkronkan.
 - Retensi backup dapat membebaskan kuota sebelum backup sambil melindungi recovery point valid terakhir. Snapshot divalidasi sebelum diterbitkan; backup berulang tidak menimpa file sebelumnya.
+- TOTP membatasi lima percobaan gagal dengan jeda dua menit yang bertahan setelah aplikasi dibuka ulang; konsumsi kode bersamaan hanya berhasil sekali. Reset PIN dan konsumsi kode disimpan atomik.
+- Riwayat stok difilter per produk sebelum pembatasan baris; stok dan transaksi memiliki navigasi halaman. Katalog produk memakai filter SQL dan pagination.
+- Pencarian diberi debounce; Enter scanner tetap langsung memproses query terbaru. Filter tanggal transaksi mencakup pecahan detik terakhir hari.
 - Source ini belum masuk installer kandidat 1.2.1 (skema 4).
 
 ## [1.2.1] - 09 November 2026

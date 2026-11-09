@@ -18,6 +18,9 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
     private bool _includeInactive;
     private Product? _selectedProduct;
     private string _status = "";
+    private const int PageSize = 100;
+    private int _pageIndex;
+    private bool _hasNext;
 
     public ProductsViewModel(ProductRepository products, ExcelService excel, DialogService dialogs)
     {
@@ -32,6 +35,8 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
         ImportCommand = new RelayCommand(ImportExcel);
         TemplateCommand = new RelayCommand(SaveTemplate);
         RefreshCommand = new RelayCommand(Refresh);
+        PreviousPageCommand = new RelayCommand(() => { _pageIndex--; LoadPage(); }, () => _pageIndex > 0);
+        NextPageCommand = new RelayCommand(() => { _pageIndex++; LoadPage(); }, () => _hasNext);
         Refresh();
     }
 
@@ -44,6 +49,9 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
     public RelayCommand ImportCommand { get; }
     public RelayCommand TemplateCommand { get; }
     public RelayCommand RefreshCommand { get; }
+    public RelayCommand PreviousPageCommand { get; }
+    public RelayCommand NextPageCommand { get; }
+    public string PageLabel => $"Halaman {_pageIndex + 1}";
 
     public string SearchText
     {
@@ -67,17 +75,18 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
     public void Refresh()
     {
-        var selectedId = SelectedProduct?.Id ?? 0;
-        var query = SearchText.Trim();
-        var list = _products.GetAll(IncludeInactive);
-        if (query.Length > 0)
-        {
-            list = list.Where(p =>
-                p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                p.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                p.Category.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-        }
+        _pageIndex = 0;
+        LoadPage();
+    }
 
+    private void LoadPage()
+    {
+        var selectedId = SelectedProduct?.Id ?? 0;
+        var list = _products.GetAll(IncludeInactive, SearchText.Trim(), PageSize + 1, _pageIndex * PageSize);
+        _hasNext = list.Count > PageSize;
+        if (_hasNext) list.RemoveAt(PageSize);
+        OnPropertyChanged(nameof(PageLabel));
+        PreviousPageCommand.RaiseCanExecuteChanged(); NextPageCommand.RaiseCanExecuteChanged();
         Products.Clear();
         foreach (var product in list) Products.Add(product);
         SelectedProduct = selectedId > 0 ? Products.FirstOrDefault(p => p.Id == selectedId) : null;

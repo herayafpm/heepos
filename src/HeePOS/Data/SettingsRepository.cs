@@ -45,17 +45,34 @@ public sealed class SettingsRepository
     public void SetMany((string Key, object Value)[] values, string? auditDetail = null,
         string auditAction = "settings.saved")
     {
-        var entries = values.Select(v => (v.Key, Value: v.Value switch
-        {
-            bool flag => flag ? "true" : "false",
-            IFormattable number => number.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
-            string text => text,
-            _ => throw new ArgumentException("Nilai pengaturan tidak didukung.")
-        })).ToArray();
+        UpdateMany(_ => values, auditDetail, auditAction);
+    }
+
+    // Read/modify/write under SQLite's write transaction, including calls from other instances.
+    public void UpdateMany(Func<IReadOnlyDictionary<string, string>, (string Key, object Value)[]> update,
+        string? auditDetail = null, string auditAction = "settings.saved")
+    {
         lock (_lock)
         {
             using var conn = Db.Open();
             using var tx = conn.BeginTransaction();
+            var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (var read = conn.CreateCommand())
+            {
+                read.Transaction = tx;
+                read.CommandText = "SELECT key, value FROM settings";
+                using var reader = read.ExecuteReader();
+                while (reader.Read()) snapshot[reader.GetString(0)] = reader.GetString(1);
+            }
+            var values = update(snapshot);
+            var entries = values.Select(v => (v.Key, Value: v.Value switch
+            {
+                bool flag => flag ? "true" : "false",
+                IFormattable number => number.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+                string text => text,
+                _ => throw new ArgumentException("Nilai pengaturan tidak didukung.")
+            })).ToArray();
+
             foreach (var entry in entries)
             {
                 using var cmd = conn.CreateCommand();
@@ -79,7 +96,9 @@ public sealed class SettingsRepository
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
-            foreach (var entry in entries) _cache[entry.Key] = entry.Value;
+            foreach (var entry in entries) snapshot[entry.Key] = entry.Value;
+            _cache.Clear();
+            foreach (var entry in snapshot) _cache[entry.Key] = entry.Value;
         }
     }
 

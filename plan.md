@@ -73,7 +73,10 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
   tolak negatif/pecahan/teks campuran/overflow, jangan potong digit atau ubah input invalid ke nol saat impor/editor.
   Aritmetika C# diperiksa overflow; perubahan saldo member dihitung checked sebelum UPDATE SQLite,
   dan saldo kas yang overflow menggagalkan transaksi.
-- [ ] Debounce pencarian, pagination/filter SQL, pekerjaan latar dengan progress, uji performa ulang.
+- [x] Debounce pencarian kasir 200 ms (Enter scanner tetap langsung), binding pencarian
+  produk/stok 250 ms, filter SQL dan katalog 100 baris per halaman. Performa diuji ulang.
+- [ ] Pekerjaan berat pada latar dengan progress/cancel; offset katalog pada data sangat
+  besar masih perlu profil tambahan. Pencarian substring masih dapat memindai tabel.
 - [x] Validasi ulang status/harga/biaya produk di dalam transaksi checkout; bila berubah, batalkan
   seluruh transaksi dan minta hapus/scan ulang barang, tanpa menagih total baru secara diam-diam.
 - [x] Skema 5: unique partial index satu shift Open, pemeriksaan buka/tutup dan saldo dalam
@@ -87,8 +90,14 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
   diperiksa 30 menit sekali saat aplikasi terbuka (hingga sekitar 24 jam 30 menit antar
   snapshot bila aplikasi dan backup sehat). Kegagalan backup dapat memperpanjang jeda;
   interval lebih pendek memerlukan kebijakan dan konfigurasi tambahan.
-- [ ] Pembatasan percobaan TOTP, recovery token/setup yang dapat dilanjutkan, prosedur migrasi authenticator.
-- [ ] Riwayat stok difilter sebelum LIMIT dan pagination riwayat transaksi.
+- [x] TOTP: lima percobaan gagal mengunci dua menit; counter dan konsumsi kode dibaca/
+  diperbarui dalam transaksi SQLite, bertahan lintas instance/restart. Reset PIN beserta
+  konsumsi kode atomik, dan PIN invalid tidak menghabiskan kode.
+- [ ] Recovery token/setup yang dapat dilanjutkan dan prosedur migrasi authenticator.
+- [x] Riwayat stok difilter per produk sebelum LIMIT; stok dan transaksi memakai navigasi
+  100 baris dengan cursor ID. Filter tanggal transaksi menggunakan batas akhir eksklusif
+  agar pecahan detik terakhir hari tetap masuk. Pagination bukan snapshot lintas halaman;
+  gunakan Muat Ulang/Cari untuk memuat perubahan baru.
 - [ ] Harga PO tidak terbawa dari produk sebelumnya; aturan simpan qty/harga draf.
 - [ ] Tombol tambah scan, kebijakan transaksi total nol, sequence nomor melebihi empat digit.
 - [ ] Audit perubahan penting dalam transaksi, observabilitas dan penanganan exception.
@@ -143,3 +152,9 @@ Verifikasi lanjutan settings/backup: 281 pemeriksaan lulus, termasuk kegagalan S
 pada tengah batch/audit/aktivasi PIN, akses cache serentak, retensi sebelum kuota,
 perlindungan recovery point saat backup baru gagal, dan backup berulang tanpa overwrite.
 Perubahan ini tetap belum masuk installer kandidat 1.2.1.
+
+Verifikasi TOTP/pagination/pencarian: 309 pemeriksaan fungsional lulus. Uji beban
+10.000 produk / 50.000 transaksi lulus, termasuk halaman katalog tengah/filter SQL,
+halaman transaksi, laporan, backup besar dan validasi restore. Hasil lokal sebelum
+perapian query cursor: katalog 11 ms, filter 13 ms, transaksi 16–24 ms; angka bukan
+jaminan untuk perangkat toko. Source tetap skema 5 dan installer belum dibangun ulang.
