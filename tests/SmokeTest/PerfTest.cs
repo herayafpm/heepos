@@ -106,6 +106,14 @@ internal static class PerfTest
         Report("Metode pembayaran 365 hari", payments, 1_000);
         Check("Metode pembayaran terisi", payments.Result.Count > 0, payments.Result.Count.ToString("N0"));
 
+        var snapshot = Measure(() => reports.LoadSnapshot(from365, today));
+        Report("Snapshot laporan lengkap 365 hari", snapshot, 5_000);
+        Check("Snapshot ringkasan konsisten dengan harian", snapshot.Result.Summary.NetSales == snapshot.Result.Daily.Sum(d => d.Total), "snapshot reconciliation");
+        var export = Measure(() => ReportExcelExporter.Export(Path.Combine(dataDir, "laporan-snapshot.xlsx"), settings.StoreName,
+            snapshot.Result.From, snapshot.Result.To, snapshot.Result.Summary, snapshot.Result.Daily,
+            snapshot.Result.TopProducts, snapshot.Result.Payments));
+        Report("Ekspor Excel snapshot", export, 30_000);
+
         var history = Measure(() => sales.GetSales(from30, today));
         Report("Riwayat transaksi 30 hari", history, 2_000);
         Check("Riwayat transaksi terisi", history.Result.Count > 0, history.Result.Count.ToString("N0"));

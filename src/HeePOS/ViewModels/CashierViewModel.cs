@@ -284,6 +284,10 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
     }
 
+    public string CheckoutHint => Items.Count > 0 && Total <= 0
+        ? "Total transaksi harus lebih dari nol. Periksa harga atau kurangi diskon."
+        : "Selesaikan pembayaran (F9).";
+
     public long Change => Math.Max(0, CashReceived - Total);
 
     public PaymentOption? SelectedPayment
@@ -531,6 +535,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(ItemDiscountTotal));
         OnPropertyChanged(nameof(TaxAmount));
         OnPropertyChanged(nameof(Total));
+        OnPropertyChanged(nameof(CheckoutHint));
         OnPropertyChanged(nameof(MemberDiscount));
         OnPropertyChanged(nameof(PointsEarnedPreview));
         OnPropertyChanged(nameof(PointsToRedeem));

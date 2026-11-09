@@ -339,7 +339,12 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     {
         if (!_dialogs.RequireOwner()) return;
         SaveBackupSettings();
-        var result = _backup.BackupNow();
+        var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Backup Data",
+            (progress, _) =>
+            {
+                progress.Report(new OperationProgress("Membuat dan memvalidasi backup..."));
+                return _backup.BackupNow();
+            }, allowCancellation: false);
         if (result.Success)
             _dialogs.Info(result.Message, "Backup");
         else

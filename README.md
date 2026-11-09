@@ -471,3 +471,19 @@ berhasil. Dialog modal menahan pengeditan lewat jendela utama selama impor.
 Pada draf PO, memilih produk lain memuat ulang harga beli dan qty. Jika produk yang
 sama ditambahkan dengan harga berbeda, ubah harga baris yang sudah ada terlebih dahulu;
 harga tidak diganti diam-diam. Nilai grid yang tidak valid harus diperbaiki sebelum simpan.
+
+Backup manual menampilkan progres di worker tanpa tombol pembatalan. Backup otomatis
+saat mulai/timer juga berjalan di worker; kegagalan ditampilkan pada status aplikasi.
+Saat aplikasi ditutup, backup yang masih aktif ditunggu sampai selesai. Restore akan
+ditolak selama backup memegang akses database; tunggu backup selesai lalu coba lagi.
+
+Laporan dibaca sebagai satu snapshot konsisten. Memuat dan mengekspor laporan berjalan
+di worker; pembatalan dapat menunggu query SQL atau penulisan workbook aktif selesai.
+Laporan sebelumnya tetap ditampilkan bila pemuatan dibatalkan, dengan periode data
+yang sebenarnya pada bagian bawah layar. Ekspor yang dibatalkan sebelum publikasi
+mempertahankan file tujuan lama. Dialog cetak dan interaksi printer tetap di thread UI.
+
+Total transaksi harus lebih dari nol, termasuk setelah diskon dan penukaran poin.
+Transaksi dengan total nol tidak dapat dibayar. Nomor invoice, PO dan opname tetap
+memiliki minimal empat digit, lalu meningkat menjadi 10000, 10001, dan seterusnya;
+nomor yang melampaui batas integer ditolak agar tidak berulang dari awal.

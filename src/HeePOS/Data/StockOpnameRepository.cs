@@ -134,17 +134,7 @@ public sealed class StockOpnameRepository
     }
 
     private static string NextNumber(SqliteConnection conn, SqliteTransaction tx)
-    {
-        var prefix = $"SO-{DateTime.Now:yyyyMMdd}-";
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = "SELECT number FROM stock_opnames WHERE number LIKE $p ORDER BY number DESC LIMIT 1";
-        cmd.AddParam("$p", prefix + "%");
-        var last = cmd.ExecuteScalar() as string;
-        var next = 1;
-        if (last is not null && int.TryParse(last[prefix.Length..], out var n)) next = n + 1;
-        return prefix + next.ToString("0000");
-    }
+        => DocumentNumbers.Next(conn, tx, "SO", DateTime.Now);
 
     private static long LastId(SqliteConnection conn, SqliteTransaction tx)
     {

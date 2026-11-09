@@ -14,6 +14,9 @@
 - Setup PIN melalui token bantuan dapat dilanjutkan setelah batal/restart hingga token kedaluwarsa, tanpa menonaktifkan PIN lama sebelum pengganti tersimpan.
 - Harga PO disegarkan saat produk berubah; draf memvalidasi edit grid, duplikat harga, produk nonaktif dan overflow. Kegagalan simpan tidak meninggalkan ID/nomor PO palsu di memori.
 - Impor Excel berjalan di latar dengan progres dan pembatalan sebelum commit; rollback mencakup stok/batch/kategori, dan batch aman dicoba ulang.
+- Penomoran invoice/PO/opname memakai urutan numerik, termasuk setelah 9999; overflow ditolak tanpa mengulang nomor.
+- Transaksi total nol ditolak secara konsisten di kasir, repository dan settlement.
+- Backup manual/otomatis serta pemuatan/ekspor laporan berjalan di worker. Snapshot laporan konsisten antarbagian; pembatalan ekspor mempertahankan file lama.
 - Source ini belum masuk installer kandidat 1.2.1 (skema 4).
 
 ## [1.2.1] - 09 November 2026

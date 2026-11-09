@@ -43,14 +43,22 @@ public sealed class BackupService
         string? published = null;
         try
         {
-            var folder = _settings.BackupFolder;
+            if (DatabaseAccess.RestartRequired)
+                throw new InvalidOperationException("Buka ulang aplikasi setelah restore sebelum membuat backup.");
+            using var databaseLease = DatabaseAccess.Acquire(exclusive: false);
+            var options = _settings.GetSnapshot();
+            string Read(string key, string fallback = "") => options.TryGetValue(key, out var value) ? value : fallback;
+            var folder = Read("backup.folder", AppPaths.DefaultBackupFolder);
+            var quotaGb = long.TryParse(Read("backup.quota_gb"), out var configuredQuota) ? configuredQuota : 200;
+            var retentionEnabled = bool.TryParse(Read("backup.retention_enabled"), out var enabled) && enabled;
+            var retentionDays = long.TryParse(Read("backup.retention_days"), out var days) ? (int)Math.Clamp(days, 1, 3650) : 30;
             if (string.IsNullOrWhiteSpace(folder))
                 throw new InvalidOperationException("Folder backup belum diatur.");
             Directory.CreateDirectory(folder);
-            var quotaBytes = QuotaBytes();
+            var quotaBytes = QuotaBytes(quotaGb);
             // Retention may make room before the quota check, but must retain a validated
             // recovery point as well as the newest named backup, even when it is corrupt.
-            var pruned = PruneOldBackups(folder);
+            var pruned = PruneOldBackups(folder, retentionEnabled, retentionDays);
             var used = GetFolderSize(folder);
             long databaseSize;
             using (var source = Db.Open())
@@ -88,7 +96,7 @@ public sealed class BackupService
             File.Move(staging, target); // Never overwrite a previous recovery point.
             staging = null;
             published = target;
-            pruned += PruneOldBackups(folder, target);
+            pruned += PruneOldBackups(folder, retentionEnabled, retentionDays, target);
             used = GetFolderSize(folder);
             var percent = (double)used / quotaBytes * 100;
             var message = $"Backup tersimpan: {target}";
@@ -101,7 +109,7 @@ public sealed class BackupService
                 message += "\nStatus backup harian gagal disimpan; backup berikutnya dapat dijalankan ulang.";
             }
             if (pruned > 0)
-                message += $"\n{pruned:N0} backup lama dihapus sesuai retensi {_settings.BackupRetentionDays:N0} hari.";
+                message += $"\n{pruned:N0} backup lama dihapus sesuai retensi {retentionDays:N0} hari.";
             if (percent >= 80)
                 message += $"\n\nPerhatian: ruang backup sudah terpakai {percent:N0}%. Pindahkan backup lama atau tambah kuota.";
             Audit("backup.success", target + (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
@@ -140,9 +148,9 @@ public sealed class BackupService
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp) ? stamp : null;
     }
 
-    private int PruneOldBackups(string folder, string? currentFile = null)
+    private int PruneOldBackups(string folder, bool retentionEnabled, int retentionDays, string? currentFile = null)
     {
-        if (!_settings.BackupRetentionEnabled) return 0;
+        if (!retentionEnabled) return 0;
         try
         {
             var files = Directory.GetFiles(folder, "pos-*.db")
@@ -152,7 +160,7 @@ public sealed class BackupService
             var protectedFile = currentFile ?? files.FirstOrDefault(f => new RestoreService().Validate(f.Path).IsValid).Path;
             if (protectedFile is null) return 0; // No validated recovery point: do not delete anything.
             var newest = files.FirstOrDefault().Path;
-            var cutoff = DateTime.Today.AddDays(-Math.Clamp(_settings.BackupRetentionDays, 1, 3650));
+            var cutoff = DateTime.Today.AddDays(-retentionDays);
             var deleted = 0;
             foreach (var file in files)
             {
@@ -170,9 +178,8 @@ public sealed class BackupService
         }
     }
 
-    private long QuotaBytes()
+    private static long QuotaBytes(long quota)
     {
-        var quota = _settings.BackupQuotaGb;
         if (quota < 1 || quota > MaxQuotaGb)
             throw new InvalidOperationException($"Kuota backup harus 1 sampai {MaxQuotaGb} GB.");
         return quota * 1024L * 1024L * 1024L;

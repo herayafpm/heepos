@@ -15,9 +15,12 @@ public sealed class BackgroundOperationWindow : Window
     private readonly Button _cancel = new() { Content = "Batalkan", HorizontalAlignment = HorizontalAlignment.Right,
         Margin = new Thickness(0, 16, 0, 0), MinWidth = 100 };
     private bool _running = true;
+    private readonly bool _allowCancellation;
 
-    private BackgroundOperationWindow(string title)
+    private BackgroundOperationWindow(string title, bool allowCancellation)
     {
+        _allowCancellation = allowCancellation;
+        _cancel.Visibility = allowCancellation ? Visibility.Visible : Visibility.Collapsed;
         Title = title; Width = 460; SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(24) };
@@ -36,7 +39,9 @@ public sealed class BackgroundOperationWindow : Window
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (!_running) return;
-        RequestCancellation(); e.Cancel = true;
+        if (_allowCancellation) RequestCancellation();
+        else _message.Text = "Tunggu operasi selesai sebelum menutup jendela.";
+        e.Cancel = true;
     }
 
     private sealed class UiProgress(BackgroundOperationWindow window) : IProgress<OperationProgress>
@@ -55,9 +60,9 @@ public sealed class BackgroundOperationWindow : Window
     }
 
     public static T Run<T>(Window? owner, string title,
-        Func<IProgress<OperationProgress>, CancellationToken, T> work)
+        Func<IProgress<OperationProgress>, CancellationToken, T> work, bool allowCancellation = true)
     {
-        var window = new BackgroundOperationWindow(title) { Owner = owner };
+        var window = new BackgroundOperationWindow(title, allowCancellation) { Owner = owner };
         T result = default!;
         Exception? failure = null;
         var progress = new UiProgress(window);

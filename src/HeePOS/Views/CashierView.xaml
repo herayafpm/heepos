@@ -263,9 +263,9 @@
 
                     <Button Content="BAYAR SEKARANG  (F9)" Style="{StaticResource PrimaryButton}"
                             Margin="0,20,0,0" MinHeight="52" FontSize="15"
-                            Command="{Binding CheckoutCommand}" />
+                            Command="{Binding CheckoutCommand}" ToolTip="{Binding CheckoutHint}" ToolTipService.ShowOnDisabled="True" />
                     <Button Content="Bayar Terpisah" Margin="0,8,0,0"
-                            Command="{Binding SplitPaymentCommand}" />
+                            Command="{Binding SplitPaymentCommand}" ToolTip="{Binding CheckoutHint}" ToolTipService.ShowOnDisabled="True" />
                 </StackPanel>
             </ScrollViewer>
         </Border>

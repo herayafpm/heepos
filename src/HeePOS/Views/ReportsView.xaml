@@ -6,6 +6,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -155,5 +156,11 @@
                 </Border>
             </Grid>
         </Grid>
+        <StackPanel Grid.Row="3" Margin="0,8,0,0">
+            <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="13">
+                <Run Text="Periode data: " /><Run Text="{Binding PeriodLabel, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
     </Grid>
 </UserControl>

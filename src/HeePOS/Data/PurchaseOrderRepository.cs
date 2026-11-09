@@ -269,17 +269,7 @@ public sealed class PurchaseOrderRepository
     }
 
     private static string NextNumber(SqliteConnection conn, SqliteTransaction tx)
-    {
-        var prefix = $"PO-{DateTime.Now:yyyyMMdd}-";
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = "SELECT number FROM purchase_orders WHERE number LIKE $p ORDER BY number DESC LIMIT 1";
-        cmd.AddParam("$p", prefix + "%");
-        var last = cmd.ExecuteScalar() as string;
-        var next = 1;
-        if (last is not null && int.TryParse(last[prefix.Length..], out var n)) next = n + 1;
-        return prefix + next.ToString("0000");
-    }
+        => DocumentNumbers.Next(conn, tx, "PO", DateTime.Now);
 
     private static PurchaseOrder? GetForUpdate(SqliteConnection conn, SqliteTransaction tx, long id)
     {

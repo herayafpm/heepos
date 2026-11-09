@@ -83,6 +83,9 @@ internal static class Program
             TestSupportToken(settings);
             TestResumableRecovery(settings);
             TestPurchaseDraftEditing();
+            TestDocumentNumbersAndZero(settings);
+            TestReportSnapshotsAndCancellation(settings);
+            TestBackgroundBackup(settings);
             TestCancelableImport();
             TestBackup(settings);
             TestReceipt(settings);
@@ -1670,6 +1673,143 @@ internal static class Program
         });
         Check("Operasi latar tidak memblokir dispatcher UI", worker.Thread != uiThread && worker.Pumped,
             $"ui={uiThread}, worker={worker.Thread}, pumped={worker.Pumped}");
+    }
+
+    private static void TestDocumentNumbersAndZero(SettingsRepository settings)
+    {
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "NUMBER-ZERO", Name = "Number zero policy", Stock = 6, SellPrice = 10, CostPrice = 5 };
+        products.Save(product);
+        var orders = new PurchaseOrderRepository(); var sales = new SaleRepository();
+        var supplier = new Supplier { Name = "Numbering supplier" }; new SupplierRepository().Save(supplier);
+        var prefix = $"INV-{DateTime.Now:yyyyMMdd}-";
+        void InsertSale(Microsoft.Data.Sqlite.SqliteConnection conn, Microsoft.Data.Sqlite.SqliteTransaction tx, string number)
+        {
+            using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO sales(number,created_at,subtotal,item_discount_total,transaction_discount,total,paid_amount,change_amount,payment_method) VALUES($n,$now,1,0,0,1,1,0,'Tunai')";
+            cmd.AddParam("$n", number); cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.ExecuteNonQuery();
+        }
+        using (var conn = Db.Open()) using (var tx = conn.BeginTransaction())
+        {
+            foreach (var suffix in new[] { "9999", "10000", "00010002", "999999-invalid" }) InsertSale(conn, tx, prefix + suffix);
+            Check("Urutan invoice numerik melewati empat digit", sales.NextNumber(conn, tx) == prefix + "10003", "numeric invoice order");
+            tx.Commit();
+        }
+        Sale MakeSale() => new() { Subtotal = 10, Total = 10, PaidAmount = 10, PaymentMethod = "Tunai",
+            Items = { new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name,
+                Qty = 1, UnitPrice = 10, UnitCost = 5, LineTotal = 10 } } };
+        var first = sales.CreateSale(MakeSale()); var second = sales.CreateSale(MakeSale());
+        Check("Invoice setelah 10000 tetap unik dan bertambah", first.Number == prefix + "10003" && second.Number == prefix + "10004", "invoice sequence");
+        using (var conn = Db.Open()) using (var tx = conn.BeginTransaction())
+        {
+            InsertSale(conn, tx, prefix + long.MaxValue);
+            var rejected = false;
+            try { sales.NextNumber(conn, tx); } catch (InvalidOperationException) { rejected = true; }
+            Check("Nomor harian melampaui batas ditolak tanpa wrap", rejected, "sequence overflow");
+            tx.Rollback();
+        }
+        using (var conn = Db.Open()) using (var tx = conn.BeginTransaction())
+        {
+            foreach (var suffix in new[] { "9999", "10000" })
+            {
+                using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO purchase_orders(number,supplier_id,status,order_date,note,total,created_at,updated_at)
+                    VALUES($po,$supplier,'Draft',$now,'number fixture',1,$now,$now);
+                    INSERT INTO stock_opnames(number,status,note,created_at,completed_at)
+                    VALUES($so,'Completed','number fixture',$now,$now);
+                    """;
+                cmd.AddParam("$po", $"PO-{DateTime.Now:yyyyMMdd}-" + suffix);
+                cmd.AddParam("$so", $"SO-{DateTime.Now:yyyyMMdd}-" + suffix);
+                cmd.AddParam("$supplier", supplier.Id); cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        using var gate = new ManualResetEventSlim(false);
+        var concurrent = Enumerable.Range(0, 2).Select(_ => Task.Run(() => { gate.Wait(); return sales.CreateSale(MakeSale()).Number; })).ToArray();
+        gate.Set(); Task.WaitAll(concurrent);
+        Check("Checkout serentak mendapat nomor invoice unik", concurrent.Select(t => t.Result).Distinct().Count() == 2 &&
+            concurrent.Any(t => t.Result == prefix + "10005") && concurrent.Any(t => t.Result == prefix + "10006"), "concurrent numbering");
+        var po = new PurchaseOrder { SupplierId = supplier.Id, Items = { new PurchaseOrderItem
+            { ProductId = product.Id, Name = product.Name, Barcode = product.Barcode, Qty = 1, UnitCost = 5 } } };
+        orders.Save(po);
+        Check("Nomor PO melewati 10000", po.Number == $"PO-{DateTime.Now:yyyyMMdd}-10001", po.Number);
+        var opnames = new StockOpnameRepository();
+        var opnameId = opnames.Commit(new Dictionary<long, long> { [product.Id] = products.GetById(product.Id)!.Stock }, "numeric numbering");
+        Check("Nomor opname melewati 10000", opnames.GetById(opnameId)!.Number == $"SO-{DateTime.Now:yyyyMMdd}-10001", "opname numbering");
+        var zero = MakeSale(); zero.Total = 0; zero.Items[0].DiscountAmount = 10; zero.Items[0].LineTotal = 0;
+        var stock = products.GetById(product.Id)!.Stock;
+        var denied = false;
+        try { sales.CreateSale(zero); } catch (InvalidOperationException) { denied = true; }
+        Check("Transaksi total nol ditolak tanpa mutasi stok/batch", denied && products.GetById(product.Id)!.Stock == stock &&
+            products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == stock && string.IsNullOrEmpty(zero.Number), "zero sale rollback");
+        denied = false;
+        try { PaymentSettlement.CalculateChange(0, new[] { new SalePayment { Method = "Tunai", Amount = 1 } }); }
+        catch (InvalidOperationException) { denied = true; }
+        Check("Settlement menolak pembayaran transaksi nol", denied, "zero settlement");
+        var receipt = new ReceiptService(settings); var dialogs = new DialogService(new AuthService(settings), receipt, settings);
+        var cashier = new CashierViewModel(products, sales, settings, dialogs, new MemberRepository(), new CashDrawerRepository());
+        cashier.AddProduct(products.GetById(product.Id)!); cashier.Items[0].DiscountAmount = 10;
+        Check("Aturan total nol konsisten dengan tombol checkout", cashier.Total == 0 && !cashier.CheckoutCommand.CanExecute(null) &&
+            !cashier.SplitPaymentCommand.CanExecute(null) && cashier.CheckoutHint.Contains("lebih dari nol"), "zero checkout policy");
+    }
+
+    private static void TestReportSnapshotsAndCancellation(SettingsRepository settings)
+    {
+        // Earlier restore fixtures deliberately use DELETE mode; simulate the real
+        // restart before exercising concurrent WAL readers/writers.
+        Db.Initialize();
+        var reports = new ReportRepository(); var from = DateTime.Today; var to = from;
+        var inserted = false;
+        var snapshot = reports.LoadSnapshot(from, to, progress: new InlineProgress<OperationProgress>(p =>
+        {
+            if (p.Percent != 25 || inserted) return;
+            inserted = true;
+            using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT INTO sales(number,created_at,subtotal,item_discount_total,transaction_discount,total,paid_amount,change_amount,payment_method) VALUES('SNAPSHOT-CONCURRENT',$now,1,0,0,1,1,0,'Tunai')";
+            cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.ExecuteNonQuery();
+        }));
+        Check("Semua bagian laporan memakai snapshot yang sama", inserted && snapshot.Summary.NetSales == snapshot.Daily.Sum(d => d.Total) &&
+            reports.GetSummary(from, to).NetSales == snapshot.Summary.NetSales + 1, "consistent read snapshot");
+        using var cancellation = new CancellationTokenSource(); var canceled = false;
+        try { reports.LoadSnapshot(from, to, cancellation.Token, new InlineProgress<OperationProgress>(p =>
+            { if (p.Percent == 50) cancellation.Cancel(); })); }
+        catch (OperationCanceledException) { canceled = true; }
+        Check("Pemuatan laporan dapat dibatalkan antar query", canceled && Db.CheckIntegrity().Ok, "snapshot cancellation");
+        var path = Path.Combine(AppPaths.DataDirectory, "cancel-report.xlsx");
+        File.WriteAllText(path, "original report");
+        using var exportCancellation = new CancellationTokenSource(); canceled = false;
+        try { ReportExcelExporter.Export(path, settings.StoreName, from, to, snapshot.Summary, snapshot.Daily,
+            snapshot.TopProducts, snapshot.Payments, exportCancellation.Token, new InlineProgress<OperationProgress>(p =>
+                { if (p.Percent == 99) exportCancellation.Cancel(); })); }
+        catch (OperationCanceledException) { canceled = true; }
+        Check("Ekspor dibatalkan setelah staging menjaga file tujuan lama", canceled && File.ReadAllText(path) == "original report" &&
+            Directory.GetFiles(AppPaths.DataDirectory, ".heepos-report-*.xlsx").Length == 0, "export publication cancellation");
+        ReportExcelExporter.Export(path, settings.StoreName, from, to, snapshot.Summary, snapshot.Daily, snapshot.TopProducts, snapshot.Payments);
+        using var workbook = new XLWorkbook(path);
+        Check("Ekspor laporan mengganti tujuan sesudah workbook selesai", workbook.Worksheets.Count == 4 &&
+            workbook.Worksheet("Ringkasan").Cell(6, 2).GetValue<long>() == snapshot.Summary.Transactions, "export replacement");
+    }
+
+    private static void TestBackgroundBackup(SettingsRepository settings)
+    {
+        var folder = Path.Combine(AppPaths.DataDirectory, "async-backup");
+        settings.SetMany([("backup.folder", folder), ("backup.quota_gb", 1), ("backup.last_date", ""),
+            ("backup.retention_enabled", false)]);
+        using var scheduler = new BackupScheduler(new BackupService(settings), settings);
+        var dispatcherThread = Environment.CurrentManagedThreadId;
+        var frame = new System.Windows.Threading.DispatcherFrame(); var notifiedOnUi = false;
+        scheduler.BackupCompleted += result => { notifiedOnUi = result.Success && Environment.CurrentManagedThreadId == dispatcherThread; frame.Continue = false; };
+        var first = scheduler.CheckNowAsync(); var second = scheduler.CheckNowAsync();
+        Task.WaitAll(first, second);
+        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        timeout.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); timeout.Stop();
+        Check("Backup otomatis melapor kembali pada dispatcher UI", first.Result.Success && notifiedOnUi, "background backup event");
+        scheduler.RunOnExit();
+        Check("Permintaan backup serentak dan keluar tidak menggandakan snapshot", Directory.GetFiles(folder, "pos-*.db").Length == 1 &&
+            settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"), "deduplicated automatic backup");
+        Check("Backup otomatis hasil worker tetap valid", new RestoreService().Validate(Directory.GetFiles(folder, "pos-*.db").Single()).IsValid, "valid background backup");
     }
 
     private static void TestBackup(SettingsRepository settings)

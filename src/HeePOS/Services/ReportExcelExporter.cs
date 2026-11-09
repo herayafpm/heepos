@@ -1,3 +1,5 @@
+using System.IO;
+using HeePOS.Infrastructure;
 using ClosedXML.Excel;
 using HeePOS.Models;
 
@@ -7,8 +9,33 @@ public static class ReportExcelExporter
 {
     public static void Export(string path, string storeName, DateTime from, DateTime to,
         ReportSummary summary, IEnumerable<DailyPoint> daily, IEnumerable<TopProduct> topProducts,
-        IEnumerable<PaymentBreakdown> payments)
+        IEnumerable<PaymentBreakdown> payments, CancellationToken cancellationToken = default,
+        IProgress<OperationProgress>? progress = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var target = Path.GetFullPath(path);
+        var staging = Path.Combine(Path.GetDirectoryName(target)!, ".heepos-report-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            WriteWorkbook(staging, storeName, from, to, summary, daily, topProducts, payments, cancellationToken, progress);
+            progress?.Report(new OperationProgress("Menyelesaikan ekspor...", 99));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(target)) File.Replace(staging, target, null);
+            else File.Move(staging, target);
+        }
+        finally
+        {
+            try { if (File.Exists(staging)) File.Delete(staging); }
+            catch (Exception ex) { AppLog.Error("report", "File ekspor sementara gagal dibersihkan", ex); }
+        }
+    }
+
+    private static void WriteWorkbook(string path, string storeName, DateTime from, DateTime to,
+        ReportSummary summary, IEnumerable<DailyPoint> daily, IEnumerable<TopProduct> topProducts,
+        IEnumerable<PaymentBreakdown> payments, CancellationToken cancellationToken, IProgress<OperationProgress>? progress)
+    {
+        progress?.Report(new OperationProgress("Menyiapkan workbook laporan...", 0));
+        cancellationToken.ThrowIfCancellationRequested();
         using var workbook = new XLWorkbook();
 
         var summarySheet = workbook.Worksheets.Add("Ringkasan");
@@ -45,6 +72,7 @@ public static class ReportExcelExporter
         row = 2;
         foreach (var point in daily)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             dailySheet.Cell(row, 1).Value = point.Date;
             dailySheet.Cell(row, 1).Style.DateFormat.Format = "dd/mm/yyyy";
             dailySheet.Cell(row, 2).Value = point.Transactions;
@@ -75,6 +103,7 @@ public static class ReportExcelExporter
         var number = 1;
         foreach (var product in topProducts)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             topSheet.Cell(row, 1).Value = number++;
             topSheet.Cell(row, 2).Value = product.Name;
             topSheet.Cell(row, 3).Value = product.Qty;
@@ -90,6 +119,7 @@ public static class ReportExcelExporter
         row = 2;
         foreach (var payment in payments)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             paymentSheet.Cell(row, 1).Value = payment.Method;
             paymentSheet.Cell(row, 2).Value = payment.Transactions;
             paymentSheet.Cell(row, 3).Value = payment.Total;
@@ -98,6 +128,8 @@ public static class ReportExcelExporter
         }
         FinishSheet(paymentSheet, 3);
 
+        progress?.Report(new OperationProgress("Menulis file Excel...", 90));
+        cancellationToken.ThrowIfCancellationRequested();
         workbook.SaveAs(path);
     }
 

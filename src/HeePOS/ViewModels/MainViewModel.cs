@@ -76,26 +76,14 @@ public sealed class MainViewModel : ObservableObject
         SelectedNav = NavItems[0];
 
         _backupScheduler = new BackupScheduler(_backup, _settings);
-        try
-        {
-            var result = _backupScheduler.CheckNow();
-            if (result.Performed && !result.Success)
-                _startupMessage = result.Message;
-            else if (result.Performed && result.Warning)
-                _startupMessage = result.Message;
-            else if (!result.Performed && !result.Success && !string.IsNullOrEmpty(result.Message))
-                _startupMessage = result.Message;
-        }
-        catch (Exception ex)
-        {
-            _startupMessage = "Backup otomatis gagal: " + ex.Message;
-        }
-
         _backupScheduler.BackupCompleted += result =>
         {
             StatusMessage = result.Message.Split('\n')[0];
             StatusIsWarning = result.Warning || !result.Success;
+            _startupMessage = StatusIsWarning ? result.Message : "";
+            OnPropertyChanged(nameof(StartupMessage)); OnPropertyChanged(nameof(HasStartupMessage));
         };
+        _ = _backupScheduler.CheckNowAsync();
         _backupScheduler.Start();
 
         _todayLabel = FormatToday();
@@ -199,7 +187,12 @@ public sealed class MainViewModel : ObservableObject
 
     private void BackupNow()
     {
-        var result = _backup.BackupNow();
+        var result = Views.BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Backup Data",
+            (progress, _) =>
+            {
+                progress.Report(new OperationProgress("Membuat dan memvalidasi backup..."));
+                return _backup.BackupNow();
+            }, allowCancellation: false);
         StatusMessage = result.Message.Split('\n')[0];
         StatusIsWarning = result.Warning || !result.Success;
         System.Windows.MessageBox.Show(result.Message, "Backup",

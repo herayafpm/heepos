@@ -6,25 +6,13 @@ namespace HeePOS.Data;
 
 public sealed class SaleRepository
 {
-    public string NextNumber(SqliteConnection conn, SqliteTransaction tx)
-    {
-        var prefix = $"INV-{DateTime.Now:yyyyMMdd}-";
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = "SELECT number FROM sales WHERE number LIKE $p ORDER BY number DESC LIMIT 1";
-        cmd.AddParam("$p", prefix + "%");
-        var last = cmd.ExecuteScalar() as string;
-        var next = 1;
-        if (last is not null)
-        {
-            var tail = last.Substring(prefix.Length);
-            if (int.TryParse(tail, out var n)) next = n + 1;
-        }
-        return prefix + next.ToString("0000");
-    }
+    public string NextNumber(SqliteConnection conn, SqliteTransaction tx, DateTime? date = null)
+        => DocumentNumbers.Next(conn, tx, "INV", date ?? DateTime.Now);
 
     public Sale CreateSale(Sale sale)
     {
+        if (sale.Total <= 0)
+            throw new InvalidOperationException("Total transaksi harus lebih dari nol. Periksa harga dan diskon keranjang.");
         if (sale.PointsEarned < 0 || sale.PointsRedeemed < 0 ||
             (!sale.MemberId.HasValue && (sale.PointsEarned != 0 || sale.PointsRedeemed != 0)))
             throw new InvalidOperationException("Poin transaksi tidak valid.");
@@ -44,8 +32,8 @@ public sealed class SaleRepository
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
-        sale.Number = NextNumber(conn, tx);
         sale.CreatedAt = DateTime.Now;
+        sale.Number = NextNumber(conn, tx, sale.CreatedAt);
         sale.Status = "Completed";
         sale.CostTotal = sale.Items.Sum(i => i.UnitCost * i.Qty);
 

@@ -7,7 +7,8 @@ public static class PaymentSettlement
     // Amount is money tendered. All change must come from the cash portion.
     public static long CalculateChange(long total, IReadOnlyCollection<SalePayment> payments)
     {
-        if (total < 0 || payments.Count == 0 || payments.Any(p =>
+        if (total <= 0) throw new InvalidOperationException("Total transaksi harus lebih dari nol.");
+        if (payments.Count == 0 || payments.Any(p =>
                 p.Amount <= 0 || p.Method is not ("Tunai" or "QRIS" or "Transfer")))
             throw new InvalidOperationException("Metode atau nominal pembayaran tidak valid.");
 

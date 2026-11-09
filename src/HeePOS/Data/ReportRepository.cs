@@ -1,9 +1,37 @@
+using Microsoft.Data.Sqlite;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 
 namespace HeePOS.Data;
 
 public sealed class ReportRepository
 {
+    public ReportSnapshot LoadSnapshot(DateTime from, DateTime to, CancellationToken cancellationToken = default,
+        IProgress<OperationProgress>? progress = null)
+    {
+        from = from.Date; to = to.Date;
+        if (to < from) throw new InvalidOperationException("Tanggal akhir laporan tidak boleh sebelum tanggal awal.");
+        cancellationToken.ThrowIfCancellationRequested();
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction(deferred: true);
+        void Step(string message, int percent)
+        {
+            progress?.Report(new OperationProgress(message, percent));
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        Step("Menghitung ringkasan...", 0);
+        var summary = ReadSummary(conn, tx, from, to);
+        Step("Menghitung rincian harian...", 25);
+        var daily = ReadDaily(conn, tx, from, to);
+        Step("Menghitung produk terlaris...", 50);
+        var top = ReadTopProducts(conn, tx, from, to, 10);
+        Step("Menghitung metode pembayaran...", 75);
+        var payments = ReadPayments(conn, tx, from, to);
+        Step("Laporan selesai.", 100);
+        tx.Commit();
+        return new ReportSnapshot(from, to, summary, daily, top, payments);
+    }
+
     // Sales are recognized on their date; refunds on their own date. Tax reversal
     // uses cumulative refunds so partial returns preserve rounding exactly.
     private const string Events = """
@@ -34,7 +62,13 @@ public sealed class ReportRepository
     public ReportSummary GetSummary(DateTime from, DateTime to)
     {
         using var conn = Db.Open();
+        return ReadSummary(conn, null, from, to);
+    }
+
+    private static ReportSummary ReadSummary(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
+    {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = Events + """
             SELECT COALESCE(SUM(transactions),0), COALESCE(SUM(gross),0), COALESCE(SUM(discounts),0),
                 COALESCE(SUM(tax),0), COALESCE(SUM(total),0), COALESCE(SUM(cost),0),
@@ -55,7 +89,13 @@ public sealed class ReportRepository
     public List<DailyPoint> GetDaily(DateTime from, DateTime to)
     {
         using var conn = Db.Open();
+        return ReadDaily(conn, null, from, to);
+    }
+
+    private static List<DailyPoint> ReadDaily(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
+    {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = Events + """
             SELECT substr(created_at,1,10) AS day, SUM(transactions), SUM(total), SUM(total-tax-cost)
             FROM events WHERE created_at >= $from AND created_at < $to GROUP BY day ORDER BY day
@@ -72,7 +112,13 @@ public sealed class ReportRepository
     public List<TopProduct> GetTopProducts(DateTime from, DateTime to, int limit = 10)
     {
         using var conn = Db.Open();
+        return ReadTopProducts(conn, null, from, to, limit);
+    }
+
+    private static List<TopProduct> ReadTopProducts(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to, int limit)
+    {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             WITH lines AS (
                 SELECT si.*, s.total, s.created_at,
@@ -105,7 +151,13 @@ public sealed class ReportRepository
     public List<PaymentBreakdown> GetPayments(DateTime from, DateTime to)
     {
         using var conn = Db.Open();
+        return ReadPayments(conn, null, from, to);
+    }
+
+    private static List<PaymentBreakdown> ReadPayments(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
+    {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             WITH net AS (
                 SELECT sp.sale_id, sp.method,

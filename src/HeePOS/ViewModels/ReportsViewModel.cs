@@ -4,6 +4,7 @@ using HeePOS.Data;
 using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
+using HeePOS.Views;
 
 namespace HeePOS.ViewModels;
 
@@ -17,6 +18,8 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     private DateTime _toDate = DateTime.Today;
     private ReportSummary _summary = new();
     private string _status = "";
+    private DateTime _loadedFrom, _loadedTo;
+    private bool _hasSnapshot;
 
     public ReportsViewModel(ReportRepository reports, ReceiptService receipt, DialogService dialogs)
     {
@@ -35,7 +38,8 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
             Refresh();
         });
 
-        Refresh();
+        _loadedFrom = FromDate; _loadedTo = ToDate;
+        Status = "Pilih periode lalu muat laporan.";
     }
 
     public ObservableCollection<DailyPoint> Daily { get; } = new();
@@ -60,49 +64,63 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     public string PeriodLabel => $"{FromDate:dd/MM/yyyy} — {ToDate:dd/MM/yyyy}";
 
-    public void Refresh()
+    public void Refresh() => TryRefresh();
+
+    private bool TryRefresh()
     {
         if (ToDate.Date < FromDate.Date) ToDate = FromDate;
+        var from = FromDate.Date; var to = ToDate.Date;
+        try
+        {
+            var snapshot = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Memuat Laporan",
+                (progress, cancellation) => _reports.LoadSnapshot(from, to, cancellation, progress));
+            Apply(snapshot);
+            return true;
+        }
+        catch (OperationCanceledException) { Status = _hasSnapshot ? "Pemuatan dibatalkan; laporan sebelumnya tetap ditampilkan." : "Pemuatan dibatalkan; belum ada laporan yang dimuat."; return false; }
+        catch (Exception ex) { _dialogs.Error("Gagal memuat laporan: " + ex.Message, "Laporan"); return false; }
+    }
 
-        Summary = _reports.GetSummary(FromDate.Date, ToDate.Date);
-        Daily.Clear();
-        foreach (var point in _reports.GetDaily(FromDate.Date, ToDate.Date)) Daily.Add(point);
-
-        TopProducts.Clear();
-        foreach (var item in _reports.GetTopProducts(FromDate.Date, ToDate.Date)) TopProducts.Add(item);
-
-        Payments.Clear();
-        foreach (var payment in _reports.GetPayments(FromDate.Date, ToDate.Date)) Payments.Add(payment);
-
+    private void Apply(ReportSnapshot snapshot)
+    {
+        _loadedFrom = snapshot.From; _loadedTo = snapshot.To; _hasSnapshot = true;
+        Summary = snapshot.Summary;
+        Daily.Clear(); foreach (var point in snapshot.Daily) Daily.Add(point);
+        TopProducts.Clear(); foreach (var item in snapshot.TopProducts) TopProducts.Add(item);
+        Payments.Clear(); foreach (var payment in snapshot.Payments) Payments.Add(payment);
         OnPropertyChanged(nameof(PeriodLabel));
         Status = $"Laporan {PeriodLabel}";
     }
 
     private void ExportExcel()
     {
-        Refresh();
-        var path = _dialogs.SaveFile(
-            "Excel Workbook (*.xlsx)|*.xlsx",
-            $"Laporan-{FromDate:yyyyMMdd}-{ToDate:yyyyMMdd}.xlsx",
+        if (ToDate.Date < FromDate.Date) ToDate = FromDate;
+        var from = FromDate.Date; var to = ToDate.Date;
+        var storeName = _receipt.StoreName;
+        var path = _dialogs.SaveFile("Excel Workbook (*.xlsx)|*.xlsx", $"Laporan-{from:yyyyMMdd}-{to:yyyyMMdd}.xlsx",
             "Ekspor Laporan ke Excel");
         if (path is null) return;
-
         try
         {
-            ReportExcelExporter.Export(path, _receipt.StoreName, FromDate.Date, ToDate.Date,
-                Summary, Daily, TopProducts, Payments);
+            var snapshot = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Ekspor Laporan",
+                (progress, cancellation) =>
+                {
+                    var data = _reports.LoadSnapshot(from, to, cancellation, progress);
+                    ReportExcelExporter.Export(path, storeName, from, to, data.Summary, data.Daily,
+                        data.TopProducts, data.Payments, cancellation, progress);
+                    return data;
+                });
+            Apply(snapshot);
             Status = "Laporan diekspor ke " + path;
             _dialogs.Info("Laporan berhasil diekspor ke Excel:\n\n" + path, "Ekspor Laporan");
         }
-        catch (Exception ex)
-        {
-            _dialogs.Error("Gagal mengekspor laporan: " + ex.Message, "Ekspor Laporan");
-        }
+        catch (OperationCanceledException) { Status = "Ekspor dibatalkan; file tujuan dan laporan sebelumnya tetap disimpan."; }
+        catch (Exception ex) { _dialogs.Error("Gagal mengekspor laporan: " + ex.Message, "Ekspor Laporan"); }
     }
 
     private void Print()
     {
-        Refresh();
+        if (!TryRefresh()) return;
         var builder = new StringBuilder();
         builder.AppendLine($"Periode: {PeriodLabel}");
         builder.AppendLine();

@@ -29,6 +29,11 @@ public sealed class SettingsRepository
         lock (_lock) return _cache.TryGetValue(key, out var value) ? value : fallback;
     }
 
+    public IReadOnlyDictionary<string, string> GetSnapshot()
+    {
+        lock (_lock) return new Dictionary<string, string>(_cache, StringComparer.OrdinalIgnoreCase);
+    }
+
     public bool GetBool(string key, bool fallback = false)
         => bool.TryParse(Get(key), out var value) ? value : fallback;
 
