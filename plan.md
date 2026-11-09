@@ -78,8 +78,15 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
   seluruh transaksi dan minta hapus/scan ulang barang, tanpa menagih total baru secara diam-diam.
 - [x] Skema 5: unique partial index satu shift Open, pemeriksaan buka/tutup dan saldo dalam
   transaksi, arah nominal kas manual, serta penolakan mutasi/checkout pada shift tertutup.
-- [ ] Settings atomik, cache setelah commit, dan sinkronisasi akses cache.
-- [ ] Retensi backup saat kuota penuh dan penetapan target kehilangan data maksimum.
+- [x] Settings per kelompok disimpan atomik beserta audit, cache sesudah commit,
+  dan akses cache dikunci. Aktivasi/nonaktif PIN dan pasangan secret/nonce ikut batch.
+- [x] Retensi dijalankan sebelum cek kuota sambil melindungi backup valid terakhir dan
+  file backup terbaru; setelah pengganti valid tersedia, retensi dilanjutkan. File di luar
+  pola nama backup tidak dihapus. Backup sementara divalidasi sebelum rename tanpa overwrite.
+- [ ] Putuskan target kehilangan data operasional: jadwal saat ini sekali per hari,
+  diperiksa 30 menit sekali saat aplikasi terbuka (hingga sekitar 24 jam 30 menit antar
+  snapshot bila aplikasi dan backup sehat). Kegagalan backup dapat memperpanjang jeda;
+  interval lebih pendek memerlukan kebijakan dan konfigurasi tambahan.
 - [ ] Pembatasan percobaan TOTP, recovery token/setup yang dapat dilanjutkan, prosedur migrasi authenticator.
 - [ ] Riwayat stok difilter sebelum LIMIT dan pagination riwayat transaksi.
 - [ ] Harga PO tidak terbawa dari produk sebelumnya; aturan simpan qty/harga draf.
@@ -131,3 +138,8 @@ dotnet run --project tests/SmokeTest/SmokeTest.csproj -- --perf 10000 50000
 
 Jumlah pemeriksaan aktual dicetak runner. Tes memakai direktori sementara, bukan data toko.
 SHA256SUMS.txt menunjuk paket terbaru hasil build, tidak memuat checksum historis.
+
+Verifikasi lanjutan settings/backup: 281 pemeriksaan lulus, termasuk kegagalan SQL
+pada tengah batch/audit/aktivasi PIN, akses cache serentak, retensi sebelum kuota,
+perlindungan recovery point saat backup baru gagal, dan backup berulang tanpa overwrite.
+Perubahan ini tetap belum masuk installer kandidat 1.2.1.

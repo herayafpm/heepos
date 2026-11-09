@@ -16,148 +16,166 @@ public sealed class BackupResult
 
 public sealed class BackupService
 {
+    public const long MaxQuotaGb = long.MaxValue / (1024L * 1024L * 1024L);
+    private static readonly object BackupLock = new();
     private readonly SettingsRepository _settings;
 
     public BackupService(SettingsRepository settings) => _settings = settings;
 
     public BackupResult RunDailyBackupIfNeeded()
     {
-        if (_settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"))
-            return new BackupResult { Performed = false, Success = true };
-
-        return BackupNow();
+        lock (BackupLock)
+        {
+            if (_settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"))
+                return new BackupResult { Performed = false, Success = true };
+            return BackupNow();
+        }
     }
 
     public BackupResult BackupNow()
     {
+        lock (BackupLock) return CreateBackup();
+    }
+
+    private BackupResult CreateBackup()
+    {
+        string? staging = null;
+        string? published = null;
         try
         {
             var folder = _settings.BackupFolder;
             if (string.IsNullOrWhiteSpace(folder))
-                return new BackupResult { Performed = false, Success = false, Message = "Folder backup belum diatur." };
-
+                throw new InvalidOperationException("Folder backup belum diatur.");
             Directory.CreateDirectory(folder);
-
-            var quotaBytes = Math.Max(1, _settings.BackupQuotaGb) * 1024L * 1024L * 1024L;
+            var quotaBytes = QuotaBytes();
+            // Retention may make room before the quota check, but must retain a validated
+            // recovery point as well as the newest named backup, even when it is corrupt.
+            var pruned = PruneOldBackups(folder);
             var used = GetFolderSize(folder);
-            var databaseSize = new FileInfo(AppPaths.DatabasePath).Length;
-            var warning = false;
-
-            if (used + databaseSize > quotaBytes)
+            long databaseSize;
+            using (var source = Db.Open())
+            using (var cmd = source.CreateCommand())
             {
-                const string quotaMessage = "Ruang backup hampir penuh. Hapus atau pindahkan file backup lama, lalu backup ulang.";
-                Audit("backup.failed", quotaMessage);
-                return new BackupResult
-                {
-                    Performed = false,
-                    Success = false,
-                    Warning = true,
-                    Message = $"Ruang backup hampir penuh ({FormatSize(used)} dari {FormatSize(quotaBytes)}). " +
-                              "Hapus atau pindahkan file backup lama, lalu backup ulang."
-                };
+                cmd.CommandText = "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()";
+                databaseSize = Convert.ToInt64(cmd.ExecuteScalar());
             }
-
-            if (used >= quotaBytes * 0.8m) warning = true;
+            if (used > quotaBytes || databaseSize > quotaBytes - used)
+                throw new InvalidOperationException($"Ruang backup tidak cukup ({FormatSize(used)} dari {FormatSize(quotaBytes)}). " +
+                    "Backup terbaru dan file dalam masa retensi tetap disimpan. Pindahkan backup lama atau tambah kuota.");
 
             var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder)) ?? "C:\\");
             if (drive.IsReady && drive.AvailableFreeSpace < databaseSize + 50L * 1024 * 1024)
-            {
-                const string diskMessage = "Ruang disk untuk folder backup hampir habis.";
-                Audit("backup.failed", diskMessage);
-                return new BackupResult
-                {
-                    Performed = false,
-                    Success = false,
-                    Warning = true,
-                    Message = $"Ruang disk untuk folder backup hampir habis. Tersedia {FormatSize(drive.AvailableFreeSpace)}."
-                };
-            }
+                throw new IOException("Ruang disk untuk folder backup hampir habis.");
 
             var target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}.db");
-
+            if (File.Exists(target))
+                target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
+            staging = target + ".partial-" + Guid.NewGuid().ToString("N");
             using (var source = Db.Open())
-            using (var destination = new SqliteConnection($"Data Source={target};Pooling=False"))
+            using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = staging, Pooling = false }.ToString()))
             {
                 destination.Open();
                 source.BackupDatabase(destination);
             }
-
-            _settings.BackupLastDate = DateTime.Today.ToString("yyyy-MM-dd");
-            var pruned = PruneOldBackups(folder, target);
-
-            var percent = quotaBytes == 0 ? 0 : (double)(used + databaseSize) / quotaBytes * 100;
+            var validation = new RestoreService().Validate(staging);
+            if (!validation.IsValid) throw new InvalidOperationException("Backup tidak valid: " + validation.Message);
+            // Account for growth during the snapshot and use the actual output size.
+            used = GetFolderSize(folder) - new FileInfo(staging).Length;
+            var actualSize = new FileInfo(staging).Length;
+            if (used > quotaBytes || actualSize > quotaBytes - used)
+                throw new IOException("Hasil backup melebihi kuota. Tambah kuota atau pindahkan backup lama.");
+            File.Move(staging, target); // Never overwrite a previous recovery point.
+            staging = null;
+            published = target;
+            pruned += PruneOldBackups(folder, target);
+            used = GetFolderSize(folder);
+            var percent = (double)used / quotaBytes * 100;
             var message = $"Backup tersimpan: {target}";
+            var warning = percent >= 80;
+            try { _settings.BackupLastDate = DateTime.Today.ToString("yyyy-MM-dd"); }
+            catch (Exception ex)
+            {
+                warning = true;
+                AppLog.Error("backup", "Backup tersimpan tetapi status harian gagal disimpan", ex);
+                message += "\nStatus backup harian gagal disimpan; backup berikutnya dapat dijalankan ulang.";
+            }
             if (pruned > 0)
                 message += $"\n{pruned:N0} backup lama dihapus sesuai retensi {_settings.BackupRetentionDays:N0} hari.";
-            if (warning || percent >= 80)
-            {
-                message += $"\n\nPerhatian: ruang backup sudah terpakai {percent:N0}% dari batas " +
-                           $"{_settings.BackupQuotaGb:N0} GB. Hapus atau pindahkan backup lama.";
-            }
-
-            Audit("backup.success", target +
-                (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
-
-            return new BackupResult
-            {
-                Performed = true,
-                Success = true,
-                Warning = warning || percent >= 80,
-                Message = message
-            };
+            if (percent >= 80)
+                message += $"\n\nPerhatian: ruang backup sudah terpakai {percent:N0}%. Pindahkan backup lama atau tambah kuota.";
+            Audit("backup.success", target + (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
+            return new BackupResult { Performed = true, Success = true, Warning = warning, Message = message };
         }
         catch (Exception ex)
         {
+            if (published is not null)
+            {
+                AppLog.Error("backup", "Backup tersimpan; pencatatan setelah backup gagal", ex);
+                Audit("backup.success", published + " (pencatatan lanjutan gagal)");
+                return new BackupResult { Performed = true, Success = true, Warning = true,
+                    Message = $"Backup tersimpan: {published}\nPencatatan lanjutan gagal: {ex.Message}" };
+            }
             AppLog.Error("backup", "Backup gagal", ex);
             Audit("backup.failed", ex.Message);
-            return new BackupResult
+            return new BackupResult { Success = false, Warning = true, Message = "Backup gagal: " + ex.Message };
+        }
+        finally
+        {
+            if (staging is not null)
             {
-                Performed = false,
-                Success = false,
-                Warning = true,
-                Message = "Backup gagal: " + ex.Message
-            };
+                try { File.Delete(staging); }
+                catch (Exception ex) { AppLog.Error("backup", "File backup parsial gagal dibersihkan", ex); }
+            }
         }
     }
 
-    private int PruneOldBackups(string folder, string currentFile)
+    private static DateTime? BackupDate(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        if (!name.StartsWith("pos-", StringComparison.Ordinal) ||
+            (name.Length != 19 && (name.Length != 52 || name[19] != '-' ||
+                !Guid.TryParseExact(name[20..], "N", out _)))) return null;
+        return DateTime.TryParseExact(name.Substring(4, 15), "yyyyMMdd-HHmmss",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp) ? stamp : null;
+    }
+
+    private int PruneOldBackups(string folder, string? currentFile = null)
     {
         if (!_settings.BackupRetentionEnabled) return 0;
-
-        var days = Math.Clamp(_settings.BackupRetentionDays, 1, 3650);
-        var cutoff = DateTime.Now.Date.AddDays(-days);
-        var deleted = 0;
-        IEnumerable<string> files;
         try
         {
-            files = Directory.EnumerateFiles(folder, "pos-*.db");
+            var files = Directory.GetFiles(folder, "pos-*.db")
+                .Where(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0)
+                .Select(f => (Path: f, Date: BackupDate(f))).Where(f => f.Date.HasValue)
+                .OrderByDescending(f => f.Date).ThenByDescending(f => File.GetLastWriteTimeUtc(f.Path)).ToArray();
+            var protectedFile = currentFile ?? files.FirstOrDefault(f => new RestoreService().Validate(f.Path).IsValid).Path;
+            if (protectedFile is null) return 0; // No validated recovery point: do not delete anything.
+            var newest = files.FirstOrDefault().Path;
+            var cutoff = DateTime.Today.AddDays(-Math.Clamp(_settings.BackupRetentionDays, 1, 3650));
+            var deleted = 0;
+            foreach (var file in files)
+            {
+                if (file.Date >= cutoff || string.Equals(file.Path, protectedFile, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(file.Path, newest, StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(file.Path); deleted++; }
+                catch (Exception ex) { AppLog.Error("backup", "Retensi gagal menghapus " + file.Path, ex); }
+            }
+            return deleted;
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Error("backup", "Retensi backup gagal", ex);
             return 0;
         }
+    }
 
-        foreach (var file in files)
-        {
-            if (string.Equals(file, currentFile, StringComparison.OrdinalIgnoreCase)) continue;
-            try
-            {
-                var name = Path.GetFileNameWithoutExtension(file);
-                var stamp = DateTime.MinValue;
-                var parsed = name.Length == 19 &&
-                             DateTime.TryParseExact(name.Substring(4), "yyyyMMdd-HHmmss",
-                                 CultureInfo.InvariantCulture, DateTimeStyles.None, out stamp);
-                var created = parsed ? stamp : File.GetLastWriteTime(file);
-                if (created >= cutoff) continue;
-                File.Delete(file);
-                deleted++;
-            }
-            catch
-            {
-                // File sedang dipakai atau tidak dapat dihapus; biarkan untuk percobaan berikutnya.
-            }
-        }
-        return deleted;
+    private long QuotaBytes()
+    {
+        var quota = _settings.BackupQuotaGb;
+        if (quota < 1 || quota > MaxQuotaGb)
+            throw new InvalidOperationException($"Kuota backup harus 1 sampai {MaxQuotaGb} GB.");
+        return quota * 1024L * 1024L * 1024L;
     }
 
     private void Audit(string action, string detail)
@@ -174,7 +192,7 @@ public sealed class BackupService
 
     public (double Percent, long UsedBytes, long QuotaBytes) GetUsage()
     {
-        var quota = Math.Max(1, _settings.BackupQuotaGb) * 1024L * 1024L * 1024L;
+        var quota = Math.Clamp(_settings.BackupQuotaGb, 1, MaxQuotaGb) * 1024L * 1024L * 1024L;
         long used = 0;
         try
         {

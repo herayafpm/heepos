@@ -261,7 +261,8 @@ diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5
 - Backup harian dibuat saat aplikasi dibuka, dicek ulang setiap 30 menit selama aplikasi terbuka,
   dan dicoba sekali lagi saat aplikasi ditutup. Satu hari hanya membuat satu backup otomatis.
 - Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**.
-- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Hanya file yang lebih lama dari batas hari yang dihapus; backup terbaru selalu disimpan.
+- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Pada source setelah kandidat 1.2.1, retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
+- Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal harian dengan pemeriksaan tiap 30 menit memberi jeda hingga sekitar 24 jam 30 menit saat aplikasi dan backup sehat; kegagalan backup dapat memperpanjang jeda. Tentukan kebutuhan interval lebih pendek sebelum digunakan di toko.
 - Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
 - Arahkan folder backup ke drive/disk terpisah bila memungkinkan.
 - **Pulihkan dari aplikasi:** buka **Pengaturan → Backup → Pulihkan dari Backup**, pilih file `.db`.

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -274,10 +275,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         {
             if (string.IsNullOrWhiteSpace(StoreName))
                 throw new InvalidOperationException("Nama toko wajib diisi.");
-            _settings.StoreName = StoreName.Trim();
-            _settings.StoreAddress = StoreAddress.Trim();
-            _settings.StorePhone = StorePhone.Trim();
-            _settings.AddAudit("settings.saved", "Identitas toko diperbarui");
+            _settings.SetMany([("store.name", StoreName.Trim()), ("store.address", StoreAddress.Trim()),
+                ("store.phone", StorePhone.Trim())], "Identitas toko diperbarui");
             Status = "Identitas toko disimpan.";
         }
         catch (Exception ex)
@@ -296,22 +295,21 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        _settings.TaxEnabled = TaxEnabled;
-        _settings.TaxRate = rate;
-        _settings.TaxIncluded = TaxIncluded;
-        _settings.AddAudit("settings.saved", "Pengaturan pajak diperbarui");
+        _settings.SetMany([("tax.enabled", TaxEnabled), ("tax.rate", rate),
+            ("tax.included", TaxIncluded)], "Pengaturan pajak diperbarui");
         Status = "Pengaturan pajak disimpan.";
     }
 
     private void SaveReceipt()
     {
         if (!_dialogs.RequireOwner()) return;
-        _settings.ReceiptProfile = ReceiptProfile;
-        if (int.TryParse(ReceiptCustomWidth, out var width) && width is >= 40 and <= 300)
-            _settings.ReceiptCustomWidthMm = width;
-        _settings.ReceiptFooter = ReceiptFooter;
-        _settings.AutoPrint = AutoPrint;
-        _settings.AddAudit("settings.saved", "Pengaturan struk diperbarui");
+        if (!int.TryParse(ReceiptCustomWidth, out var width) || width is < 40 or > 300)
+        {
+            _dialogs.Error("Lebar struk harus 40 sampai 300 mm.", "Struk");
+            return;
+        }
+        _settings.SetMany([("receipt.profile", ReceiptProfile), ("receipt.custom_width_mm", width),
+            ("receipt.footer", ReceiptFooter), ("receipt.auto_print", AutoPrint)], "Pengaturan struk diperbarui");
         Status = "Pengaturan struk disimpan.";
     }
 
@@ -388,11 +386,15 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void SaveBackupSettings()
     {
-        if (!string.IsNullOrWhiteSpace(BackupFolder)) _settings.BackupFolder = BackupFolder;
-        if (long.TryParse(BackupQuota, out var quota) && quota > 0) _settings.BackupQuotaGb = quota;
-        _settings.BackupRetentionEnabled = BackupRetentionEnabled;
-        if (int.TryParse(BackupRetentionDays, out var days) && days is >= 1 and <= 3650)
-            _settings.BackupRetentionDays = days;
+        if (string.IsNullOrWhiteSpace(BackupFolder))
+            throw new InvalidOperationException("Folder backup wajib diisi.");
+        if (!long.TryParse(BackupQuota, out var quota) || quota < 1 || quota > BackupService.MaxQuotaGb)
+            throw new InvalidOperationException($"Kuota backup harus 1 sampai {BackupService.MaxQuotaGb} GB.");
+        if (!int.TryParse(BackupRetentionDays, out var days) || days is < 1 or > 3650)
+            throw new InvalidOperationException("Retensi backup harus 1 sampai 3650 hari.");
+        _settings.SetMany([("backup.folder", BackupFolder.Trim()), ("backup.quota_gb", quota),
+            ("backup.retention_enabled", BackupRetentionEnabled), ("backup.retention_days", days)],
+            "Pengaturan backup diperbarui");
     }
 
     private void UpdateBackupUsage()
@@ -412,13 +414,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        _settings.CashEnabled = CashEnabled;
-        _settings.QrisEnabled = QrisEnabled;
-        _settings.TransferEnabled = TransferEnabled;
-        _settings.PaymentAccounts = Accounts
-            .Where(a => !string.IsNullOrWhiteSpace(a.AccountNumber))
-            .ToList();
-        _settings.AddAudit("settings.saved", "Metode pembayaran diperbarui");
+        _settings.SetMany([("payment.cash", CashEnabled), ("payment.qris", QrisEnabled),
+            ("payment.transfer", TransferEnabled), ("transfer.accounts", JsonSerializer.Serialize(Accounts
+                .Where(a => !string.IsNullOrWhiteSpace(a.AccountNumber)).ToList()))],
+            "Metode pembayaran diperbarui");
         Status = "Metode pembayaran disimpan.";
     }
 
@@ -476,8 +475,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
                 "Uji pembayaran dengan nominal kecil sebelum dipakai di toko." + dynamicWarning,
                 "Simpan QRIS")) return;
 
-        _settings.QrisPayload = validation.Payload;
-        _settings.QrisMerchant = validation.MerchantName;
+        _settings.SetMany([("qris.payload", validation.Payload), ("qris.merchant", validation.MerchantName)],
+            "QRIS diperbarui");
         QrisPaste = "";
         Refresh();
         Status = "QRIS disimpan. Uji dulu dengan aplikasi pembayaran.";
@@ -487,8 +486,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     {
         if (!_dialogs.RequireOwner()) return;
         if (!_dialogs.Confirm("Hapus QRIS tersimpan?", "QRIS")) return;
-        _settings.QrisPayload = "";
-        _settings.QrisMerchant = "";
+        _settings.SetMany([("qris.payload", ""), ("qris.merchant", "")], "QRIS dihapus");
         Refresh();
         Status = "QRIS dihapus.";
     }
@@ -679,8 +677,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void SaveUpdateSettings()
     {
-        if (!string.IsNullOrWhiteSpace(UpdateSource)) _settings.UpdateSourceFolder = UpdateSource.Trim();
-        _settings.UpdateAutoCheck = UpdateAutoCheck;
+        _settings.SetMany([("update.source", UpdateSource.Trim()), ("update.auto_check", UpdateAutoCheck)],
+            "Pengaturan pembaruan diperbarui");
     }
 
     private void CheckUpdate()

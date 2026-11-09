@@ -27,14 +27,17 @@ public sealed class AuthService
 
     public void SetPin(string pin)
     {
+        _settings.SetMany([("pin.hash", BuildPinHash(pin)), ("pin.failed_count", 0), ("pin.locked_until", "")]);
+    }
+
+    private string BuildPinHash(string pin)
+    {
         if (!ValidatePinFormat(pin))
             throw new InvalidOperationException("PIN harus terdiri dari 4 sampai 8 angka.");
-
         var salt = RandomNumberGenerator.GetBytes(16);
         var hash = Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(pin), salt, Pbkdf2Iterations, HashAlgorithmName.SHA256, 32);
-        _settings.PinHash = $"v1${Pbkdf2Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
-        ResetPinFailures();
+        return $"v1${Pbkdf2Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
 
     public int PinAttemptsLeft => Math.Max(0, MaxPinAttempts - _settings.PinFailedCount);
@@ -49,8 +52,7 @@ public sealed class AuthService
 
     public void ResetPinFailures()
     {
-        _settings.PinFailedCount = 0;
-        _settings.PinLockedUntil = "";
+        _settings.SetMany([("pin.failed_count", 0), ("pin.locked_until", "")]);
     }
 
     public bool VerifyPin(string pin)
@@ -84,11 +86,11 @@ public sealed class AuthService
         }
 
         var failed = _settings.PinFailedCount + 1;
-        _settings.PinFailedCount = failed;
+        var lockedUntil = failed >= MaxPinAttempts ? Db.Iso(DateTime.Now.Add(PinLockDuration)) : "";
+        _settings.SetMany([("pin.failed_count", failed), ("pin.locked_until", lockedUntil)]);
         if (failed >= MaxPinAttempts)
         {
             var until = DateTime.Now.Add(PinLockDuration);
-            _settings.PinLockedUntil = Db.Iso(until);
             Audit("pin.failed",
                 $"PIN salah {failed} kali. PIN dikunci sampai {until:HH:mm:ss}.");
         }
@@ -115,8 +117,7 @@ public sealed class AuthService
     public void SetTotpSecret(string secret)
     {
         var protectedValue = ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), null, DataProtectionScope.CurrentUser);
-        _settings.Set("totp.secret", Convert.ToBase64String(protectedValue));
-        _settings.Set("totp.last_step", "");
+        _settings.SetMany([("totp.secret", Convert.ToBase64String(protectedValue)), ("totp.last_step", "")]);
     }
 
     public string? GetTotpSecret()
@@ -154,10 +155,10 @@ public sealed class AuthService
         if (!ValidateEnrollmentCode(totpSecret, confirmCode))
             throw new InvalidOperationException("Kode authenticator tidak valid.");
 
-        SetPin(pin);
-        SetTotpSecret(totpSecret);
-        _settings.PinEnabled = true;
-        _settings.AddAudit("pin.enabled", "PIN dan authenticator diaktifkan");
+        var protectedSecret = ProtectedData.Protect(Encoding.UTF8.GetBytes(totpSecret), null, DataProtectionScope.CurrentUser);
+        _settings.SetMany([("pin.hash", BuildPinHash(pin)), ("pin.failed_count", 0), ("pin.locked_until", ""),
+            ("totp.secret", Convert.ToBase64String(protectedSecret)), ("totp.last_step", ""), ("pin.enabled", true)],
+            "PIN dan authenticator diaktifkan", "pin.enabled");
     }
 
     public void ResetPinWithTotp(string code, string newPin)
@@ -181,11 +182,9 @@ public sealed class AuthService
 
     public void DisablePin()
     {
-        _settings.PinEnabled = false;
-        _settings.PinHash = "";
-        _settings.Set("totp.secret", "");
-        _settings.Set("totp.last_step", "");
-        _settings.AddAudit("pin.disabled", "PIN dinonaktifkan");
+        _settings.SetMany([("pin.enabled", false), ("pin.hash", ""), ("totp.secret", ""),
+            ("totp.last_step", ""), ("pin.failed_count", 0), ("pin.locked_until", "")],
+            "PIN dinonaktifkan", "pin.disabled");
     }
 
     public string CreateSupportRequest()
@@ -194,8 +193,7 @@ public sealed class AuthService
             throw new InvalidOperationException("Kunci publik bantuan tidak tersedia di aplikasi ini.");
 
         var nonce = SupportTokenService.Base64UrlEncode(RandomNumberGenerator.GetBytes(18));
-        _settings.Set("support.nonce", nonce);
-        _settings.Set("support.nonce_at", Db.Iso(DateTime.Now));
+        _settings.SetMany([("support.nonce", nonce), ("support.nonce_at", Db.Iso(DateTime.Now))]);
         return SupportTokenService.CreateRequestCode(_settings.InstallId, nonce);
     }
 
@@ -206,9 +204,8 @@ public sealed class AuthService
         var result = _supportTokens.Verify(token, _settings.InstallId, PendingSupportNonce);
         if (result.Success)
         {
-            _settings.Set("support.nonce", "");
-            _settings.Set("support.nonce_at", "");
-            Audit("pin.reset.support", "Token bantuan reset PIN diverifikasi");
+            _settings.SetMany([("support.nonce", ""), ("support.nonce_at", "")],
+                "Token bantuan reset PIN diverifikasi", "pin.reset.support");
         }
         return result;
     }

@@ -25,7 +25,9 @@ public sealed class SettingsRepository
     }
 
     public string Get(string key, string fallback = "")
-        => _cache.TryGetValue(key, out var value) ? value : fallback;
+    {
+        lock (_lock) return _cache.TryGetValue(key, out var value) ? value : fallback;
+    }
 
     public bool GetBool(string key, bool fallback = false)
         => bool.TryParse(Get(key), out var value) ? value : fallback;
@@ -37,20 +39,47 @@ public sealed class SettingsRepository
         => decimal.TryParse(Get(key), System.Globalization.NumberStyles.Any,
             System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : fallback;
 
-    public void Set(string key, string value)
+    public void Set(string key, string value) => SetMany([(key, value)]);
+
+    // Persist the entire group (and optional audit) before publishing any cache changes.
+    public void SetMany((string Key, object Value)[] values, string? auditDetail = null,
+        string auditAction = "settings.saved")
     {
+        var entries = values.Select(v => (v.Key, Value: v.Value switch
+        {
+            bool flag => flag ? "true" : "false",
+            IFormattable number => number.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+            string text => text,
+            _ => throw new ArgumentException("Nilai pengaturan tidak didukung.")
+        })).ToArray();
         lock (_lock)
         {
-            _cache[key] = value;
             using var conn = Db.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                INSERT INTO settings(key, value) VALUES($k, $v)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
-                """;
-            cmd.AddParam("$k", key);
-            cmd.AddParam("$v", value);
-            cmd.ExecuteNonQuery();
+            using var tx = conn.BeginTransaction();
+            foreach (var entry in entries)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO settings(key, value) VALUES($k, $v)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                    """;
+                cmd.AddParam("$k", entry.Key);
+                cmd.AddParam("$v", entry.Value);
+                cmd.ExecuteNonQuery();
+            }
+            if (auditDetail is not null)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "INSERT INTO audit_logs(action, detail, created_at) VALUES($a, $d, $c)";
+                cmd.AddParam("$a", auditAction);
+                cmd.AddParam("$d", auditDetail);
+                cmd.AddParam("$c", Db.Iso(DateTime.Now));
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+            foreach (var entry in entries) _cache[entry.Key] = entry.Value;
         }
     }
 
