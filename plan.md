@@ -131,8 +131,10 @@ ke data toko aktif untuk menggantikan pengujian PC/VM bersih.
 - [x] Konfigurasi CI Windows untuk locked restore, build Release dengan warning sebagai error,
   dan smoke test STA; load test opsional lewat workflow_dispatch. SDK 10.0.403, action SHA,
   feed NuGet dan empat dependency lock dipatok; lock mencakup target publish win-x64.
-- [ ] Verifikasi run CI pertama setelah push; pemisahan domain dari ViewModel/repository besar
-  dan reproduksibilitas artefak installer bertanda tangan masih pekerjaan lanjutan.
+- [ ] CI remote belum terverifikasi: run 42636528980 ditolak sebelum job mulai karena
+  anggaran GitHub Actions membatasi penggunaan. Setelah batas akun diselesaikan, jalankan
+  ulang run tersebut. Pemisahan domain dari ViewModel/repository besar dan reproduksibilitas
+  artefak installer bertanda tangan masih pekerjaan lanjutan.
 - [ ] Model perlindungan database/backup lokal dan akses file.
 
 Verifikasi source skema 5: 266 pemeriksaan lulus melalui runner PowerShell STA,
@@ -210,5 +212,10 @@ Installer 1.2.1 belum diperbarui dan masih memakai skema 4.
 Verifikasi lokal tombol Tambah/audit/CI: 375 pemeriksaan Release lulus melalui runner
 STA FromMemory. Locked restore dan build Release dengan ContinuousIntegrationBuild=true
 lulus tanpa warning/error. Uji beban 10.000 produk / 50.000 transaksi juga lulus.
-Workflow, SDK pin dan empat dependency lock sudah diperiksa; hasil remote CI akan
-tercatat setelah push. Installer kandidat 1.2.1 belum dibangun ulang.
+Workflow, SDK pin dan empat dependency lock sudah diperiksa, termasuk locked restore
+self-contained win-x64 untuk aplikasi dan mesin restore. Remote CI pada commit 704285b
+belum menjalankan satu langkah pun: GitHub melaporkan "The job was not started because
+an Actions budget is preventing further use." Run:
+https://github.com/herayafpm/heepos/actions/runs/42636528980
+Ini hambatan anggaran akun, bukan hasil pengujian runner. CI tidak dinyatakan lulus.
+Installer kandidat 1.2.1 belum dibangun ulang.
