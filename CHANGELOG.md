@@ -1,5 +1,21 @@
 # Riwayat Perubahan
 
+## [1.2.1] - 09 November 2026
+
+Kandidat rilis; pengujian hardware dan pemasangan pada PC/VM bersih masih terbuka.
+
+### Diperbaiki
+- Validasi diskon/qty dan pembayaran, kembalian split, refund kumulatif, pembalikan poin member, serta laporan setelah retur.
+- Form opname, proteksi PIN pada operasi sensitif, dan pencatatan batch FEFO dengan pemulihan batch asal saat retur/void.
+- Restore aplikasi dan installer memakai validator/migrasi salinan yang sama, penguncian akses dan penggantian atomik dengan cadangan data lama.
+- Updater mewajibkan manifest RSA-PSS dan SHA256, memverifikasi staging, membatasi nama paket, dan menunggu proses aplikasi keluar.
+
+### Kompatibilitas
+- Skema database 4; backup otomatis sebelum migrasi. Database baru tidak dapat dibuka dengan binary lama skema 2/3.
+- Tanggal batch historis yang hilang tetap ditandai belum diketahui. Koreksi finansial historis tidak dilakukan massal otomatis.
+- Pembaruan perlu installer, update.json dan update.json.sig; signature manifest tidak menggantikan code signing Windows.
+
+
 ## [1.2.0] - 09 November 2026
 
 ### Ditambahkan

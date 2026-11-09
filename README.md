@@ -86,7 +86,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.0.exe
+installer\output\HeePOS-Setup-1.2.1.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -96,7 +96,7 @@ dicadangkan otomatis ke `%LOCALAPPDATA%\HeePOS\sebelum-restore-*` sebelum digant
 Instalasi senyap dengan restore:
 
 ```powershell
-.\HeePOS-Setup-1.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.2.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -119,7 +119,7 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.0**. Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.1** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
@@ -141,7 +141,7 @@ Langkah pemakaian:
 
 Catatan:
 
-- `sha256` sangat disarankan. Jika diisi, file dengan checksum berbeda akan ditolak.
+- `sha256` dan `update.json.sig` wajib; checksum/signature yang tidak cocok ditolak.
 - Versi baru harus lebih tinggi daripada versi terpasang (misalnya `1.2.0` menjadi `1.2.1`).
 - Pemeriksaan otomatis saat aplikasi dibuka dapat dimatikan di tab Tentang.
 - Installer dan aplikasi belum ditandatangani. Jika **Smart App Control** aktif, Windows dapat
@@ -264,7 +264,7 @@ diperiksa dari barang fisik. Binary lama tidak dapat membuka database skema 4.
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.0.exe`, pilih file backup `.db` pada
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.1.exe`, pilih file backup `.db` pada
   halaman **Pulihkan Data**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
   `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.
@@ -288,7 +288,7 @@ adalah keputusan keamanan yang perlu disadari.
 
 ## Status pengujian
 
-**Sudah diuji otomatis (133 pemeriksaan):** format tanggal dan versi skema database, produk, kategori,
+**Cakupan pengujian otomatis (jumlah aktual dicetak smoke runner):** format tanggal dan versi skema database, produk, kategori,
 stok masuk, biaya rata-rata, batch kedaluwarsa, penjualan, pengurangan stok, retur, void, laporan,
 ekspor/impor Excel, PIN dan penguncian PIN, TOTP, token bantuan, QRIS (validasi, nominal, CRC, decode
 gambar), backup dan retensi backup, audit aktivitas, validasi/pemulihan database, penjadwalan backup,
@@ -394,7 +394,7 @@ tools/SupportKey         Kunci privat/publik bantuan (PRIVAT - jangan dibagikan)
 dotnet run --project tests/SmokeTest/SmokeTest.csproj
 ```
 
-Saat ini terdapat **133 pemeriksaan** untuk logika inti, QRIS, PIN/TOTP dan penguncian PIN, penjualan,
+Smoke suite mencakup pemeriksaan untuk logika inti, QRIS, PIN/TOTP dan penguncian PIN, penjualan,
 retur, laporan, ekspor/impor Excel (termasuk kasus tepi), pemasok/purchase order, stok opname,
 member/poin, split payment, kas/drawer, backup dan retensi, audit aktivitas, migrasi/versi skema,
 validasi/pemulihan database, integritas, log aplikasi, pembaruan/checksum, penjadwalan backup,

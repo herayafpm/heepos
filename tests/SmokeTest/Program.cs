@@ -17,6 +17,7 @@ namespace SmokeTest;
 internal static class Program
 {
     private static int _failures;
+    private static int _checks;
 
     [STAThread]
     private static int Main(string[] args)
@@ -99,6 +100,7 @@ internal static class Program
         }
 
         Console.WriteLine();
+        Console.WriteLine($"Pemeriksaan dijalankan: {_checks}");
         Console.WriteLine(_failures == 0 ? "SEMUA TES LULUS" : $"{_failures} TES GAGAL");
         return _failures == 0 ? 0 : 1;
     }
@@ -772,7 +774,7 @@ internal static class Program
         using var migrated = Db.Open();
         using var check = migrated.CreateCommand();
         check.CommandText = "SELECT value FROM settings WHERE key='test.migration'";
-        Check("Migrasi v2 ke v3 mempertahankan data", Db.GetSchemaVersion() == Db.CurrentSchemaVersion &&
+        Check("Migrasi v2 ke skema terkini mempertahankan data", Db.GetSchemaVersion() == Db.CurrentSchemaVersion &&
             check.ExecuteScalar()?.ToString() == "preserved", "migrasi member");
         check.CommandText = "SELECT COUNT(*) FROM member_sale_reversals";
         Check("Ledger pembalikan tersedia setelah migrasi", Convert.ToInt64(check.ExecuteScalar()) == 0, "ledger awal");
@@ -1410,7 +1412,7 @@ internal static class Program
         using var signingKey = RSA.Create(2048);
         var folder = Path.Combine(temp, "update-src");
         Directory.CreateDirectory(folder);
-        var installer = Path.Combine(folder, "HeePOS-Setup-1.2.1.exe");
+        var installer = Path.Combine(folder, "HeePOS-Setup-1.2.2.exe");
         File.WriteAllBytes(installer, new byte[] { 1, 2, 3, 4, 5 });
         var sha = UpdateService.ComputeSha256(installer);
 
@@ -1428,16 +1430,16 @@ internal static class Program
         }
 
         var service = new UpdateService(settings, signingKey.ExportSubjectPublicKeyInfoPem());
-        WriteManifest("1.2.1", sha);
+        WriteManifest("1.2.2", sha);
         var available = service.Check(folder);
         Check("Pembaruan baru terdeteksi", available.Success && available.Available, available.Message);
-        Check("Versi pembaruan terbaca", available.NewVersion == "1.2.1", available.NewVersion);
+        Check("Versi pembaruan terbaca", available.NewVersion == "1.2.2", available.NewVersion);
         Check("Lokasi installer pembaruan",
             string.Equals(available.InstallerPath, Path.GetFullPath(installer), StringComparison.OrdinalIgnoreCase),
             available.InstallerPath);
         Check("Checksum pembaruan tersimpan", available.Sha256 == sha, available.Sha256);
 
-        WriteManifest("1.2.0", sha);
+        WriteManifest(AppInfo.Version, sha);
         var same = service.Check(folder);
         Check("Versi sama tidak dianggap pembaruan", same.Success && !same.Available, same.Message);
 
@@ -1458,7 +1460,7 @@ internal static class Program
 
         var empty = service.Check(Path.Combine(temp, "folder-tidak-ada"));
         Check("Folder pembaruan hilang ditolak", !empty.Success, empty.Message);
-        WriteManifest("1.2.1", sha);
+        WriteManifest("1.2.2", sha);
         var staged = service.StageVerifiedPackage(available);
         Check("Salinan paket bertanda tangan diverifikasi sebelum pemasangan", UpdateService.ComputeSha256(staged) == sha, staged);
         File.Delete(staged); Directory.Delete(Path.GetDirectoryName(staged)!);
@@ -1469,29 +1471,29 @@ internal static class Program
         File.WriteAllBytes(installer, new byte[] { 1, 2, 3, 4, 5 });
         File.Delete(Path.Combine(folder, "update.json.sig"));
         Check("Manifest tanpa tanda tangan ditolak", !service.Check(folder).Success, "unsigned");
-        WriteManifest("1.2.1", sha);
+        WriteManifest("1.2.2", sha);
         File.AppendAllText(Path.Combine(folder, "update.json"), " ");
         Check("Manifest berubah ditolak", !service.Check(folder).Success, "tampered");
-        WriteManifest("1.2.1", sha);
+        WriteManifest("1.2.2", sha);
         Check("Kunci pengujian tidak dipercaya aplikasi produksi", !new UpdateService(settings).Check(folder).Success, "wrong key");
         foreach (var file in new[] { "../update-src-evil/setup.exe", "..\\setup.exe", @"C:\setup.exe", "setup.exe:payload", "sub/setup.exe" })
         {
-            WriteManifest("1.2.1", sha, file);
+            WriteManifest("1.2.2", sha, file);
             Check("Path installer keluar folder ditolak", !service.Check(folder).Success, file);
         }
-        WriteManifest("1.2.1", "");
+        WriteManifest("1.2.2", "");
         Check("Checksum tetap wajib walaupun manifest ditandatangani", !service.Check(folder).Success, "missing hash");
         var forgedRejected = false;
         try { service.StageVerifiedPackage(new UpdateCheckResult { Success = true, Available = true, InstallerPath = installer,
-            NewVersion = "1.2.1", Sha256 = sha }); } catch (Exception) { forgedRejected = true; }
+            NewVersion = "1.2.2", Sha256 = sha }); } catch (Exception) { forgedRejected = true; }
         Check("Hasil pemeriksaan palsu tidak melewati verifikasi staging", forgedRejected, "forged result");
     }
 
     private static void TestChangelog()
     {
-        Check("Versi aplikasi terpusat", AppInfo.Version == "1.2.0", AppInfo.Version);
+        Check("Versi aplikasi terpusat", AppInfo.Version == "1.2.1", AppInfo.Version);
         var changelog = AppInfo.GetChangelog();
-        Check("Changelog terbaca", changelog.Contains("Riwayat Perubahan") && changelog.Contains("1.2.0"),
+        Check("Changelog terbaca", changelog.Contains("Riwayat Perubahan") && changelog.Contains("1.2.1"),
             changelog.Length.ToString());
     }
 
@@ -1627,6 +1629,7 @@ internal static class Program
 
     private static void Check(string name, bool ok, string detail)
     {
+        _checks++;
         if (ok)
         {
             Console.WriteLine("PASS  " + name);

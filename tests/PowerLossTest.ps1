@@ -136,7 +136,7 @@ function Invoke-CrashTest([string]$mode, [string]$saleNumber, [string]$name) {
         "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $worker,
         "-PublishDir", $PublishDir, "-DbPath", $db, "-Marker", $marker,
         "-Mode", $mode, "-SaleNumber", $saleNumber
-    ) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    ) -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 
     $ready = $false
     for ($i = 0; $i -lt 100; $i++) {
@@ -188,7 +188,13 @@ if ($failures -eq 0) {
 }
 
 if (-not $Keep) {
-    Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
+    $resolvedTestRoot = [IO.Path]::GetFullPath($temp)
+    $expectedTempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+    if (-not $resolvedTestRoot.StartsWith($expectedTempRoot, [StringComparison]::OrdinalIgnoreCase) -or
+        -not ([IO.Path]::GetFileName($resolvedTestRoot)).StartsWith('heepos-powerloss-')) {
+        throw "Folder uji berada di luar direktori sementara yang diharapkan."
+    }
+    Remove-Item -LiteralPath $resolvedTestRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 exit $(if ($failures -eq 0) { 0 } else { 1 })

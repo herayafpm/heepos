@@ -3,7 +3,7 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #endif
 #define MyAppPublisher "HeePOS"
 #define MyAppExeName "HeePOS.exe"

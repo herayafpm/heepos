@@ -1,4 +1,4 @@
-HEEPOS 1.2.0 - SELESAI DIPASANG
+HEEPOS 1.2.1 - SELESAI DIPASANG
 
 Aplikasi terpasang di:
   %LOCALAPPDATA%\Programs\HeePOS
