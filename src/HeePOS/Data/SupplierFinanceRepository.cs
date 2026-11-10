@@ -11,7 +11,8 @@ public sealed class SupplierFinanceRepository
         SELECT i.*,s.name supplier_name,COALESCE(po.number,'') po_number,
             COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE invoice_id=i.id),0) paid,
             COALESCE((SELECT SUM(total) FROM supplier_returns WHERE invoice_id=i.id),0) returned,
-            COALESCE((SELECT SUM(refund_amount) FROM supplier_returns WHERE invoice_id=i.id),0) refunded
+            COALESCE((SELECT SUM(refund_amount) FROM supplier_returns WHERE invoice_id=i.id),0) +
+            COALESCE((SELECT SUM(amount) FROM supplier_refund_receipts WHERE invoice_id=i.id),0) refunded
         FROM supplier_invoices i JOIN suppliers s ON s.id=i.supplier_id
         LEFT JOIN purchase_orders po ON po.id=i.purchase_order_id
         """;
@@ -22,7 +23,7 @@ public sealed class SupplierFinanceRepository
         cmd.CommandText = $"""
             SELECT * FROM ({InvoiceSelect})
             WHERE ($q='' OR instr(lower(supplier_name || ' ' || number || ' ' || supplier_reference || ' ' || po_number),lower($q))>0)
-                AND ($unpaid=0 OR total-returned-paid+refunded>0)
+                AND ($unpaid=0 OR total-returned-paid+refunded<>0)
             ORDER BY due_date,id LIMIT 101 OFFSET $offset
             """;
         cmd.AddParam("$q", query.Trim()); cmd.AddParam("$unpaid", unpaidOnly ? 1 : 0); cmd.AddParam("$offset", Math.Max(0,offset));
@@ -110,7 +111,7 @@ public sealed class SupplierFinanceRepository
     public void Return(long invoiceId, IReadOnlyList<SupplierReturnRequest> requests, string refundMethod, string note, string refundReference = "", long? expectedBalance = null)
     {
         if (requests.Count==0 || requests.Any(i=>i.Qty<=0) || requests.Select(i=>i.ReceiptItemId).Distinct().Count()!=requests.Count ||
-            string.IsNullOrWhiteSpace(note) || note.Trim().Length>1000 || refundMethod is not ("Tunai" or "Transfer"))
+            string.IsNullOrWhiteSpace(note) || note.Trim().Length>1000 || refundMethod is not ("Tunai" or "Transfer" or "Belum diterima"))
             throw new InvalidOperationException("Isi barang retur, alasan (maksimal 1000 karakter), dan metode pengembalian dana.");
         using var conn=Db.Open(); using var tx=conn.BeginTransaction();
         var invoice=GetInvoice(conn,tx,invoiceId); var available=GetReturnLines(conn,tx,invoiceId);
@@ -128,6 +129,7 @@ public sealed class SupplierFinanceRepository
         if (refund>0 && refundMethod=="Transfer" && string.IsNullOrWhiteSpace(refundReference))
             throw new InvalidOperationException("Isi referensi refund transfer yang telah diterima.");
         if (refundReference.Length>200) throw new InvalidOperationException("Referensi refund maksimal 200 karakter.");
+        if (refundMethod == "Belum diterima") refund = 0;
         var returnNote = note.Trim() + (string.IsNullOrWhiteSpace(refundReference) ? "" : " · Referensi refund: " + refundReference.Trim());
         var now=Db.Iso(DateTime.Now); var number=DocumentNumbers.Next(conn,tx,"PR",DateTime.Now);
         long? shift=refund>0 ? CashMovement(conn,tx,refundMethod,refund,"Refund pemasok · "+number) : null;
@@ -166,17 +168,34 @@ public sealed class SupplierFinanceRepository
         CashDrawerRepository.AddMovement(conn,tx,shift,amount<0?"supplier-payment":"supplier-refund",amount,note,Db.Iso(DateTime.Now)); return shift;
     }
 
+    public void ReceiveRefund(long invoiceId, long amount, string method, string reference)
+    {
+        OperatorSession.RequireOwner();
+        if(amount<=0 || method is not ("Tunai" or "Transfer") || reference.Length>200 || (method=="Transfer" && string.IsNullOrWhiteSpace(reference)))
+            throw new InvalidOperationException("Isi nominal positif, metode dan referensi transfer.");
+        using var c=Db.Open(); using var tx=c.BeginTransaction();
+        var invoice=GetInvoice(c,tx,invoiceId);
+        if(amount>invoice.PendingRefund) throw new InvalidOperationException("Nominal melebihi refund yang belum diterima. Muat ulang tagihan.");
+        var shift=CashMovement(c,tx,method,amount,"Refund pemasok · "+invoice.Number);
+        using var q=c.CreateCommand(); q.Transaction=tx;
+        q.CommandText="INSERT INTO supplier_refund_receipts(invoice_id,amount,method,reference,created_at,shift_id) VALUES($id,$a,$m,$r,$now,$s)";
+        q.AddParam("$id",invoiceId); q.AddParam("$a",amount); q.AddParam("$m",method); q.AddParam("$r",reference.Trim());
+        q.AddParam("$now",Db.Iso(DateTime.Now)); q.AddParam("$s",shift); q.ExecuteNonQuery();
+        AuditLog.Write(c,tx,"supplier.refund.receive",$"{invoice.Number} · {amount:N0} · {method}"); tx.Commit();
+    }
+
     public string GetStatement(long invoiceId)
     {
         using var conn=Db.Open(); using var tx=conn.BeginTransaction(deferred:true);
         var i=GetInvoice(conn,tx,invoiceId); var text=new StringBuilder();
         text.AppendLine($"{i.Number} · {i.SupplierName}\nFaktur pemasok: {i.SupplierReference}\nPO: {i.PurchaseOrderNumber}\nTanggal: {i.InvoiceDate:dd/MM/yyyy} · Jatuh tempo: {i.DueDate:dd/MM/yyyy}\n{i.Note}\n");
-        text.AppendLine($"Tagihan: {Money.Format(i.Total)}\nRetur: {Money.Format(i.Returned)}\nPembayaran: {Money.Format(i.Paid)}\nRefund diterima: {Money.Format(i.Refunded)}\nSisa utang: {Money.Format(i.Balance)} · {i.StatusLabel}\n");
+        text.AppendLine($"Tagihan: {Money.Format(i.Total)}\nRetur: {Money.Format(i.Returned)}\nPembayaran: {Money.Format(i.Paid)}\nRefund diterima: {Money.Format(i.Refunded)}\nMenunggu refund: {Money.Format(i.PendingRefund)}\nSisa utang: {Money.Format(i.Balance)} · {i.StatusLabel}\n");
         using var cmd=conn.CreateCommand(); cmd.Transaction=tx;
         cmd.CommandText="""
             SELECT created_at,'Pembayaran',amount,method,reference FROM supplier_payments WHERE invoice_id=$id
             UNION ALL SELECT created_at,'Retur',total,refund_method,number || ' · ' || note || ' · refund ' || refund_amount
-            FROM supplier_returns WHERE invoice_id=$id ORDER BY 1
+            FROM supplier_returns WHERE invoice_id=$id
+            UNION ALL SELECT created_at,'Refund diterima',amount,method,reference FROM supplier_refund_receipts WHERE invoice_id=$id ORDER BY 1
             """;
         cmd.AddParam("$id",invoiceId); using(var r=cmd.ExecuteReader()) while(r.Read())
             text.AppendLine($"{Db.ParseDate(r.GetString(0)):dd/MM/yyyy HH:mm} · {r.GetString(1)} · {Money.Format(r.GetInt64(2))} · {r.GetString(3)} · {r.GetString(4)}");
@@ -195,16 +214,16 @@ public sealed class SupplierFinanceRepository
     {
         using var conn=Db.Open(); using var tx=conn.BeginTransaction(deferred:true);
         using var cmd=conn.CreateCommand(); cmd.Transaction=tx;
-        cmd.CommandText=$"SELECT * FROM ({InvoiceSelect}) WHERE total-returned-paid+refunded>0 ORDER BY supplier_name,due_date,id";
+        cmd.CommandText=$"SELECT * FROM ({InvoiceSelect}) WHERE total-returned-paid+refunded<>0 ORDER BY supplier_name,due_date,id";
         var text=new StringBuilder($"POSISI UTANG PEMASOK\nDimuat {DateTime.Now:dd/MM/yyyy HH:mm:ss}\nSaldo saat ini, termasuk pemasok nonaktif.\n\n");
-        long total=0,overdue=0; int count=0;
+        long total=0,overdue=0,pending=0; int count=0;
         using(var r=cmd.ExecuteReader()) while(r.Read())
         {
-            var invoice=Map(r); count++; total=checked(total+invoice.Balance);
+            var invoice=Map(r); pending=checked(pending+invoice.PendingRefund); count++; total=checked(total+invoice.Balance);
             if(invoice.DueDate.Date<DateTime.Today)overdue=checked(overdue+invoice.Balance);
-            text.AppendLine($"{invoice.SupplierName} · {invoice.Number} · {invoice.SupplierReference}\nJatuh tempo {invoice.DueDate:dd/MM/yyyy} · {Money.Format(invoice.Balance)} · {invoice.StatusLabel}\n");
+            text.AppendLine($"{invoice.SupplierName} · {invoice.Number} · {invoice.SupplierReference}\nJatuh tempo {invoice.DueDate:dd/MM/yyyy} · {Money.Format(invoice.Balance)} · {invoice.StatusLabel} · menunggu refund {Money.Format(invoice.PendingRefund)}\n");
         }
-        text.AppendLine($"{count:N0} tagihan belum lunas\nTotal utang {Money.Format(total)}\nLewat jatuh tempo {Money.Format(overdue)}");
+        text.AppendLine($"{count:N0} tagihan terbuka\nRefund belum diterima {Money.Format(pending)}\nTotal utang {Money.Format(total)}\nLewat jatuh tempo {Money.Format(overdue)}");
         tx.Commit(); return text.ToString();
     }
 

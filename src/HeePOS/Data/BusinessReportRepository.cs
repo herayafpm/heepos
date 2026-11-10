@@ -1,0 +1,53 @@
+using System.Text;
+using HeePOS.Services;
+namespace HeePOS.Data;
+
+public sealed class BusinessReportRepository
+{
+    public void AddExpense(string category,long amount,string method,string reference,string note)
+    {
+        OperatorSession.RequireOwner();
+        if(string.IsNullOrWhiteSpace(category)||category.Length>80||amount<=0||method is not ("Tunai" or "Transfer")||reference.Length>200||string.IsNullOrWhiteSpace(note)||note.Length>1000 || (method=="Transfer"&&string.IsNullOrWhiteSpace(reference)))
+            throw new InvalidOperationException("Isi kategori, nominal positif, keterangan dan referensi transfer.");
+        using var c=Db.Open(); using var tx=c.BeginTransaction();
+        long? shift=null; var now=Db.Iso(DateTime.Now);
+        if(method=="Tunai") {
+            shift=CashDrawerRepository.GetOpenShiftId(c,tx) ?? throw new InvalidOperationException("Buka shift untuk pengeluaran tunai.");
+            CashDrawerRepository.AddMovement(c,tx,shift.Value,"operating-expense",-amount,category+" · "+note,now);
+        }
+        using var q=c.CreateCommand(); q.Transaction=tx;
+        q.CommandText="INSERT INTO operating_expenses(category,amount,method,reference,note,created_at,shift_id) VALUES($c,$a,$m,$r,$n,$t,$s)";
+        q.AddParam("$c",category.Trim());q.AddParam("$a",amount);q.AddParam("$m",method);q.AddParam("$r",reference.Trim());q.AddParam("$n",note.Trim());q.AddParam("$t",now);q.AddParam("$s",shift);q.ExecuteNonQuery();
+        AuditLog.Write(c,tx,"expense.create",$"{category} · {amount:N0} · {method} · {note}");tx.Commit();
+    }
+    public string Load(DateTime from,DateTime to,bool operators)
+    {
+        OperatorSession.RequireOwner();
+        if(to.Date<from.Date)throw new InvalidOperationException("Periode tidak valid.");
+        using var c=Db.Open();using var tx=c.BeginTransaction(deferred:true);using var q=c.CreateCommand();q.Transaction=tx;
+        q.AddParam("$f",Db.Iso(from.Date));q.AddParam("$t",Db.Iso(to.Date.AddDays(1)));
+        var text=new StringBuilder($"Periode {from:dd/MM/yyyy} – {to:dd/MM/yyyy}\n");
+        if(operators) {
+            text.AppendLine("Penjualan bersih termasuk pajak. Retur di tanggal retur, dikaitkan ke kasir transaksi asal. Void dikecualikan dari periode asal.\n");
+            q.CommandText="""
+                WITH events AS (
+                    SELECT operator_id,operator_name,created_at,total amount,1 transactions,0 refund FROM sales WHERE status='Completed'
+                    UNION ALL SELECT s.operator_id,s.operator_name,r.created_at,-r.refund_amount,0,r.refund_amount
+                    FROM sale_returns r JOIN sales s ON s.id=r.sale_id WHERE s.status='Completed'
+                ) SELECT COALESCE(operator_id,0),CASE WHEN operator_name='' THEN 'Belum tercatat' ELSE operator_name END,
+                    SUM(transactions),SUM(amount+refund),SUM(refund),SUM(amount)
+                  FROM events WHERE created_at >= $f AND created_at < $t GROUP BY operator_id,operator_name ORDER BY SUM(amount) DESC
+                """;
+            using var r=q.ExecuteReader();while(r.Read())text.AppendLine($"{r.GetString(1)} (ID {r.GetInt64(0)}) · {r.GetInt64(2)} transaksi · sebelum retur {Money.Format(r.GetInt64(3))} · retur {Money.Format(r.GetInt64(4))} · bersih {Money.Format(r.GetInt64(5))}");
+        } else {
+            var summary=ReportRepository.ReadSummary(c,tx,from,to);
+            q.CommandText="SELECT category,SUM(amount) FROM operating_expenses WHERE created_at >= $f AND created_at < $t GROUP BY category ORDER BY category";
+            long expenses=0;
+            using(var r=q.ExecuteReader())while(r.Read()){expenses=checked(expenses+r.GetInt64(1));text.AppendLine($"{r.GetString(0)} · {Money.Format(r.GetInt64(1))}");}
+            text.AppendLine($"\nLaba kotor {Money.Format(summary.Profit)}\nBiaya operasional {Money.Format(expenses)}\nHasil setelah biaya tercatat {Money.Format(checked(summary.Profit-expenses))}\nHanya biaya yang dicatat melalui menu ini. Pembayaran utang pemasok dan kas keluar umum tidak dihitung sebagai biaya operasional.\n");
+            q.CommandText="SELECT created_at,category,amount,method,reference,note FROM operating_expenses WHERE created_at >= $f AND created_at < $t ORDER BY id";
+            using var details=q.ExecuteReader();while(details.Read())text.AppendLine($"{details.GetString(0)} · {details.GetString(1)} · {Money.Format(details.GetInt64(2))} · {details.GetString(3)} · {details.GetString(4)} · {details.GetString(5)}");
+        }
+        tx.Commit();return text.ToString();
+    }
+}

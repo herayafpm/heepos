@@ -65,7 +65,7 @@ public sealed class ReportRepository
         return ReadSummary(conn, null, from, to);
     }
 
-    private static ReportSummary ReadSummary(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
+    internal static ReportSummary ReadSummary(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;

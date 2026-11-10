@@ -824,6 +824,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                 Payments = payments
             };
 
+            using var approval = !OperatorSession.IsOwner && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0))
+                ? _dialogs.ApproveAction("discount-checkout",$"Sahkan diskon transaksi. Total akhir {Money.Format(sale.Total)}; diskon manual {Money.Format(sale.TransactionDiscount + sale.Items.Sum(i=>i.DiscountAmount))}.") : null;
+            if(!OperatorSession.IsOwner && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0)) && approval is null) return;
             _sales.CreateSale(sale);
             ClearCart();
             Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}.";

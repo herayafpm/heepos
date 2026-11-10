@@ -52,7 +52,9 @@ public static class OperatorSession
         q.AddParam("$u",account.Username.Trim()); q.AddParam("$n",account.Name.Trim()); q.AddParam("$r",account.Role); q.AddParam("$p",hash); q.AddParam("$a",account.Active?1:0); q.AddParam("$id",account.Id); q.ExecuteNonQuery();
         AuditLog.Write(c,tx,"operator.save",account.Username+" · "+account.Role); tx.Commit();
     }
-    public static bool Login(string username,string password)
+    public static bool Login(string username,string password) => Authenticate(username,password,false);
+    public static bool Approve(string username,string password) => Authenticate(username,password,true);
+    private static bool Authenticate(string username,string password,bool approval)
     {
         using var c=Db.Open(); using var tx=c.BeginTransaction(); using var q=c.CreateCommand(); q.Transaction=tx;
         q.CommandText="SELECT id,name,role,password,failures,locked_until FROM operators WHERE username=$u AND active=1"; q.AddParam("$u",username.Trim());
@@ -61,10 +63,29 @@ public static class OperatorSession
         if(DateTimeOffset.TryParse(locked,out var until)&&until>DateTimeOffset.UtcNow) throw new InvalidOperationException("Akun dikunci sementara. Coba kembali setelah dua menit.");
         var parts=hash.Split(':'); var salt=Convert.FromBase64String(parts[0]);
         var valid=CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(parts[1]),Rfc2898DeriveBytes.Pbkdf2(password,salt,210000,HashAlgorithmName.SHA256,32));
+        valid = valid && (!approval || role=="Pemilik");
         failures=valid?0:failures+1; q.CommandText="UPDATE operators SET failures=$f,locked_until=$l WHERE id=$id";
         q.AddParam("$f",failures>=5?0:failures); q.AddParam("$l",!valid&&failures>=5?DateTime.UtcNow.AddMinutes(2).ToString("O"):""); q.AddParam("$id",id); q.ExecuteNonQuery();
-        AuditLog.Write(c,tx,valid?"operator.login":"operator.failed",username.Trim()); tx.Commit();
-        if(valid) Current=new(id,username.Trim(),name,role,true); return valid;
+        AuditLog.Write(c,tx,valid?(approval?"operator.approval":"operator.login"):"operator.failed",username.Trim()); tx.Commit();
+        if(valid && !approval) Current=new(id,username.Trim(),name,role,true); return valid;
     }
-    public static void Logout() => Current=null;
+    public static string? ApprovalAction { get; private set; }
+    public static string? Approver { get; private set; }
+    internal static IDisposable BeginApproval(string action,string approver)
+    {
+        ApprovalAction=action; Approver=approver;
+        return new ApprovalScope();
+    }
+    internal static bool HasApproval(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, string action)
+    {
+        if(ApprovalAction!=action || Approver is null) return false;
+        using var q=c.CreateCommand();q.Transaction=tx;
+        q.CommandText="SELECT COUNT(*) FROM operators WHERE username=$u AND active=1 AND role='Pemilik'";
+        q.AddParam("$u",Approver);return Convert.ToInt64(q.ExecuteScalar())==1;
+    }
+    private sealed class ApprovalScope : IDisposable
+    {
+        public void Dispose() { ApprovalAction=null; Approver=null; }
+    }
+    public static void Logout() { Current=null; ApprovalAction=null; Approver=null; }
 }

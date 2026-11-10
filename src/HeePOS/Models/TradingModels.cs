@@ -43,8 +43,9 @@ public sealed class SupplierInvoice
     public long Paid { get; set; }
     public long Returned { get; set; }
     public long Refunded { get; set; }
-    public long Balance => checked(Total - Returned - Paid + Refunded);
-    public string StatusLabel => Balance == 0 ? "Lunas" : DueDate.Date < DateTime.Today ? "Lewat jatuh tempo" : "Belum lunas";
+    public long Balance => Math.Max(0, checked(Total - Returned - Paid + Refunded));
+    public long PendingRefund => Math.Max(0, checked(Returned + Paid - Total - Refunded));
+    public string StatusLabel => PendingRefund > 0 ? "Menunggu refund" : Balance == 0 ? "Lunas" : DueDate.Date < DateTime.Today ? "Lewat jatuh tempo" : "Belum lunas";
     public string Note { get; set; } = "";
 }
 

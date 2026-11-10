@@ -33,7 +33,7 @@ public sealed class SaleRepository
         using var tx = conn.BeginTransaction();
 
         OperatorSession.Validate(conn, tx);
-        if (!OperatorSession.IsOwner && (sale.TransactionDiscount > 0 || sale.Items.Any(i => i.DiscountAmount > 0)))
+        if (!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"discount-checkout") && (sale.TransactionDiscount > 0 || sale.Items.Any(i => i.DiscountAmount > 0)))
             throw new InvalidOperationException("Diskon manual hanya dapat diberikan pemilik.");
 
         if (sale.HeldCartId.HasValue)
@@ -280,6 +280,10 @@ public sealed class SaleRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.Validate(conn,tx);
+        if(!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"sale-correction"))
+            throw new InvalidOperationException("Persetujuan pemilik diperlukan untuk retur/pembatalan.");
+
 
         Sale sale = LoadSale(conn, tx, saleId) ?? throw new InvalidOperationException("Transaksi tidak ditemukan.");
         if (sale.Status != "Completed") throw new InvalidOperationException("Transaksi ini sudah dibatalkan.");
@@ -340,6 +344,10 @@ public sealed class SaleRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.Validate(conn,tx);
+        if(!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"sale-correction"))
+            throw new InvalidOperationException("Persetujuan pemilik diperlukan untuk retur/pembatalan.");
+
 
         Sale sale = LoadSale(conn, tx, saleId) ?? throw new InvalidOperationException("Transaksi tidak ditemukan.");
         if (sale.Status != "Completed") throw new InvalidOperationException("Transaksi yang dibatalkan tidak bisa diretur.");

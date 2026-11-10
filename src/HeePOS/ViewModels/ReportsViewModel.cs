@@ -27,6 +27,9 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         _receipt = receipt;
         _dialogs = dialogs;
 
+        OperatorReportCommand = new RelayCommand(()=>ShowBusiness(true));
+        ExpenseReportCommand = new RelayCommand(()=>ShowBusiness(false));
+        AddExpenseCommand = new RelayCommand(AddExpense);
         PurchaseReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Purchases));
         MemberReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Members));
         StockReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Stock));
@@ -49,6 +52,34 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     public ObservableCollection<DailyPoint> Daily { get; } = new();
     public ObservableCollection<TopProduct> TopProducts { get; } = new();
     public ObservableCollection<PaymentBreakdown> Payments { get; } = new();
+
+    public RelayCommand OperatorReportCommand { get; }
+    public RelayCommand ExpenseReportCommand { get; }
+    public RelayCommand AddExpenseCommand { get; }
+    private void ShowBusiness(bool operators)
+    {
+        try {
+            var title=operators?"Penjualan bersih per kasir":"Biaya operasional";
+            var body=new BusinessReportRepository().Load(FromDate,ToDate,operators);
+            new TextReportWindow(title,body,()=>_receipt.PrintReport(title,body)){Owner=System.Windows.Application.Current.MainWindow}.ShowDialog();
+        } catch(Exception ex){_dialogs.Error(ex.Message);}
+    }
+    private void AddExpense()
+    {
+        if(!_dialogs.RequireOwner())return;
+        var d=new TradingDialog("Catat biaya operasional",620,600){Owner=System.Windows.Application.Current.MainWindow};
+        d.Hint("Catat biaya yang sudah dibayar. Tunai mengurangi drawer shift aktif. Jangan catat ulang sebagai kas keluar umum.");
+        var category=d.Field("Kategori",new System.Windows.Controls.ComboBox{IsEditable=true,ItemsSource=new[]{"Listrik","Sewa","Gaji","Transportasi","Perlengkapan","Lainnya"},SelectedIndex=0});
+        var amount=d.Field("Nominal",new System.Windows.Controls.TextBox());
+        var method=d.Field("Metode",new System.Windows.Controls.ComboBox{ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
+        var reference=d.Field("Referensi transfer",new System.Windows.Controls.TextBox{MaxLength=200});
+        var note=d.Field("Keterangan",new System.Windows.Controls.TextBox{MaxLength=1000});
+        d.Action("Catat biaya",()=>{
+            if(!Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Nominal tidak valid.");
+            if(!_dialogs.Confirm("Catat biaya yang sudah dibayar ini?"))return;
+            new BusinessReportRepository().AddExpense(category.Text,value,(string)method.SelectedItem,reference.Text,note.Text);d.DialogResult=true;
+        });d.ShowDialog();
+    }
 
     public RelayCommand PurchaseReportCommand { get; }
     public RelayCommand MemberReportCommand { get; }

@@ -2,6 +2,16 @@
 
 Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.5 / skema 7.
 
+## Refund tertunda, persetujuan dan biaya operasional - skema 10
+
+- [x] Refund pemasok tertunda, penerimaan parsial tunai/transfer, saldo terbuka, rincian dan ringkasan.
+- [x] Otorisasi pemilik per tindakan diskon/checkout/retur/void tanpa mengganti kasir; audit pemberi persetujuan.
+- [x] Laporan kasir bersih serta pencatatan/kategori/laporan biaya operasional dengan integrasi drawer.
+- [x] Migrasi skema 10 pada aplikasi dan helper restore; panduan docs/BUSINESS-FEATURES.md.
+- [x] Build Release aplikasi/helper restore: 0 warning, 0 error.
+- [ ] Tes otomatis, runtime/migrasi, interaksi dan perangkat ditunda sesuai arahan pengguna.
+- [ ] Installer baru belum dibuat; installer 1.2.5 tetap skema 7.
+
 ## Akun kasir, label dan harga — skema 9
 
 - [x] Akun Pemilik/Kasir, sandi PBKDF2, penguncian percobaan login, pengelolaan/reset/nonaktif akun dan pembatasan akses.

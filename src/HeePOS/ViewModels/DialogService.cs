@@ -42,6 +42,20 @@ public sealed class DialogService
         return dialog.ShowDialog() == true;
     }
 
+    public IDisposable? ApproveAction(string action, string subject)
+    {
+        if(OperatorSession.IsOwner) return RequireOwner() ? OperatorSession.BeginApproval(action,OperatorSession.Current?.Name ?? "Pemilik lokal") : null;
+        var d=new TradingDialog("Persetujuan pemilik",560,460){Owner=Owner};
+        d.Hint(subject + "\nIdentitas kasir tetap digunakan. Persetujuan hanya untuk tindakan ini.");
+        var user=d.Field("Username pemilik",new System.Windows.Controls.TextBox{MaxLength=50});
+        var password=d.Field("Kata sandi pemilik",new System.Windows.Controls.PasswordBox());
+        d.Action("Setujui",()=>{
+            if(!OperatorSession.Approve(user.Text,password.Password)) throw new InvalidOperationException("Akun pemilik atau kata sandi tidak valid.");
+            d.DialogResult=true;
+        });
+        return d.ShowDialog()==true ? OperatorSession.BeginApproval(action,user.Text.Trim()) : null;
+    }
+
     public bool Confirm(string message, string title = "Konfirmasi")
         => MessageBox.Show(Owner!, message, title, MessageBoxButton.YesNo,
             MessageBoxImage.Question) == MessageBoxResult.Yes;
@@ -54,7 +68,8 @@ public sealed class DialogService
 
     public DiscountInput? AskDiscount(string title, string subject)
     {
-        if (!RequireOwner()) return null;
+        using var approval = ApproveAction("discount",subject);
+        if (approval is null) return null;
         var dialog = new DiscountDialog(title, subject) { Owner = Owner };
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }

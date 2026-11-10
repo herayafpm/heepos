@@ -10,7 +10,7 @@ internal static class AuditLog
         command.Transaction = transaction;
         command.CommandText = "INSERT INTO audit_logs(action,detail,created_at) VALUES($action,$detail,$now)";
         command.AddParam("$action", action);
-        command.AddParam("$detail", $"[{HeePOS.Services.OperatorSession.Current?.Name ?? "Pemilik lokal"}] {detail}");
+        command.AddParam("$detail", $"[{HeePOS.Services.OperatorSession.Current?.Name ?? "Pemilik lokal"}] {detail}{(HeePOS.Services.OperatorSession.Approver is string approver ? " · disetujui " + approver + " · " + HeePOS.Services.OperatorSession.ApprovalAction : "")}");
         command.AddParam("$now", Db.Iso(DateTime.Now));
         command.ExecuteNonQuery();
     }

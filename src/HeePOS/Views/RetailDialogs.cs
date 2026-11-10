@@ -45,17 +45,10 @@ internal static class RetailDialogs
         var d=new TradingDialog("Laporan penjualan per kasir",600,420){Owner=owner};
         var from=d.Field("Dari",new DatePicker{SelectedDate=DateTime.Today});
         var to=d.Field("Sampai",new DatePicker{SelectedDate=DateTime.Today});
-        d.Hint("Penjualan aktif berdasarkan tanggal transaksi. Total bruto belum dikurangi retur. Transaksi sebelum akun operator dibuat ditampilkan sebagai Belum tercatat.");
+        d.Hint("Penjualan aktif berdasarkan tanggal transaksi. Penjualan bersih setelah retur pada tanggal retur. Transaksi sebelum akun operator dibuat ditampilkan sebagai Belum tercatat.");
         d.Action("Lihat / cetak",()=>{
             if(from.SelectedDate is null||to.SelectedDate is null||to.SelectedDate<from.SelectedDate)throw new InvalidOperationException("Periode tidak valid.");
-            using var c=Db.Open();using var q=c.CreateCommand();
-            q.CommandText="SELECT COALESCE(operator_id,0),CASE WHEN operator_name='' THEN 'Belum tercatat' ELSE operator_name END,COUNT(*),SUM(total) FROM sales WHERE status='Completed' AND created_at >= $f AND created_at < $t GROUP BY operator_id,operator_name ORDER BY SUM(total) DESC";
-            q.AddParam("$f",Db.Iso(from.SelectedDate.Value.Date));q.AddParam("$t",Db.Iso(to.SelectedDate.Value.Date.AddDays(1)));
-            using var r=q.ExecuteReader();var text=new System.Text.StringBuilder();
-            text.AppendLine($"Periode {from.SelectedDate:dd/MM/yyyy}–{to.SelectedDate:dd/MM/yyyy}");
-            text.AppendLine("Penjualan aktif bruto; belum dikurangi retur.");
-            while(r.Read())text.AppendLine($"{r.GetString(1)} (ID {r.GetInt64(0)}) · {r.GetInt64(2)} transaksi · {Money.Format(r.GetInt64(3))}");
-            var body=text.ToString();var preview=new TradingDialog("Ringkasan per kasir",700,540){Owner=d};preview.Field("Ringkasan",new TextBox{Text=body,IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+            var body=new BusinessReportRepository().Load(from.SelectedDate.Value,to.SelectedDate.Value,true);var preview=new TradingDialog("Ringkasan per kasir",700,540){Owner=d};preview.Field("Ringkasan",new TextBox{Text=body,IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
             preview.Action("Cetak / PDF",()=>new ReceiptService(new SettingsRepository()).PrintReport("Penjualan per kasir",body));preview.ShowDialog();
         });d.ShowDialog();
     }

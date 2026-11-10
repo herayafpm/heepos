@@ -139,7 +139,8 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
     private void Void()
     {
         if (SelectedSale is null) return;
-        if (!_dialogs.RequireOwner()) return;
+        using var approval = _dialogs.ApproveAction("sale-correction",SelectedSale.Number);
+        if (approval is null) return;
         if (!_dialogs.Confirm(
                 $"Batalkan transaksi {SelectedSale.Number} sebesar {Money.Format(SelectedSale.Total)}?\n\n" +
                 "Stok akan dikembalikan dan transaksi ditandai batal.", "Batalkan Transaksi")) return;
@@ -159,7 +160,8 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
     private void Return()
     {
         if (SelectedSale is null) return;
-        if (!_dialogs.RequireOwner()) return;
+        using var approval = _dialogs.ApproveAction("sale-correction",SelectedSale.Number);
+        if (approval is null) return;
 
         var dialog = new Views.ReturnDialog(SelectedSale)
         {
