@@ -14,6 +14,9 @@ public sealed class PoDraftLine : ObservableObject
     private long _qty;
     private long _unitCost;
 
+    public long? UnitId { get; init; }
+    public string UnitName { get; init; } = "";
+    public long UnitFactor { get; init; } = 1;
     public long ProductId { get; init; }
     public string Barcode { get; init; } = "";
     public string Name { get; init; } = "";
@@ -81,6 +84,7 @@ public partial class PurchaseOrderDialog : Window
             {
                 var line = new PoDraftLine
                 {
+                    UnitId=item.UnitId, UnitName=item.UnitName, UnitFactor=item.UnitFactor,
                     ProductId = item.ProductId,
                     Barcode = item.Barcode,
                     Name = item.Name,
@@ -110,6 +114,11 @@ public partial class PurchaseOrderDialog : Window
     {
         if (_products is null) return;
         var query = (SearchBox.Text ?? "").Trim();
+        var exact = query.Length > 0 ? new ProductRepository().GetByBarcode(query) : null;
+        if (exact is not null)
+        {
+            ProductBox.ItemsSource = new List<Product> { exact }; ProductBox.SelectedIndex = 0; return;
+        }
         var list = query.Length == 0
             ? _products.Take(20)
             : _products.Where(p =>
@@ -124,10 +133,22 @@ public partial class PurchaseOrderDialog : Window
     {
         if (ProductBox.SelectedItem is Product product)
         {
-            CostBox.Text = product.CostPrice.ToString("N0");
+            var units = new List<ProductUnit> { new() { ProductId=product.Id, Name=product.Unit, Factor=1, SellPrice=product.SellPrice } };
+            units.AddRange(new ProductUnitRepository().GetAll(product.Id));
+            UnitChoice.ItemsSource = units;
+            UnitChoice.SelectedIndex = Math.Max(0, units.FindIndex(u => u.Id == (product.SaleUnit?.Id ?? 0)));
             QtyBox.Text = "1";
         }
         else { CostBox.Text = ""; QtyBox.Text = ""; }
+    }
+
+    private void Unit_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProductBox.SelectedItem is Product p && UnitChoice.SelectedItem is ProductUnit u)
+        {
+            try { CostBox.Text = checked(p.CostPrice * u.Factor).ToString("N0"); }
+            catch (OverflowException) { CostBox.Text = ""; ErrorText.Text = "Harga satuan terlalu besar."; }
+        }
     }
 
     private void AddLine_Click(object sender, RoutedEventArgs e)
@@ -151,7 +172,9 @@ public partial class PurchaseOrderDialog : Window
 
         try
         {
-            var line = Lines.FirstOrDefault(l => l.ProductId == product.Id);
+            var unit = UnitChoice.SelectedItem as ProductUnit ?? throw new InvalidOperationException("Pilih satuan pembelian.");
+            long? unitId = unit.Id==0 ? null : unit.Id;
+            var line = Lines.FirstOrDefault(l => l.ProductId == product.Id && l.UnitId == unitId);
             if (line is not null)
             {
                 if (line.UnitCost != cost)
@@ -160,7 +183,7 @@ public partial class PurchaseOrderDialog : Window
             }
             else
             {
-                line = new PoDraftLine { ProductId = product.Id, Barcode = product.Barcode,
+                line = new PoDraftLine { UnitId=unitId, UnitName=unit.Name, UnitFactor=unit.Factor, ProductId = product.Id, Barcode = product.Barcode,
                     Name = product.Name, Qty = qty, UnitCost = cost };
                 line.PropertyChanged += Line_PropertyChanged;
                 Lines.Add(line);
@@ -234,6 +257,7 @@ public partial class PurchaseOrderDialog : Window
             po.Note = NoteBox.Text.Trim();
             po.Items = Lines.Select(l => new PurchaseOrderItem
             {
+                UnitId=l.UnitId, UnitName=l.UnitName, UnitFactor=l.UnitFactor,
                 ProductId = l.ProductId,
                 Barcode = l.Barcode,
                 Name = l.Name,

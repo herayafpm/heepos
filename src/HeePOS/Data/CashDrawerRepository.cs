@@ -58,7 +58,7 @@ public sealed class CashDrawerRepository
             VALUES($now, $by, $cash, 'Open', $note)
             """;
         cmd.AddParam("$now", now);
-        cmd.AddParam("$by", string.IsNullOrWhiteSpace(openedBy) ? "Pemilik" : openedBy.Trim());
+        cmd.AddParam("$by", HeePOS.Services.OperatorSession.Current?.Name ?? (string.IsNullOrWhiteSpace(openedBy) ? "Pemilik" : openedBy.Trim()));
         cmd.AddParam("$cash", openingCash);
         cmd.AddParam("$note", note.Trim());
         cmd.ExecuteNonQuery();

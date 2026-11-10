@@ -1,6 +1,16 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [Belum dirilis] — skema 8
+
+- Simpan/lanjutkan keranjang bernama dengan barang, satuan, diskon dan member; persisten setelah restart, validasi revisi dan penghapusan atomik saat checkout.
+- Satuan tambahan per produk dengan konversi stok dasar, barcode dan harga jual sendiri; pemilihan di kasir/PO, snapshot satuan, serta pengembalian stok/batch yang sesuai pada retur/void.
+- Penerimaan PO membuat tagihan dari barang yang datang; nomor faktur, jatuh tempo, saldo awal, pembayaran/cicilan tunai atau transfer, rincian dan ringkasan semua utang dengan cetak/PDF.
+- Retur pemasok dari batch penerimaan asal, termasuk eceran dari pembelian dus; potong utang dan refund kelebihan dengan pencatatan kas serta audit atomik.
+- Source pengembangan skema 8; installer 1.2.5/skema 7 belum dibangun ulang. Uji otomatis/interaksi/perangkat ditunda sesuai arahan pengguna. Panduan: docs/TRADING-FEATURES.md.
+
+## [1.2.5] - 10 November 2026
+
+Kandidat uji skema 7. Toolbar laporan disusun terpisah, header tidak bertumpuk, dan workspace layar kecil dapat digulir tanpa mengecilkan teks.
 
 - Skema 7 menambah ledger poin member dengan saldo awal migrasi. Perolehan, penukaran dan pembalikan retur/void menyimpan saldo dan referensi invoice secara atomik. Riwayat dapat dilihat per 100 catatan, termasuk member nonaktif.
 - Aturan poin member dapat diubah pemilik: nominal belanja per poin dan nilai rupiah per poin. Kasir memakai aturan untuk transaksi baru dan menolak commit jika aturan berubah selama transaksi. Retur tetap membalik poin asli. Editor profil tidak lagi menimpa saldo poin/belanja dari objek lama.

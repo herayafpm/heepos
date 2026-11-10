@@ -18,7 +18,7 @@ public sealed class ReturnRow : ObservableObject
 
     public SaleItem Item { get; }
     public long UnitNet { get; }
-    public string Name => Item.Name;
+    public string Name => $"{Item.Name} ({Item.UnitName})";
     public long Sold => Item.Qty;
     public long Returnable => Item.ReturnableQty;
     public string UnitPriceText => Money.Format(UnitNet);

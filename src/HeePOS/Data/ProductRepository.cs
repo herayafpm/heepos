@@ -19,7 +19,8 @@ public sealed class ProductRepository
             SELECT * FROM products
             WHERE ($inactive = 1 OR is_active = 1)
               AND ($q = '' OR instr(lower(name), lower($q)) > 0
-                   OR instr(lower(barcode), lower($q)) > 0 OR instr(lower(category), lower($q)) > 0)
+                   OR instr(lower(barcode), lower($q)) > 0 OR instr(lower(category), lower($q)) > 0
+                   OR EXISTS(SELECT 1 FROM product_units u WHERE u.product_id=products.id AND instr(lower(u.barcode),lower($q))>0))
             ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset
             """;
         cmd.AddParam("$inactive", includeInactive ? 1 : 0);
@@ -45,7 +46,7 @@ public sealed class ProductRepository
         {
             cmd.CommandText = """
                 SELECT * FROM products
-                WHERE is_active = 1 AND (barcode = $q OR barcode LIKE $like OR name LIKE $like OR category LIKE $like)
+                WHERE is_active = 1 AND (barcode = $q OR barcode LIKE $like OR name LIKE $like OR category LIKE $like OR EXISTS(SELECT 1 FROM product_units u WHERE u.product_id=products.id AND u.is_active=1 AND u.barcode LIKE $like))
                 ORDER BY CASE WHEN barcode = $q THEN 0 ELSE 1 END, name COLLATE NOCASE
                 LIMIT $limit
                 """;
@@ -67,8 +68,15 @@ public sealed class ProductRepository
         cmd.CommandText = "SELECT * FROM products WHERE barcode = $b" +
                           (includeInactive ? "" : " AND is_active = 1") + " LIMIT 1";
         cmd.AddParam("$b", barcode.Trim());
-        using var reader = cmd.ExecuteReader();
-        return reader.Read() ? Map(reader) : null;
+        Product? product;
+        using (var reader = cmd.ExecuteReader()) product = reader.Read() ? Map(reader) : null;
+        if (product is not null) return product;
+        cmd.CommandText = "SELECT p.* FROM products p JOIN product_units u ON u.product_id=p.id WHERE u.barcode=$b AND u.barcode<>'' AND u.is_active=1" + (includeInactive ? "" : " AND p.is_active=1");
+        using (var reader = cmd.ExecuteReader()) product = reader.Read() ? Map(reader) : null;
+        if (product is null) return null;
+        cmd.CommandText = "SELECT * FROM product_units WHERE barcode=$b";
+        using (var reader = cmd.ExecuteReader()) if (reader.Read()) product.SaleUnit=ProductUnitRepository.Map(reader);
+        return product;
     }
 
     public Product? GetById(long id)

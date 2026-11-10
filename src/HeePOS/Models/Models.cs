@@ -2,6 +2,7 @@ namespace HeePOS.Models;
 
 public sealed class Product
 {
+    public ProductUnit? SaleUnit { get; set; }
     public long Id { get; set; }
     public string Barcode { get; set; } = "";
     public string Name { get; set; } = "";
@@ -56,6 +57,9 @@ public sealed class StockMovement
 
 public sealed class Sale
 {
+    public string OperatorName { get; set; } = "";
+    public long? HeldCartId { get; set; }
+    public long HeldCartRevision { get; set; }
     public long Id { get; set; }
     public string Number { get; set; } = "";
     public DateTime CreatedAt { get; set; }
@@ -99,6 +103,10 @@ public sealed class SalePayment
 
 public sealed class SaleItem
 {
+    public long? UnitId { get; set; }
+    public string UnitName { get; set; } = "";
+    public long UnitFactor { get; set; } = 1;
+    public long BaseQty => checked(Qty * UnitFactor);
     public long Id { get; set; }
     public long SaleId { get; set; }
     public long ProductId { get; set; }
@@ -224,6 +232,9 @@ public sealed class PurchaseOrder
 
 public sealed class PurchaseOrderItem
 {
+    public long? UnitId { get; set; }
+    public string UnitName { get; set; } = "";
+    public long UnitFactor { get; set; } = 1;
     public long Id { get; set; }
     public long PurchaseOrderId { get; set; }
     public long ProductId { get; set; }
@@ -324,6 +335,8 @@ public sealed class CashMovement
         "out" => "Kas Keluar",
         "sale" => "Penjualan Tunai",
         "refund" => "Refund Tunai",
+        "supplier-payment" => "Bayar Pemasok",
+        "supplier-refund" => "Refund Pemasok",
         _ => Type
     };
 }

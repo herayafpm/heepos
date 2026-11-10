@@ -21,12 +21,27 @@ public partial class CashierView : UserControl
     {
         if (ViewModel is null) return;
         ViewModel.FocusScanRequested = FocusScan;
+        ViewModel.CommitCartRequested = CommitCart;
         FocusScan();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is not null) ViewModel.FocusScanRequested = null;
+        if (ViewModel is not null) { ViewModel.FocusScanRequested = null; ViewModel.CommitCartRequested = null; }
+    }
+
+    private bool CommitCart()
+    {
+        return CartGrid.CommitEdit(DataGridEditingUnit.Cell, true) &&
+            CartGrid.CommitEdit(DataGridEditingUnit.Row, true) && !HasErrors(CartGrid);
+    }
+
+    private static bool HasErrors(DependencyObject node)
+    {
+        if (Validation.GetHasError(node)) return true;
+        for (var i=0; i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+            if (HasErrors(System.Windows.Media.VisualTreeHelper.GetChild(node,i))) return true;
+        return false;
     }
 
     private void FocusScan()

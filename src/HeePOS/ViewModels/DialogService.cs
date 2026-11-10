@@ -32,6 +32,7 @@ public sealed class DialogService
 
     public bool RequireOwner()
     {
+        if (!OperatorSession.IsOwner) { Error("Masuk sebagai pemilik untuk tindakan ini."); return false; }
         if (!_auth.PinEnabled) return true;
 
         var dialog = new PinDialog(_auth)
@@ -53,6 +54,7 @@ public sealed class DialogService
 
     public DiscountInput? AskDiscount(string title, string subject)
     {
+        if (!RequireOwner()) return null;
         var dialog = new DiscountDialog(title, subject) { Owner = Owner };
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }

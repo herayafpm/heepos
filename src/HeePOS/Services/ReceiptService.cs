@@ -151,7 +151,7 @@ public sealed class ReceiptService
 
         doc.Blocks.Add(Paragraph($"No.  : {sale.Number}", profile.FontSize, FontWeights.Normal, TextAlignment.Left));
         doc.Blocks.Add(Paragraph($"Tgl  : {sale.CreatedAt:dd/MM/yyyy HH:mm}", profile.FontSize, FontWeights.Normal, TextAlignment.Left));
-        doc.Blocks.Add(Paragraph($"Kasir: Pemilik", profile.FontSize, FontWeights.Normal, TextAlignment.Left));
+        doc.Blocks.Add(Paragraph($"Kasir: {(string.IsNullOrWhiteSpace(sale.OperatorName) ? "Belum tercatat" : sale.OperatorName)}", profile.FontSize, FontWeights.Normal, TextAlignment.Left));
         if (!string.IsNullOrWhiteSpace(sale.MemberName))
             doc.Blocks.Add(Paragraph($"Member: {sale.MemberName}", profile.FontSize, FontWeights.Normal, TextAlignment.Left));
 
@@ -167,7 +167,7 @@ public sealed class ReceiptService
         foreach (var item in sale.Items)
         {
             var row = new TableRow();
-            row.Cells.Add(Cell(item.Name, profile.FontSize, TextAlignment.Left));
+            row.Cells.Add(Cell($"{item.Name} ({item.UnitName})", profile.FontSize, TextAlignment.Left));
             row.Cells.Add(Cell($"{item.Qty:N0} x {item.UnitPrice:N0}", profile.FontSize, TextAlignment.Center));
             row.Cells.Add(Cell((item.UnitPrice * item.Qty).ToString("N0"), profile.FontSize, TextAlignment.Right));
             itemGroup.Rows.Add(row);

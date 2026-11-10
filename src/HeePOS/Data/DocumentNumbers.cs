@@ -9,6 +9,7 @@ internal static class DocumentNumbers
     public static string Next(SqliteConnection conn, SqliteTransaction tx, string kind, DateTime date)
     {
         var table = kind switch { "INV" => "sales", "PO" => "purchase_orders", "SO" => "stock_opnames",
+            "BILL" => "supplier_invoices", "PR" => "supplier_returns",
             _ => throw new ArgumentException("Jenis dokumen tidak valid.", nameof(kind)) };
         var prefix = $"{kind}-{date:yyyyMMdd}-";
         using var cmd = conn.CreateCommand();

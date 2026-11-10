@@ -2,6 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <DockPanel>
+        <Button DockPanel.Dock="Top" Content="Utang &amp; Retur Pemasok" Command="{Binding FinanceCommand}" HorizontalAlignment="Right" Margin="0,0,0,10" />
     <TabControl>
         <!-- SUPPLIER -->
         <TabItem Header="Pemasok">
@@ -144,6 +146,7 @@
                                       IsReadOnly="True" BorderThickness="0" RowHeight="38" Margin="0,10,0,0">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Barang" Binding="{Binding Name}" Width="*" MinWidth="120" />
+                                    <DataGridTextColumn Header="Satuan" Binding="{Binding UnitName}" Width="70" />
                                     <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="55" />
                                     <DataGridTextColumn Header="Diterima" Binding="{Binding ReceivedQty}" Width="75" />
                                     <DataGridTextColumn Header="Harga" Width="90">
@@ -162,4 +165,5 @@
             </Grid>
         </TabItem>
     </TabControl>
+    </DockPanel>
 </UserControl>

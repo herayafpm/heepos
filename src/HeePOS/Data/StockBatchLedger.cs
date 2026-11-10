@@ -7,15 +7,16 @@ internal sealed record BatchTake(long BatchId, long Qty);
 
 internal static class StockBatchLedger
 {
-    internal static void Add(SqliteConnection conn, SqliteTransaction tx, long productId,
+    internal static long Add(SqliteConnection conn, SqliteTransaction tx, long productId,
         long qty, long cost, DateTime? expiry = null)
     {
-        if (qty <= 0) return;
+        if (qty <= 0) return 0;
         using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO product_batches(product_id,expiry_date,qty_remaining,unit_cost,created_at) VALUES($p,$e,$q,$c,$now)";
         cmd.AddParam("$p", productId); cmd.AddParam("$e", expiry?.ToString("yyyy-MM-dd"));
         cmd.AddParam("$q", qty); cmd.AddParam("$c", cost); cmd.AddParam("$now", Db.Iso(DateTime.Now));
         cmd.ExecuteNonQuery();
+        cmd.CommandText = "SELECT last_insert_rowid()"; return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
     internal static List<BatchTake> Take(SqliteConnection conn, SqliteTransaction tx, long productId, long qty)
@@ -66,7 +67,7 @@ internal static class StockBatchLedger
     internal static void Restore(SqliteConnection conn, SqliteTransaction tx, SaleItem item, long qty)
     {
         // ReturnedQty includes damaged returns, so they cannot later restore the same units.
-        long offset = item.ReturnedQty, remaining = qty;
+        long offset = checked(item.ReturnedQty * item.UnitFactor), remaining = checked(qty * item.UnitFactor);
         var allocated = new List<BatchTake>();
         using (var cmd = conn.CreateCommand())
         {
@@ -88,6 +89,6 @@ internal static class StockBatchLedger
             remaining -= count;
         }
         // Legacy sales have no batch allocation; never invent an expiry date.
-        Add(conn, tx, item.ProductId, remaining, item.UnitCost);
+        Add(conn, tx, item.ProductId, remaining, item.UnitCost / item.UnitFactor);
     }
 }

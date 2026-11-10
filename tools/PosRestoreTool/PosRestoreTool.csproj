@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>1.2.4</Version>
-    <FileVersion>1.2.4.0</FileVersion>
-    <AssemblyVersion>1.2.4.0</AssemblyVersion>
+    <Version>1.2.5</Version>
+    <FileVersion>1.2.5.0</FileVersion>
+    <AssemblyVersion>1.2.5.0</AssemblyVersion>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -12,6 +12,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <Compile Include="../../src/HeePOS/Data/Db.cs" Link="Shared/Db.cs" />
+    <Compile Include="../../src/HeePOS/Data/Db.Trading.cs" Link="Shared/Db.Trading.cs" />
+    <Compile Include="../../src/HeePOS/Data/Db.Retail.cs" Link="Shared/Db.Retail.cs" />
     <Compile Include="../../src/HeePOS/Data/DatabaseAccess.cs" Link="Shared/DatabaseAccess.cs" />
     <Compile Include="../../src/HeePOS/Infrastructure/AppLog.cs" Link="Shared/AppLog.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreService.cs" Link="Shared/RestoreService.cs" />

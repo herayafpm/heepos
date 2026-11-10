@@ -70,7 +70,7 @@ public sealed class PurchaseOrderRepository
         var isNew = po.Id == 0;
         if (isNew && !string.IsNullOrWhiteSpace(po.Status) && po.Status != "Draft")
             throw new InvalidOperationException("PO baru harus berstatus draf.");
-        if (po.Items.Select(i => i.ProductId).Distinct().Count() != po.Items.Count)
+        if (po.Items.Select(i => (i.ProductId,i.UnitId)).Distinct().Count() != po.Items.Count)
             throw new InvalidOperationException("Gabungkan baris produk yang sama sebelum menyimpan PO.");
         var orderId = po.Id;
         var number = po.Number;
@@ -94,6 +94,9 @@ public sealed class PurchaseOrderRepository
             var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId);
             if (product is null || !product.IsActive)
                 throw new InvalidOperationException($"Produk {line.Name} tidak ditemukan atau nonaktif.");
+            ProductUnitRepository.Validate(conn, tx, product, line.UnitId, line.UnitFactor, line.UnitName);
+            _ = checked(line.Qty * line.UnitFactor);
+            if (string.IsNullOrEmpty(line.UnitName)) line.UnitName = product.Unit;
         }
 
         if (isNew)
@@ -156,8 +159,8 @@ public sealed class PurchaseOrderRepository
         item.Transaction = tx;
         item.CommandText = """
             INSERT INTO purchase_order_items(purchase_order_id, product_id, barcode, name,
-                qty, unit_cost, received_qty, line_total)
-            VALUES($po, $product, $barcode, $name, $qty, $cost, 0, $total)
+                qty, unit_cost, received_qty, line_total, unit_id, unit_name, unit_factor)
+            VALUES($po, $product, $barcode, $name, $qty, $cost, 0, $total, $unitId, $unitName, $factor)
             """;
         var pPo = item.Parameters.Add("$po", SqliteType.Integer);
         var pProduct = item.Parameters.Add("$product", SqliteType.Integer);
@@ -166,6 +169,9 @@ public sealed class PurchaseOrderRepository
         var pQty = item.Parameters.Add("$qty", SqliteType.Integer);
         var pCost = item.Parameters.Add("$cost", SqliteType.Integer);
         var pTotal = item.Parameters.Add("$total", SqliteType.Integer);
+        var pUnit = item.Parameters.Add("$unitId", SqliteType.Integer);
+        var pUnitName = item.Parameters.Add("$unitName", SqliteType.Text);
+        var pFactor = item.Parameters.Add("$factor", SqliteType.Integer);
         foreach (var line in po.Items)
         {
             pPo.Value = orderId;
@@ -175,6 +181,7 @@ public sealed class PurchaseOrderRepository
             pQty.Value = line.Qty;
             pCost.Value = line.UnitCost;
             pTotal.Value = line.Qty * line.UnitCost;
+            pUnit.Value = (object?)line.UnitId ?? DBNull.Value; pUnitName.Value = line.UnitName; pFactor.Value = line.UnitFactor;
             item.ExecuteNonQuery();
         }
 
@@ -208,7 +215,7 @@ public sealed class PurchaseOrderRepository
     /// <summary>Terima seluruh sisa barang pada PO, tambah stok, dan perbarui harga rata-rata.</summary>
     public void Receive(long id) => Receive(id, null);
 
-    public void Receive(long id, IReadOnlyList<PurchaseReceiptLine>? receipt)
+    public void Receive(long id, IReadOnlyList<PurchaseReceiptLine>? receipt, string invoiceReference = "", DateTime? dueDate = null)
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
@@ -228,6 +235,10 @@ public sealed class PurchaseOrderRepository
         if (deliveries.Count == 0 || deliveries.Any(i => i.Qty <= 0) ||
             deliveries.Select(i => i.ItemId).Distinct().Count() != deliveries.Count)
             throw new InvalidOperationException("Isi penerimaan positif tanpa baris ganda.");
+        var invoiceTotal = deliveries.Sum(delivery => checked(delivery.Qty *
+            (items.SingleOrDefault(i => i.Id == delivery.ItemId) ?? throw new InvalidOperationException("Baris penerimaan bukan milik PO ini.")).UnitCost));
+        var invoiceId = SupplierFinanceRepository.AddInvoice(conn, tx, po.SupplierId, po.Id, invoiceReference,
+            DateTime.Today, dueDate ?? DateTime.Today, invoiceTotal, "Penerimaan " + po.Number);
         foreach (var delivery in deliveries)
         {
             var line = items.SingleOrDefault(i => i.Id == delivery.ItemId)
@@ -236,10 +247,11 @@ public sealed class PurchaseOrderRepository
                 throw new InvalidOperationException($"Qty {line.Name} melebihi sisa pesanan.");
             var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId)
                           ?? throw new InvalidOperationException($"Produk \"{line.Name}\" tidak ditemukan.");
-            var qty = delivery.Qty;
+            var qty = checked(delivery.Qty * line.UnitFactor);
+            var baseCost = HeePOS.Services.Money.Round((decimal)line.UnitCost / line.UnitFactor);
             var newStock = checked(product.Stock + qty);
-            var newCost = ProductRepository.EqWeightedCost(product.Stock, product.CostPrice,
-                qty, line.UnitCost);
+            var newCost = HeePOS.Services.Money.Round(
+                ((decimal)product.Stock * product.CostPrice + (decimal)delivery.Qty * line.UnitCost) / newStock);
 
             using (var update = conn.CreateCommand())
             {
@@ -255,16 +267,23 @@ public sealed class PurchaseOrderRepository
                 update.ExecuteNonQuery();
             }
 
-            StockBatchLedger.Add(conn, tx, product.Id, qty, line.UnitCost, delivery.ExpiryDate);
+            var batchId = StockBatchLedger.Add(conn, tx, product.Id, qty, baseCost, delivery.ExpiryDate);
+            using (var received = conn.CreateCommand())
+            {
+                received.Transaction = tx;
+                received.CommandText = "INSERT INTO purchase_receipt_items(invoice_id,po_item_id,batch_id,qty,unit_cost) VALUES($invoice,$item,$batch,$qty,$cost)";
+                received.AddParam("$invoice", invoiceId); received.AddParam("$item", line.Id); received.AddParam("$batch", batchId);
+                received.AddParam("$qty", delivery.Qty); received.AddParam("$cost", line.UnitCost); received.ExecuteNonQuery();
+            }
             ProductRepository.InsertMovement(conn, product.Id, qty, "po", po.Number,
-                line.UnitCost, "Penerimaan PO", tx);
+                baseCost, "Penerimaan PO", tx);
             using var itemCmd = conn.CreateCommand();
             itemCmd.Transaction = tx;
             itemCmd.CommandText = "UPDATE purchase_order_items SET received_qty = received_qty + $qty WHERE id = $id";
-            itemCmd.AddParam("$qty", qty);
+            itemCmd.AddParam("$qty", delivery.Qty);
             itemCmd.AddParam("$id", line.Id);
             itemCmd.ExecuteNonQuery();
-            line.ReceivedQty = checked(line.ReceivedQty + qty);
+            line.ReceivedQty = checked(line.ReceivedQty + delivery.Qty);
         }
 
         var complete = items.All(i => i.RemainingQty == 0);
@@ -345,6 +364,8 @@ public sealed class PurchaseOrderRepository
         Id = r.GetInt64(r.GetOrdinal("id")),
         PurchaseOrderId = r.GetInt64(r.GetOrdinal("purchase_order_id")),
         ProductId = r.GetInt64(r.GetOrdinal("product_id")),
+        UnitId = r.IsDBNull(r.GetOrdinal("unit_id")) ? null : r.GetInt64(r.GetOrdinal("unit_id")),
+        UnitName = r.GetString(r.GetOrdinal("unit_name")), UnitFactor = r.GetInt64(r.GetOrdinal("unit_factor")),
         Barcode = r.GetString(r.GetOrdinal("barcode")),
         Name = r.GetString(r.GetOrdinal("name")),
         Qty = r.GetInt64(r.GetOrdinal("qty")),

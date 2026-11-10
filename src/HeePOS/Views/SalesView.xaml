@@ -100,6 +100,7 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Barang" Binding="{Binding Name}" Width="*" MinWidth="140" />
                                 <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="50" />
+                                <DataGridTextColumn Header="Satuan" Binding="{Binding UnitName}" Width="70" />
                                 <DataGridTextColumn Header="Total" Width="95">
                                     <DataGridTextColumn.Binding>
                                         <Binding Path="LineTotal" Converter="{StaticResource Rupiah}" />

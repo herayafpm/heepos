@@ -44,7 +44,7 @@ public static class InventoryDocuments
         foreach (var item in order.Items)
         {
             body.AppendLine($"{item.Barcode} · {item.Name}");
-            body.AppendLine($"Pesan {item.Qty:N0} × {Money.Format(item.UnitCost)} = {Money.Format(item.LineTotal)}");
+            body.AppendLine($"Pesan {item.Qty:N0} {item.UnitName} (isi {item.UnitFactor:N0}) × {Money.Format(item.UnitCost)} = {Money.Format(item.LineTotal)}");
             body.AppendLine($"Diterima {item.ReceivedQty:N0} · Sisa {item.RemainingQty:N0}");
             body.AppendLine();
         }

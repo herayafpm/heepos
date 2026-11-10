@@ -18,9 +18,15 @@ public sealed class PurchaseReceiptDialog : Window
         ShowInTaskbar = false;
         var root = new DockPanel { Margin = new Thickness(22) };
         Content = root;
-        var help = new TextBlock { Text = "Isi qty yang datang. Qty 0 dilewati. Kedaluwarsa: yyyy-MM-dd; kosongkan bila belum diketahui.",
+        var help = new TextBlock { Text = "Isi qty sesuai satuan PO. Qty 0 dilewati. Penerimaan membuat tagihan pemasok; catat pelunasan melalui Utang & Retur Pemasok. Kedaluwarsa: yyyy-MM-dd; kosongkan bila belum diketahui.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) };
         DockPanel.SetDock(help, Dock.Top); root.Children.Add(help);
+        var invoiceFields = new StackPanel { Margin = new Thickness(0,0,0,12) };
+        invoiceFields.Children.Add(new TextBlock { Text="Nomor faktur pemasok (opsional, unik per pemasok/penerimaan)" });
+        var invoiceRef = new TextBox { MaxLength=100 }; invoiceFields.Children.Add(invoiceRef);
+        invoiceFields.Children.Add(new TextBlock { Text="Jatuh tempo tagihan" });
+        var due = new DatePicker { SelectedDate=DateTime.Today }; invoiceFields.Children.Add(due);
+        DockPanel.SetDock(invoiceFields,Dock.Top); root.Children.Add(invoiceFields);
         var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.Firebrick };
@@ -38,7 +44,7 @@ public sealed class PurchaseReceiptDialog : Window
             panel.ColumnDefinitions.Add(new ColumnDefinition());
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
-            panel.Children.Add(new TextBlock { Text = $"{item.Name} â€¢ {item.Barcode}\nSisa: {item.RemainingQty:N0}",
+            panel.Children.Add(new TextBlock { Text = $"{item.Name} · {item.Barcode}\nSisa: {item.RemainingQty:N0} {item.UnitName} (isi {item.UnitFactor:N0})",
                 TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
             var qty = new TextBox { Text = "0", Margin = new Thickness(6), ToolTip = "Qty diterima" };
             Grid.SetColumn(qty, 1); panel.Children.Add(qty);
@@ -70,7 +76,7 @@ public sealed class PurchaseReceiptDialog : Window
                 if (receipt.Count == 0) throw new InvalidOperationException("Isi minimal satu qty penerimaan.");
                 if (MessageBox.Show(this, "Simpan penerimaan dan tambahkan stok sesuai qty yang diisi?", "Terima PO",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-                orders.Receive(order.Id, receipt);
+                orders.Receive(order.Id, receipt, invoiceRef.Text, due.SelectedDate ?? throw new InvalidOperationException("Isi jatuh tempo."));
                 DialogResult = true;
             }
             catch (Exception ex) { error.Text = ex.Message; }

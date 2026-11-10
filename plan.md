@@ -1,6 +1,37 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.4 / skema 6.
+Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.5 / skema 7.
+
+## Akun kasir, label dan harga � skema 9
+
+- [x] Akun Pemilik/Kasir, sandi PBKDF2, penguncian percobaan login, pengelolaan/reset/nonaktif akun dan pembatasan akses.
+- [x] Identitas operator pada penjualan/struk/audit serta pembuka shift; laporan penjualan aktif bruto per kasir.
+- [x] Antrean label harga/barcode Code 128 per satuan, jumlah cetak, pratinjau A4 dan cetak/PDF.
+- [x] Aturan harga per produk/satuan, jumlah minimum, periode dan khusus member; harga termurah, validasi ulang saat checkout.
+- [ ] Pengujian runtime, migrasi, printer dan regresi ditunda sesuai arahan pengguna.
+- [ ] Installer baru belum dibuat; paket 1.2.5 tetap skema 7.
+
+## Pengembangan fitur perdagangan — skema 8
+
+- [x] Simpan/lanjutkan/hapus keranjang bernama, persisten, pemeriksaan revisi dan konsumsi atomik bersama penjualan.
+- [x] Satuan tambahan/barcode/harga per produk; kasir dan PO memakai konversi stok dasar, transaksi menyimpan snapshot, retur/void menyesuaikan batch.
+- [x] Tagihan otomatis dari penerimaan baru, jatuh tempo, saldo awal, cicilan/pelunasan, rincian serta ringkasan semua utang dan cetak/PDF.
+- [x] Retur pembelian ke batch asal dalam satuan dasar, kredit utang/refund, integrasi kas shift dan audit atomik.
+- [x] Migrasi skema 8 dan tautan migrasi pada helper restore; panduan docs/TRADING-FEATURES.md.
+- [x] Kompilasi Release aplikasi dan helper restore dengan warning sebagai error: 0 warning/error. Tidak menjalankan tes.
+- [ ] Uji otomatis, runtime migrasi/restore, interaksi operator dan perangkat: ditunda sesuai arahan pengguna. Tidak memakai database toko aktif.
+- [ ] Paket installer berikutnya belum dibuat; kandidat 1.2.5/skema 7 tetap paket sebelumnya.
+
+## Kandidat 1.2.5 — layar kecil dan skema 7
+
+- [x] Header judul/jam tidak bertumpuk; toolbar periode dan ekspor laporan dipisah dan tombol dapat membungkus.
+- [x] Workspace minimum 960×560 dengan scroll horizontal/vertikal pada jendela kecil; teks tetap ukuran normal, grid tetap dibatasi agar daftar tidak tumbuh tanpa batas. Sidebar dipadatkan saat lebar jendela di bawah 1100.
+- [x] Render kasir/laporan pada 760×420, 1024×768 dan 1366×768; enam pemeriksaan jangkauan scroll lulus. Preview sintetis tanpa data transaksi lengkap di installer/output/qa-small-screen.
+- [x] Locked restore, build Release 0 warning/error; 487 smoke, 67 matriks restore skema 2–7, 20 verifier paket dan 6 simulasi proses mati lulus.
+- [x] Installer 1.2.5 self-contained x64, manifest update bertanda tangan dan checksum dibuat. Fitur poin/rekening/laporan serta kas X/Z termasuk paket.
+- [ ] Uji interaksi operator, VM bersih, perangkat fisik, trial, CI remote dan Authenticode tetap terbuka.
+- Catatan: docs/RELEASE-1.2.5.md. Bagian di bawah menyimpan status historis kandidat sebelumnya.
+
 Paket 1.2.2 dari source 4d6ad95 tetap tersimpan sebagai kandidat sebelumnya.
 Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi. Paket lama 1.2.1 memakai
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git

@@ -126,11 +126,11 @@ public sealed class ReportRepository
                     SUM(si.line_total) OVER (PARTITION BY si.sale_id) AS weight
                 FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='Completed'
             ), changes AS (
-                SELECT product_id, name, qty,
+                SELECT product_id, name, qty * unit_factor AS qty,
                     CASE WHEN weight > 0 THEN total*cumulative/weight - total*(cumulative-line_total)/weight ELSE 0 END AS revenue,
                     created_at FROM lines
                 UNION ALL
-                SELECT si.product_id, ri.name, -ri.qty, -ri.amount, r.created_at
+                SELECT si.product_id, ri.name, -ri.qty * si.unit_factor, -ri.amount, r.created_at
                 FROM sale_return_items ri JOIN sale_returns r ON r.id=ri.return_id
                 JOIN sale_items si ON si.id=ri.sale_item_id JOIN sales s ON s.id=r.sale_id
                 WHERE s.status='Completed'

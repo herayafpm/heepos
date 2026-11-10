@@ -130,6 +130,7 @@ public sealed class MainViewModel : ObservableObject
         get => _selectedNav;
         set
         {
+            if (!OperatorSession.IsOwner && value?.Title is not ("Kasir" or "Riwayat" or "Kas")) return;
             if (!Set(ref _selectedNav, value)) return;
             if (value?.ViewModel is IRefreshable refreshable) refreshable.Refresh();
             if (value?.ViewModel == Cashier) Cashier.Refresh();

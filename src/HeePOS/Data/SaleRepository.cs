@@ -17,7 +17,7 @@ public sealed class SaleRepository
             (!sale.MemberId.HasValue && (sale.PointsEarned != 0 || sale.PointsRedeemed != 0)))
             throw new InvalidOperationException("Poin transaksi tidak valid.");
         if (sale.Items.Count == 0 || sale.Items.Any(i => i.Qty <= 0 || i.UnitPrice < 0 ||
-                i.UnitCost < 0 || i.DiscountAmount < 0 ||
+                i.UnitFactor < 1 || i.UnitCost < 0 || i.DiscountAmount < 0 ||
                 i.DiscountAmount > checked(i.UnitPrice * i.Qty) ||
                 i.LineTotal != checked(i.UnitPrice * i.Qty - i.DiscountAmount)))
             throw new InvalidOperationException("Jumlah, harga, atau diskon barang tidak valid.");
@@ -32,6 +32,13 @@ public sealed class SaleRepository
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
+        OperatorSession.Validate(conn, tx);
+        if (!OperatorSession.IsOwner && (sale.TransactionDiscount > 0 || sale.Items.Any(i => i.DiscountAmount > 0)))
+            throw new InvalidOperationException("Diskon manual hanya dapat diberikan pemilik.");
+
+        if (sale.HeldCartId.HasValue)
+            HeldCartRepository.Consume(conn, tx, sale.HeldCartId.Value, sale.HeldCartRevision);
+
         if (sale.MemberId.HasValue && sale.LoyaltyPolicy is not null)
         {
             var rules = LoyaltyRules.Read(conn, tx);
@@ -39,6 +46,7 @@ public sealed class SaleRepository
                 sale.MemberDiscount != rules.Discount(sale.PointsRedeemed))
                 throw new InvalidOperationException("Aturan poin berubah. Muat ulang kasir dan periksa kembali penukaran poin.");
         }
+        sale.OperatorName = OperatorSession.Current?.Name ?? "Pemilik lokal";
         sale.CreatedAt = DateTime.Now;
         sale.Number = NextNumber(conn, tx, sale.CreatedAt);
         sale.Status = "Completed";
@@ -51,9 +59,14 @@ public sealed class SaleRepository
                 ?? throw new InvalidOperationException($"Produk \"{item.Name}\" tidak ditemukan.");
             if (!product.IsActive)
                 throw new InvalidOperationException($"Produk \"{product.Name}\" sudah nonaktif. Hapus dari keranjang.");
-            if (item.UnitPrice != product.SellPrice || item.UnitCost != product.CostPrice)
+            ProductUnitRepository.Validate(conn, tx, product, item.UnitId, item.UnitFactor, item.UnitName);
+            var regularPrice = item.UnitId.HasValue ? ProductUnitRepository.Get(conn, tx, item.UnitId.Value)!.SellPrice : product.SellPrice;
+            if (item.UnitPrice != RetailPricing.Price(conn, tx, product.Id, item.UnitId, item.Qty, sale.MemberId.HasValue, regularPrice, sale.CreatedAt.Date))
+                throw new InvalidOperationException("Harga grosir/promo berubah. Muat ulang keranjang sebelum membayar.");
+            if (string.IsNullOrEmpty(item.UnitName)) item.UnitName = product.Unit;
+            if (item.UnitCost != checked(product.CostPrice * item.UnitFactor))
                 throw new InvalidOperationException($"Harga atau biaya \"{product.Name}\" berubah. Hapus barang lalu scan ulang sebelum membayar.");
-            if (product.Stock < item.Qty)
+            if (product.Stock < item.BaseQty)
                 throw new InvalidOperationException(
                     $"Stok \"{product.Name}\" tidak cukup. Tersedia {product.Stock:N0} {product.Unit}.");
 
@@ -61,16 +74,16 @@ public sealed class SaleRepository
             {
                 update.Transaction = tx;
                 update.CommandText = "UPDATE products SET stock = stock - $q, updated_at = $u WHERE id = $id";
-                update.AddParam("$q", item.Qty);
+                update.AddParam("$q", item.BaseQty);
                 update.AddParam("$u", Db.Iso(DateTime.Now));
                 update.AddParam("$id", item.ProductId);
                 update.ExecuteNonQuery();
             }
 
-            batchAllocations[item] = StockBatchLedger.Take(conn, tx, item.ProductId, item.Qty);
+            batchAllocations[item] = StockBatchLedger.Take(conn, tx, item.ProductId, item.BaseQty);
 
-            ProductRepository.InsertMovement(conn, item.ProductId, -item.Qty, "sale", sale.Number,
-                item.UnitCost, "", tx);
+            ProductRepository.InsertMovement(conn, item.ProductId, -item.BaseQty, "sale", sale.Number,
+                product.CostPrice, "", tx);
         }
 
         sale.PaymentDetail = string.Join(" + ", sale.Payments.Select(p => $"{p.Method} {p.Amount:N0} {p.Detail}"));
@@ -82,12 +95,14 @@ public sealed class SaleRepository
                 INSERT INTO sales(number, created_at, subtotal, item_discount_total, transaction_discount,
                     member_discount, discount_label, tax_rate, tax_included, tax_amount, total,
                     paid_amount, change_amount, payment_method, payment_detail, cost_total, status,
-                    note, member_id, member_name, points_earned, points_redeemed, shift_id)
+                    note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name)
                 VALUES($number, $created, $subtotal, $itemDiscount, $trxDiscount, $memberDiscount,
                     $discountLabel, $taxRate, $taxIncluded, $taxAmount, $total, $paid, $change,
                     $method, $detail, $cost, 'Completed', $note, $member, $memberName,
-                    $pointsEarned, $pointsRedeemed, $shift)
+                    $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName)
                 """;
+            cmd.AddParam("$operatorId", OperatorSession.Current?.Id);
+            cmd.AddParam("$operatorName", OperatorSession.Current?.Name ?? "Pemilik lokal");
             cmd.AddParam("$number", sale.Number);
             cmd.AddParam("$created", Db.Iso(sale.CreatedAt));
             cmd.AddParam("$subtotal", sale.Subtotal);
@@ -122,14 +137,15 @@ public sealed class SaleRepository
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO sale_items(sale_id, product_id, barcode, name, qty, unit_price, unit_cost,
-                    discount_amount, line_total, returned_qty)
-                VALUES($sale, $product, $barcode, $name, $qty, $price, $cost, $discount, $total, 0)
+                    discount_amount, line_total, returned_qty, unit_id, unit_name, unit_factor)
+                VALUES($sale, $product, $barcode, $name, $qty, $price, $cost, $discount, $total, 0, $unitId, $unitName, $factor)
                 """;
             cmd.AddParam("$sale", saleId);
             cmd.AddParam("$product", item.ProductId);
             cmd.AddParam("$barcode", item.Barcode);
             cmd.AddParam("$name", item.Name);
             cmd.AddParam("$qty", item.Qty);
+            cmd.AddParam("$unitId", item.UnitId); cmd.AddParam("$unitName", item.UnitName); cmd.AddParam("$factor", item.UnitFactor);
             cmd.AddParam("$price", item.UnitPrice);
             cmd.AddParam("$cost", item.UnitCost);
             cmd.AddParam("$discount", item.DiscountAmount);
@@ -272,11 +288,14 @@ public sealed class SaleRepository
 
         foreach (var item in sale.Items)
         {
+            var current = ProductRepository.GetForUpdate(conn, tx, item.ProductId)
+                ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+            _ = checked(current.Stock + item.BaseQty);
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE products SET stock = stock + $q, updated_at = $u WHERE id = $id";
-                cmd.AddParam("$q", item.Qty);
+                cmd.AddParam("$q", item.BaseQty);
                 cmd.AddParam("$u", Db.Iso(DateTime.Now));
                 cmd.AddParam("$id", item.ProductId);
                 cmd.ExecuteNonQuery();
@@ -284,8 +303,8 @@ public sealed class SaleRepository
 
             StockBatchLedger.Restore(conn, tx, item, item.Qty);
 
-            ProductRepository.InsertMovement(conn, item.ProductId, item.Qty, "void", sale.Number,
-                item.UnitCost, reason, tx);
+            ProductRepository.InsertMovement(conn, item.ProductId, item.BaseQty, "void", sale.Number,
+                item.UnitCost / item.UnitFactor, reason, tx);
         }
 
         using (var cmd = conn.CreateCommand())
@@ -410,11 +429,14 @@ public sealed class SaleRepository
 
             if (restock)
             {
+                var current = ProductRepository.GetForUpdate(conn, tx, entry.Item.ProductId)
+                    ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+                _ = checked(current.Stock + checked(entry.Qty * entry.Item.UnitFactor));
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.Transaction = tx;
                     cmd.CommandText = "UPDATE products SET stock = stock + $q, updated_at = $u WHERE id = $id";
-                    cmd.AddParam("$q", entry.Qty);
+                    cmd.AddParam("$q", checked(entry.Qty * entry.Item.UnitFactor));
                     cmd.AddParam("$u", Db.Iso(DateTime.Now));
                     cmd.AddParam("$id", entry.Item.ProductId);
                     cmd.ExecuteNonQuery();
@@ -422,13 +444,13 @@ public sealed class SaleRepository
 
                 StockBatchLedger.Restore(conn, tx, entry.Item, entry.Qty);
 
-                ProductRepository.InsertMovement(conn, entry.Item.ProductId, entry.Qty, "return",
-                    sale.Number, entry.Item.UnitCost, note, tx);
+                ProductRepository.InsertMovement(conn, entry.Item.ProductId, checked(entry.Qty * entry.Item.UnitFactor), "return",
+                    sale.Number, entry.Item.UnitCost / entry.Item.UnitFactor, note, tx);
             }
             else
             {
                 ProductRepository.InsertMovement(conn, entry.Item.ProductId, 0, "return-damaged",
-                    sale.Number, entry.Item.UnitCost, note, tx);
+                    sale.Number, entry.Item.UnitCost / entry.Item.UnitFactor, note, tx);
             }
 
             saleReturn.Items.Add(new SaleReturnItem
@@ -537,6 +559,7 @@ public sealed class SaleRepository
     {
         Id = r.GetInt64(r.GetOrdinal("id")),
         Number = r.GetString(r.GetOrdinal("number")),
+        OperatorName = r.GetString(r.GetOrdinal("operator_name")),
         CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at"))),
         Subtotal = r.GetInt64(r.GetOrdinal("subtotal")),
         ItemDiscountTotal = r.GetInt64(r.GetOrdinal("item_discount_total")),
@@ -568,6 +591,8 @@ public sealed class SaleRepository
         Id = r.GetInt64(r.GetOrdinal("id")),
         SaleId = r.GetInt64(r.GetOrdinal("sale_id")),
         ProductId = r.GetInt64(r.GetOrdinal("product_id")),
+        UnitId = r.IsDBNull(r.GetOrdinal("unit_id")) ? null : r.GetInt64(r.GetOrdinal("unit_id")),
+        UnitName = r.GetString(r.GetOrdinal("unit_name")), UnitFactor = r.GetInt64(r.GetOrdinal("unit_factor")),
         Barcode = r.GetString(r.GetOrdinal("barcode")),
         Name = r.GetString(r.GetOrdinal("name")),
         Qty = r.GetInt64(r.GetOrdinal("qty")),

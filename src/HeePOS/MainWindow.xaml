@@ -5,11 +5,12 @@
         WindowStartupLocation="CenterScreen" WindowState="Maximized">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="210" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid Margin="14,18,14,14">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -51,6 +52,11 @@
                 </ListBox>
 
                 <StackPanel Grid.Row="2" Margin="4,12,4,0">
+                    <TextBlock x:Name="OperatorLabel" Foreground="White" TextWrapping="Wrap" Margin="8,0,0,6" />
+                    <Button Content="Ganti Operator" Click="SwitchOperator_Click" />
+                    <Button Content="Kelola Akun" Click="Accounts_Click" />
+                    <Button Content="Label Harga / Barcode" Click="Labels_Click" />
+                    <Button Content="Harga Grosir / Promo" Click="Pricing_Click" />
                     <Button Content="Backup Sekarang" Style="{StaticResource GhostButton}"
                             Foreground="{StaticResource SidebarTextBrush}" HorizontalAlignment="Left"
                             Command="{Binding BackupNowCommand}" />
@@ -58,6 +64,7 @@
                                FontSize="11.5" Margin="8,8,0,0" />
                 </StackPanel>
             </Grid>
+            </ScrollViewer>
         </Border>
 
         <Grid Grid.Column="1">
@@ -69,24 +76,27 @@
 
             <Border Grid.Row="0" Background="White" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="0,0,0,1" Padding="24,14">
-                <Grid>
+                <DockPanel LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding TodayLabel}" Margin="12,0,0,0"
+                               Foreground="{StaticResource MutedBrush}" FontSize="13" VerticalAlignment="Center" />
                     <StackPanel>
                         <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleText}" />
-                        <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource MutedText}" Margin="0,1,0,0" />
+                        <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource MutedText}" Margin="0,1,0,0" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding TodayLabel}" Foreground="{StaticResource MutedBrush}" FontSize="13" />
-                    </StackPanel>
-                </Grid>
+                </DockPanel>
             </Border>
 
-            <ContentControl Grid.Row="1" Content="{Binding Current}" Margin="14"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <ScrollViewer x:Name="WorkspaceScroll" Grid.Row="1" Margin="10"
+                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          SizeChanged="Workspace_SizeChanged" CanContentScroll="False">
+                <ContentControl x:Name="WorkspaceContent" Content="{Binding Current}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </ScrollViewer>
 
             <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="0,1,0,0" Padding="24,6"
                     Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}">
-                <TextBlock Text="{Binding StatusMessage}" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource MutedBrush}" />
             </Border>
         </Grid>
     </Grid>

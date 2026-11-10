@@ -19,6 +19,8 @@ public partial class ProductEditorDialog : Window
         _product = existing?.Clone() ?? new Product();
         Title = _isNew ? "Tambah Produk" : "Ubah Produk";
         HeaderText.Text = Title;
+        UnitsButton.IsEnabled = !_isNew;
+        UnitsButton.ToolTip = _isNew ? "Simpan produk terlebih dahulu, lalu buka Ubah Produk untuk menambah satuan." : null;
 
         var categoryList = categories.ToList();
         if (!string.IsNullOrWhiteSpace(_product.Category) &&
@@ -50,6 +52,11 @@ public partial class ProductEditorDialog : Window
     }
 
     public Product? SavedProduct { get; private set; }
+
+    private void Units_Click(object sender, RoutedEventArgs e)
+    {
+        ProductUnitsDialog.Show(_product, this);
+    }
 
     private void Generate_Click(object sender, RoutedEventArgs e)
     {

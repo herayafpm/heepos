@@ -24,6 +24,9 @@ internal static partial class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("id-ID");
 
+        if (args.Length == 2 && args[0] == "--layout")
+            return RenderSmallScreens(args[1]);
+
         if (args.Length == 2 && args[0] == "--release-restore")
             return ReleaseRestoreTests.Run(args[1]);
 

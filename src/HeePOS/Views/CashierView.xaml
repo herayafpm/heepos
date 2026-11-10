@@ -78,7 +78,8 @@
                                 <Binding Path="UnitPrice" Converter="{StaticResource Rupiah}" />
                             </DataGridTextColumn.Binding>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Qty" Binding="{Binding Qty, UpdateSourceTrigger=LostFocus}"
+                        <DataGridTextColumn Header="Satuan" Binding="{Binding Unit}" Width="75" IsReadOnly="True" />
+                        <DataGridTextColumn Header="Qty" Binding="{Binding Qty, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
                                             Width="62" />
                         <DataGridTextColumn Header="Diskon" Width="92" IsReadOnly="True">
                             <DataGridTextColumn.Binding>
@@ -104,6 +105,9 @@
 
             <StackPanel Grid.Row="3" Margin="0,10,0,0">
                 <WrapPanel>
+                    <Button Content="Ubah satuan" Command="{Binding ChooseUnitCommand}" Style="{StaticResource SmallButton}" Margin="0,0,6,6" />
+                    <Button Content="Simpan keranjang" Command="{Binding SaveCartCommand}" Style="{StaticResource SmallButton}" Margin="0,0,6,6" />
+                    <Button Content="Lanjutkan keranjang" Command="{Binding ResumeCartCommand}" Style="{StaticResource SmallButton}" Margin="0,0,6,6" />
                     <Button Content="＋" Width="46" Style="{StaticResource SmallButton}"
                             Command="{Binding IncreaseCommand}" ToolTip="Tambah jumlah" />
                     <Button Content="−" Width="46" Style="{StaticResource SmallButton}" Margin="6,0,0,0"

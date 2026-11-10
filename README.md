@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat terbaru: **1.2.4 / skema 6**, 10 November 2026. Memuat penerimaan PO bertahap, cetak PO, riwayat harga dan draf opname. Lihat [hasil verifikasi](docs/RELEASE-1.2.4.md) dan [checklist produksi](docs/RELEASE-CHECKLIST-1.2.4.md). Belum dinyatakan siap produksi.
+Kandidat installer terbaru: **1.2.5 / skema 7**, 10 November 2026. Lihat [catatan kandidat](docs/RELEASE-1.2.5.md). Belum dinyatakan siap produksi.
 
-**Source pengembangan memakai skema 7**: aturan/riwayat poin member, rekening transfer pada pembayaran campuran, serta laporan pembelian/member/stok/transfer. Belum masuk installer 1.2.4. Lihat [panduan fitur dan verifikasi](docs/SINGLE-STORE-FEATURES.md).
+**Source pengembangan memakai skema 9**: mencakup fitur skema 8 serta akun operator, label harga/barcode dan aturan grosir/promo. Belum masuk installer 1.2.5/skema 7; uji dan tes ditunda. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md) dan [akun, label, harga](docs/RETAIL-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.

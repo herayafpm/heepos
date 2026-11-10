@@ -23,17 +23,23 @@ public sealed class CartItem : ObservableObject
 
     public Product Product { get; }
     public string Name => Product.Name;
-    public string Barcode => Product.Barcode;
-    public string Unit => Product.Unit;
-    public long UnitPrice => Product.SellPrice;
-    public long Stock => Product.Stock;
+    public string Barcode => string.IsNullOrEmpty(Product.SaleUnit?.Barcode) ? Product.Barcode : Product.SaleUnit.Barcode;
+    public string Unit => Product.SaleUnit?.Name ?? Product.Unit;
+    public long UnitFactor => Product.SaleUnit?.Factor ?? 1;
+    private long? _effectivePrice;
+    public long UnitPrice => _effectivePrice ?? (Product.SaleUnit?.SellPrice ?? Product.SellPrice);
+    public void RefreshPrice(bool member) { _effectivePrice = RetailPricing.Price(Product.Id, Product.SaleUnit?.Id, Qty, member, Product.SaleUnit?.SellPrice ?? Product.SellPrice); _discountAmount = Math.Min(_discountAmount, Gross); OnPropertyChanged(nameof(UnitPrice)); OnPropertyChanged(nameof(Gross)); OnPropertyChanged(nameof(LineTotal)); OnPropertyChanged(nameof(DiscountAmount)); OnPropertyChanged(nameof(DiscountLabel)); }
+    public long Stock => Product.Stock / UnitFactor;
 
     public long Qty
     {
         get => _qty;
         set
         {
-            var clamped = Math.Clamp(value, 1, Math.Max(1, Product.Stock));
+            if (value < 1) throw new InvalidOperationException("Jumlah harus lebih dari nol.");
+            var clamped = value;
+            _ = checked(clamped * UnitFactor);
+            _ = checked(clamped * UnitPrice);
             if (!Set(ref _qty, clamped)) return;
             if (_discountAmount > Gross)
             {
@@ -68,7 +74,7 @@ public sealed class CartItem : ObservableObject
 
     public void Increment()
     {
-        if (Qty < Product.Stock) Qty++;
+        if (Qty < Stock) Qty++;
     }
 
     public void Decrement()
@@ -85,6 +91,9 @@ public sealed class PaymentOption
 
 public sealed class CashierViewModel : ObservableObject, IRefreshable
 {
+    private long? _heldCartId;
+    private long _heldCartRevision;
+    private string _heldCartLabel = "";
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly ProductRepository _products;
     private readonly SaleRepository _sales;
@@ -126,7 +135,10 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         RemoveItemCommand = new RelayCommand(RemoveSelected, () => SelectedItem is not null);
         IncreaseCommand = new RelayCommand(() => SelectedItem?.Increment(), () => SelectedItem is not null);
         DecreaseCommand = new RelayCommand(() => SelectedItem?.Decrement(), () => SelectedItem is not null);
+        ChooseUnitCommand = new RelayCommand(ChooseUnit, () => SelectedItem is not null);
         ClearCommand = new RelayCommand(ClearCart, () => Items.Count > 0);
+        SaveCartCommand = new RelayCommand(SaveCart, () => Items.Count > 0);
+        ResumeCartCommand = new RelayCommand(ResumeCart, () => Items.Count == 0);
         DiscountItemCommand = new RelayCommand(DiscountItem, () => SelectedItem is not null);
         DiscountTransactionCommand = new RelayCommand(DiscountTransaction, () => Items.Count > 0);
         ClearTransactionDiscountCommand = new RelayCommand(ClearTransactionDiscount,
@@ -153,6 +165,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public RelayCommand IncreaseCommand { get; }
     public RelayCommand DecreaseCommand { get; }
     public RelayCommand ClearCommand { get; }
+    public RelayCommand ChooseUnitCommand { get; }
+    public RelayCommand SaveCartCommand { get; }
+    public RelayCommand ResumeCartCommand { get; }
     public RelayCommand DiscountItemCommand { get; }
     public RelayCommand DiscountTransactionCommand { get; }
     public RelayCommand ClearTransactionDiscountCommand { get; }
@@ -166,6 +181,14 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public RelayCommand RefreshCommand { get; }
 
     public Action? FocusScanRequested { get; set; }
+    public Func<bool>? CommitCartRequested { get; set; }
+
+    private bool CommitCart()
+    {
+        if (CommitCartRequested?.Invoke() != false) return true;
+        _dialogs.Info("Perbaiki jumlah barang pada keranjang terlebih dahulu.", "Keranjang");
+        return false;
+    }
 
     public string ScanText
     {
@@ -392,17 +415,20 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public void AddProduct(Product product)
     {
-        if (product.Stock <= 0)
+        if (product.Stock < (product.SaleUnit?.Factor ?? 1))
         {
             Status = $"Stok \"{product.Name}\" habis.";
             _dialogs.Info($"Stok \"{product.Name}\" sedang habis.", "Stok Habis");
             return;
         }
 
-        var existing = Items.FirstOrDefault(i => i.Product.Id == product.Id);
+        var factor = product.SaleUnit?.Factor ?? 1;
+        var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
+        if (checked(inCart + factor) > product.Stock) { Status = "Jumlah dalam keranjang melebihi stok dasar tersedia."; return; }
+        var existing = Items.FirstOrDefault(i => i.Product.Id == product.Id && i.Product.SaleUnit?.Id == product.SaleUnit?.Id);
         if (existing is not null)
         {
-            if (existing.Qty >= product.Stock)
+            if (existing.Qty >= product.Stock / factor)
             {
                 Status = $"Jumlah \"{product.Name}\" sudah mencapai stok tersedia.";
                 return;
@@ -435,6 +461,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public void ClearCart()
     {
+        _heldCartId = null; _heldCartRevision = 0; _heldCartLabel = "";
         Items.Clear();
         SelectedItem = null;
         TransactionDiscount = 0;
@@ -449,6 +476,82 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(HasNoItems));
         Recalculate();
         FocusScanRequested?.Invoke();
+    }
+
+    private void ChooseUnit()
+    {
+        if (SelectedItem is null) return;
+        try {
+            if (!CommitCart()) return;
+            var original = SelectedItem;
+            var product = _products.GetById(SelectedItem.Product.Id) ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+            if (!product.IsActive) throw new InvalidOperationException("Produk sudah nonaktif.");
+            var unit = Views.ProductUnitsDialog.Pick(product); if (unit is null) return;
+            product.SaleUnit = unit.Id == 0 ? null : unit;
+            var merged = Items.FirstOrDefault(i => i != original && i.Product.Id == product.Id && i.Product.SaleUnit?.Id == product.SaleUnit?.Id);
+            var qty = checked(original.Qty + (merged?.Qty ?? 0));
+            var otherQty = Items.Where(i => i != original && i != merged && i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
+            if (checked(otherQty + qty * unit.Factor) > product.Stock)
+                throw new InvalidOperationException($"Stok tidak cukup untuk {qty:N0} {unit.Name}. Tersedia {product.Stock:N0} {product.Unit}.");
+            var replacement = new CartItem(product, this) { Qty=qty, DiscountAmount=checked(original.DiscountAmount + (merged?.DiscountAmount ?? 0)) };
+            if (merged is not null) Items.Remove(merged);
+            Items[Items.IndexOf(original)] = replacement; SelectedItem=replacement; Recalculate();
+            Status = $"Satuan diubah menjadi {unit.Name}. Periksa jumlah dan total sebelum membayar.";
+        } catch(Exception ex) { _dialogs.Error(ex.Message, "Pilih satuan"); }
+    }
+
+    private void SaveCart()
+    {
+        try
+        {
+            if (!CommitCart()) return;
+            var label = Views.TradingDialog.AskText("Simpan keranjang", "Nama pelanggan / penanda keranjang", string.IsNullOrEmpty(_heldCartLabel) ? $"Keranjang {DateTime.Now:HH:mm}" : _heldCartLabel);
+            if (label is null) return;
+            new HeldCartRepository().Save(new HeldCart {
+                Id = _heldCartId ?? 0, Revision = _heldCartRevision, Label = label,
+                MemberId = SelectedMember?.Id, TransactionDiscount = TransactionDiscount,
+                DiscountLabel = TransactionDiscountLabel, PointsToRedeem = PointsToRedeem,
+                Items = Items.Select(i => new HeldCartLine(i.Product.Id, i.Product.SaleUnit?.Id, i.Qty, i.DiscountAmount)).ToList()
+            });
+            ClearCart(); Status = $"Keranjang {label} tersimpan. Kasir siap untuk pelanggan berikutnya.";
+        }
+        catch(Exception ex) { _dialogs.Error(ex.Message, "Simpan keranjang"); }
+    }
+
+    private void ResumeCart()
+    {
+        var loading = false;
+        try
+        {
+            if (Items.Count > 0) return;
+            var cart = Views.TradingDialog.PickCart(); if (cart is null) return;
+            var rows = new List<CartItem>();
+            foreach (var line in cart.Items)
+            {
+                var product = _products.GetById(line.ProductId);
+                if (product is null || !product.IsActive) throw new InvalidOperationException("Keranjang berisi produk nonaktif/hilang. Aktifkan kembali produk atau hapus keranjang tersimpan.");
+                if (line.UnitId.HasValue)
+                    product.SaleUnit = new ProductUnitRepository().Get(line.UnitId.Value)
+                        ?? throw new InvalidOperationException($"Satuan {product.Name} tidak tersedia.");
+                if (line.Qty <= 0 || line.Discount < 0 || product.SaleUnit is not null && product.SaleUnit.ProductId != product.Id)
+                    throw new InvalidOperationException("Data jumlah/satuan keranjang tidak sesuai.");
+                if (product.SaleUnit is { IsActive: false }) throw new InvalidOperationException($"Satuan {product.Name} sudah nonaktif. Aktifkan kembali untuk melanjutkan keranjang.");
+                rows.Add(new CartItem(product, this) { Qty = line.Qty, DiscountAmount = line.Discount });
+            }
+            var member = cart.MemberId.HasValue ? _members.GetById(cart.MemberId.Value) : null;
+            Refresh();
+            loading = true;
+            foreach (var row in rows) Items.Add(row);
+            SelectedMember = member is { IsActive: true } ? member : null;
+            TransactionDiscount = cart.TransactionDiscount; TransactionDiscountLabel = cart.DiscountLabel;
+            _pointsToRedeem = cart.PointsToRedeem;
+            _heldCartId = cart.Id; _heldCartRevision = cart.Revision; _heldCartLabel = cart.Label;
+            SelectedItem = Items.FirstOrDefault(); CashReceived = 0;
+            OnPropertyChanged(nameof(HasItems)); OnPropertyChanged(nameof(HasNoItems)); Recalculate();
+            Status = $"Keranjang {cart.Label} dilanjutkan dengan harga dan aturan poin terkini. Periksa jumlah, diskon, member, dan total sebelum bayar.";
+            FocusScanRequested?.Invoke();
+        }
+        catch(Exception ex) { if (loading) ClearCart(); _dialogs.Error(ex.Message, "Lanjutkan keranjang"); }
     }
 
     private void DiscountItem()
@@ -489,6 +592,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public void Recalculate()
     {
+        foreach (var item in Items) item.RefreshPrice(SelectedMember is not null);
         Subtotal = Items.Sum(i => i.LineTotal);
         ItemDiscountTotal = Items.Sum(i => i.DiscountAmount);
         if (TransactionDiscount > Subtotal) TransactionDiscount = Subtotal;
@@ -599,6 +703,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     private void Checkout()
     {
+        if (!CommitCart()) return;
         if (Items.Count == 0)
         {
             _dialogs.Info("Keranjang masih kosong.", "Transaksi");
@@ -648,6 +753,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     private void SplitPayment()
     {
+        if (!CommitCart()) return;
         if (Items.Count == 0)
         {
             _dialogs.Info("Keranjang masih kosong.", "Transaksi");
@@ -676,46 +782,48 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     private void CompleteSale(List<SalePayment> payments, long change)
     {
-        var method = payments.Count == 1 ? payments[0].Method : "Campuran";
-        var detail = string.Join(" + ", payments.Select(p => $"{p.Method} {p.Amount:N0}"));
-        var sale = new Sale
-        {
-            Subtotal = Subtotal,
-            ItemDiscountTotal = ItemDiscountTotal,
-            TransactionDiscount = TransactionDiscount,
-            MemberDiscount = MemberDiscount,
-            DiscountLabel = TransactionDiscountLabel,
-            TaxRate = TaxEnabled ? TaxRate : 0,
-            TaxIncluded = TaxIncluded,
-            TaxAmount = TaxAmount,
-            Total = Total,
-            PaidAmount = payments.Sum(p => p.Amount),
-            ChangeAmount = change,
-            PaymentMethod = method,
-            PaymentDetail = detail,
-            MemberId = SelectedMember?.Id,
-            MemberName = SelectedMember?.Name ?? "",
-            PointsEarned = SelectedMember is null ? 0 : PointsEarnedPreview,
-            PointsRedeemed = PointsToRedeem,
-            LoyaltyPolicy = _loyaltyRules,
-            ShiftId = _cash.GetOpenShift()?.Id,
-            Note = "",
-            Items = Items.Select(i => new SaleItem
-            {
-                ProductId = i.Product.Id,
-                Barcode = i.Barcode,
-                Name = i.Name,
-                Qty = i.Qty,
-                UnitPrice = i.UnitPrice,
-                UnitCost = i.Product.CostPrice,
-                DiscountAmount = i.DiscountAmount,
-                LineTotal = i.LineTotal
-            }).ToList(),
-            Payments = payments
-        };
-
         try
         {
+            var method = payments.Count == 1 ? payments[0].Method : "Campuran";
+            var detail = string.Join(" + ", payments.Select(p => $"{p.Method} {p.Amount:N0}"));
+            var sale = new Sale
+            {
+                HeldCartId = _heldCartId, HeldCartRevision = _heldCartRevision,
+                Subtotal = Subtotal,
+                ItemDiscountTotal = ItemDiscountTotal,
+                TransactionDiscount = TransactionDiscount,
+                MemberDiscount = MemberDiscount,
+                DiscountLabel = TransactionDiscountLabel,
+                TaxRate = TaxEnabled ? TaxRate : 0,
+                TaxIncluded = TaxIncluded,
+                TaxAmount = TaxAmount,
+                Total = Total,
+                PaidAmount = payments.Sum(p => p.Amount),
+                ChangeAmount = change,
+                PaymentMethod = method,
+                PaymentDetail = detail,
+                MemberId = SelectedMember?.Id,
+                MemberName = SelectedMember?.Name ?? "",
+                PointsEarned = SelectedMember is null ? 0 : PointsEarnedPreview,
+                PointsRedeemed = PointsToRedeem,
+                LoyaltyPolicy = _loyaltyRules,
+                ShiftId = _cash.GetOpenShift()?.Id,
+                Note = "",
+                Items = Items.Select(i => new SaleItem
+                {
+                    ProductId = i.Product.Id,
+                    Barcode = i.Barcode,
+                    Name = i.Name,
+                    Qty = i.Qty,
+                    UnitPrice = i.UnitPrice,
+                    UnitId = i.Product.SaleUnit?.Id, UnitName = i.Unit, UnitFactor = i.UnitFactor,
+                    UnitCost = checked(i.Product.CostPrice * i.UnitFactor),
+                    DiscountAmount = i.DiscountAmount,
+                    LineTotal = i.LineTotal
+                }).ToList(),
+                Payments = payments
+            };
+
             _sales.CreateSale(sale);
             ClearCart();
             Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}.";
