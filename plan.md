@@ -1,11 +1,21 @@
 # Rencana kerja HeePOS
 
-Status: 09 November 2026. Source pengembangan **setelah kandidat 1.2.2 / skema 5**.
+Status pekerjaan sebelumnya: 09 November 2026. Lihat pembaruan 10 November di bawah.
 Paket 1.2.2 dari source 4d6ad95 tetap tersimpan; perubahan berikut belum dipaketkan.
 Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi. Paket lama 1.2.1 memakai
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git
 serta CHANGELOG.md.
 
+## Pembaruan 10 November 2026 — kandidat 1.2.3
+
+- [x] Versi aplikasi/helper/installer/AppInfo dan contoh manifest dinaikkan ke 1.2.3; skema tetap 5.
+- [x] Locked restore dan build Release: 0 warning/error; 421 pemeriksaan smoke lulus.
+- [x] Uji beban 10.000 produk / 50.000 transaksi lulus, termasuk backup dan validasi restore.
+- [x] Installer 1.2.3 dibangun; 20 pemeriksaan paket dan 6 simulasi proses mati lulus. Hasil: docs/RELEASE-1.2.3.md.
+- [x] CI terbaru diperiksa: run 42645865431 tetap ditolak sebelum job mulai karena Actions budget.
+- [ ] Pengujian VM bersih, perangkat toko, trial, dan Authenticode tetap terbuka; checklist baru di docs/RELEASE-CHECKLIST-1.2.3.md.
+
+Catatan di bawah merupakan riwayat kandidat 1.2.2 dan pengembangan sebelumnya.
 ## Perbaikan yang selesai
 
 - [x] Validasi qty/diskon/nominal bulat; input invalid dan overflow ditolak.

@@ -1,5 +1,7 @@
 # HeePOS
 
+Kandidat terbaru: **1.2.3 / skema 5**, 10 November 2026. Memuat audit kategori/pengaturan dan interval backup 15–1440 menit. Lihat [hasil verifikasi](docs/RELEASE-1.2.3.md) dan [checklist produksi](docs/RELEASE-CHECKLIST-1.2.3.md). Belum dinyatakan siap produksi.
+
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
 
@@ -86,7 +88,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.2.exe
+installer\output\HeePOS-Setup-1.2.3.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -96,14 +98,14 @@ dicadangkan otomatis ke `%LOCALAPPDATA%\HeePOS\sebelum-restore-*` sebelum digant
 Instalasi senyap dengan restore:
 
 ```powershell
-.\HeePOS-Setup-1.2.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.2.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
 Membangun installer:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build-installer.ps1
+pwsh -NoProfile -File build-installer.ps1
 ```
 
 Detail model instalasi, upgrade, uninstall, dan restore ada di `installer\README.md`.
@@ -119,13 +121,13 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.2** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.3** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
 {
-  "version": "1.2.2",
-  "file": "HeePOS-Setup-1.2.2.exe",
+  "version": "1.2.3",
+  "file": "HeePOS-Setup-1.2.3.exe",
   "sha256": "isi-dengan-hash-sha256-file-installer",
   "notes": "Ringkasan perubahan versi ini."
 }
@@ -294,7 +296,7 @@ diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.2.exe`, pilih file backup `.db` pada
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.3.exe`, pilih file backup `.db` pada
   halaman **Pulihkan Data**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
   `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.
@@ -514,7 +516,7 @@ Audit perubahan bisnis utama disimpan dalam transaksi yang sama; bila pencatatan
 tersebut gagal, perubahan data ikut dibatalkan. Audit operasional backup/auth dan
 aksi lain yang belum dipindahkan tetap memiliki kebijakan masing-masing.
 
-### Pengembangan setelah kandidat 1.2.2 (belum dipaketkan)
+### Perubahan kandidat 1.2.3
 
 Pengaturan Backup menyediakan **Interval backup otomatis (menit)**, 15-1440 menit,
 default **1440 menit / 24 jam**. Gunakan **Simpan Pengaturan Backup** untuk menerapkan
@@ -534,5 +536,4 @@ kegagalan backup perlu diperhitungkan dalam target kehilangan data toko.
 Audit kategori mencakup tambah/rename/hapus serta kategori yang dibuat melalui
 produk/impor. Settings konfigurasi individual diaudit atomik; audit otomatis hanya
 menyimpan nama pengaturan, bukan nilainya. Metadata operasional dan secret tidak
-masuk audit konfigurasi otomatis. Perubahan ini memerlukan kandidat baru untuk dipakai
-melalui installer; paket 1.2.2 yang sudah dibangun tetap memiliki perilaku sebelumnya.
+masuk audit konfigurasi otomatis. Perubahan ini tersedia pada kandidat installer 1.2.3; paket 1.2.2 tetap memiliki perilaku sebelumnya.
