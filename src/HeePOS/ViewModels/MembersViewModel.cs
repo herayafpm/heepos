@@ -20,6 +20,8 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     {
         _members = members;
         _dialogs = dialogs;
+        PointHistoryCommand = new RelayCommand(PointHistory, () => SelectedMember is not null);
+        RulesCommand = new RelayCommand(Rules);
         RefreshCommand = new RelayCommand(Refresh);
         NewCommand = new RelayCommand(NewMember);
         EditCommand = new RelayCommand(EditMember, () => SelectedMember is not null);
@@ -28,6 +30,20 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     }
 
     public ObservableCollection<Member> Members { get; } = new();
+    public RelayCommand PointHistoryCommand { get; }
+    public RelayCommand RulesCommand { get; }
+    private void PointHistory()
+    {
+        if (SelectedMember is null) return;
+        try { new MemberPointsWindow(SelectedMember) { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog(); }
+        catch(Exception ex) { _dialogs.Error(ex.Message, "Riwayat poin"); }
+    }
+    private void Rules()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try { new LoyaltyRulesWindow(new SettingsRepository()) { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog(); }
+        catch(Exception ex) { _dialogs.Error(ex.Message, "Aturan poin"); }
+    }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand NewCommand { get; }
     public RelayCommand EditCommand { get; }

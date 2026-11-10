@@ -14,7 +14,8 @@ namespace SmokeTest;
 
 internal static partial class Program
 {
-    internal const string DropSchema6 = "DROP TRIGGER product_price_insert; DROP TRIGGER product_price_update; DROP TABLE product_price_history; ALTER TABLE stock_opnames DROP COLUMN revision; ";
+    internal const string DropSchema7 = "DROP TABLE member_point_history; ";
+    internal const string DropSchema6 = DropSchema7 + "DROP TRIGGER product_price_insert; DROP TRIGGER product_price_update; DROP TABLE product_price_history; ALTER TABLE stock_opnames DROP COLUMN revision; ";
 
     private static void TestInventoryImprovements(SettingsRepository settings, string temp)
     {

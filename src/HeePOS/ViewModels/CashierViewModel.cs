@@ -219,6 +219,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public long TaxAmount { get; private set; }
     public long Total { get; private set; }
     public long MemberDiscount { get; private set; }
+    private LoyaltyRules _loyaltyRules = new();
     public long PointsEarnedPreview { get; private set; }
     public string TaxLabel => $"Pajak ({TaxRate:0.##}%)" + (TaxIncluded ? " termasuk" : "");
 
@@ -256,7 +257,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
     }
     public string RedeemLabel => PointsToRedeem > 0
-        ? $"Tukar {PointsToRedeem:N0} poin (Rp {PointsToRedeem * 100:N0})"
+        ? $"Tukar {PointsToRedeem:N0} poin (Rp {_loyaltyRules.Discount(PointsToRedeem):N0})"
         : "Tukar Poin";
 
     public string CashReceivedText
@@ -322,6 +323,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public void Refresh()
     {
+        _loyaltyRules = LoyaltyRules.Read(_settings);
         PaymentOptions.Clear();
         if (_settings.CashEnabled) PaymentOptions.Add(new PaymentOption { Name = "Tunai", IsEnabled = true });
         if (_settings.QrisEnabled) PaymentOptions.Add(new PaymentOption { Name = "QRIS", IsEnabled = true });
@@ -494,9 +496,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         var maxRedeemable = SelectedMember is null
             ? 0
             : Math.Min(Math.Max(0, SelectedMember.Points),
-                Math.Max(0, Subtotal - TransactionDiscount) / 100);
+                Math.Max(0, Subtotal - TransactionDiscount) / _loyaltyRules.RedeemValue);
         if (_pointsToRedeem > maxRedeemable) _pointsToRedeem = maxRedeemable;
-        MemberDiscount = _pointsToRedeem * 100;
+        MemberDiscount = _loyaltyRules.Discount(_pointsToRedeem);
 
         var baseAmount = Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount);
         long tax = 0;
@@ -518,7 +520,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
         TaxAmount = tax;
         Total = total;
-        PointsEarnedPreview = SelectedMember is not null && total > 0 ? total / 10_000 : 0;
+        PointsEarnedPreview = SelectedMember is not null && total > 0 ? _loyaltyRules.Earn(total) : 0;
 
         if (!IsCash) CashReceived = Total;
         else if (CashReceived == 0 && total > 0) CashReceived = 0;
@@ -617,7 +619,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                     "Pembayaran QRIS")) return;
         }
 
-        if (method == "Transfer" && SelectedAccount is null && PaymentAccounts.Count > 0)
+        if (method == "Transfer" && SelectedAccount is null)
         {
             _dialogs.Info("Pilih rekening tujuan transfer.", "Pembayaran");
             return;
@@ -695,6 +697,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             MemberName = SelectedMember?.Name ?? "",
             PointsEarned = SelectedMember is null ? 0 : PointsEarnedPreview,
             PointsRedeemed = PointsToRedeem,
+            LoyaltyPolicy = _loyaltyRules,
             ShiftId = _cash.GetOpenShift()?.Id,
             Note = "",
             Items = Items.Select(i => new SaleItem
@@ -763,7 +766,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         var max = Math.Min(Math.Max(0, SelectedMember.Points),
-            Math.Max(0, Subtotal - TransactionDiscount) / 100);
+            Math.Max(0, Subtotal - TransactionDiscount) / _loyaltyRules.RedeemValue);
         if (max <= 0)
         {
             _dialogs.Info("Poin member tidak cukup untuk ditukar pada transaksi ini.", "Poin Member");
@@ -771,9 +774,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         if (!_dialogs.Confirm(
-                $"Tukar {max:N0} poin menjadi potongan {Money.Format(max * 100)}?",
+                $"Tukar {max:N0} poin menjadi potongan {Money.Format(_loyaltyRules.Discount(max))}?",
                 "Tukar Poin")) return;
         PointsToRedeem = max;
-        Status = $"Poin ditukar: {Money.Format(max * 100)}.";
+        Status = $"Poin ditukar: {Money.Format(_loyaltyRules.Discount(max))}.";
     }
 }

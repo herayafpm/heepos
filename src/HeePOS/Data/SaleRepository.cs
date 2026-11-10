@@ -32,6 +32,13 @@ public sealed class SaleRepository
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
+        if (sale.MemberId.HasValue && sale.LoyaltyPolicy is not null)
+        {
+            var rules = LoyaltyRules.Read(conn, tx);
+            if (rules != sale.LoyaltyPolicy || sale.PointsEarned != rules.Earn(sale.Total) ||
+                sale.MemberDiscount != rules.Discount(sale.PointsRedeemed))
+                throw new InvalidOperationException("Aturan poin berubah. Muat ulang kasir dan periksa kembali penukaran poin.");
+        }
         sale.CreatedAt = DateTime.Now;
         sale.Number = NextNumber(conn, tx, sale.CreatedAt);
         sale.Status = "Completed";
@@ -66,7 +73,7 @@ public sealed class SaleRepository
                 item.UnitCost, "", tx);
         }
 
-        sale.PaymentDetail = string.Join(" + ", sale.Payments.Select(p => $"{p.Method} {p.Amount:N0}"));
+        sale.PaymentDetail = string.Join(" + ", sale.Payments.Select(p => $"{p.Method} {p.Amount:N0} {p.Detail}"));
 
         using (var cmd = conn.CreateCommand())
         {
@@ -156,7 +163,7 @@ public sealed class SaleRepository
         if (sale.MemberId.HasValue)
         {
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
-                sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now), validateRedemption: true);
+                sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now), validateRedemption: true, reference: sale.Number, kind: "Penjualan");
         }
 
         if (sale.ShiftId.HasValue)
@@ -301,7 +308,7 @@ public sealed class SaleRepository
         if (sale.MemberId.HasValue)
         {
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
-                -sale.PointsEarned, -sale.PointsRedeemed, -sale.Total, Db.Iso(DateTime.Now));
+                -sale.PointsEarned, -sale.PointsRedeemed, -sale.Total, Db.Iso(DateTime.Now), reference: sale.Number, kind: "Pembatalan");
         }
 
         AuditLog.Write(conn, tx, "sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");

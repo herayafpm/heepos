@@ -1,5 +1,17 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- Skema 7 menambah ledger poin member dengan saldo awal migrasi. Perolehan, penukaran dan pembalikan retur/void menyimpan saldo dan referensi invoice secara atomik. Riwayat dapat dilihat per 100 catatan, termasuk member nonaktif.
+- Aturan poin member dapat diubah pemilik: nominal belanja per poin dan nilai rupiah per poin. Kasir memakai aturan untuk transaksi baru dan menolak commit jika aturan berubah selama transaksi. Retur tetap membalik poin asli. Editor profil tidak lagi menimpa saldo poin/belanja dari objek lama.
+- Rekening tujuan wajib dipilih pada transfer tunggal/campuran. Detail rekening disalin ke pembayaran dan struk sehingga perubahan daftar rekening tidak mengubah transaksi lama.
+- Tambah laporan pembelian berdasarkan tanggal PO, posisi member beserta mutasi poin periode, stok/nilai persediaan saat ini dan transfer bruto dengan ringkasan per rekening. Pratinjau teks serta cetak/PDF memakai snapshot yang sama; pemuatan berjalan di worker dan dapat dibatalkan.
+- Database skema 7 tidak dapat dibuka binary skema 6. Backup pra-migrasi dibuat otomatis. Installer 1.2.4/skema 6 tetap paket sebelumnya.
+
+- Halaman Kas menyediakan Cetak X untuk snapshot kas berjalan dan Cetak Z untuk shift tertutup yang dipilih dari riwayat (maksimal 100 shift dalam 30 hari terakhir).
+- Laporan memuat kas awal, ringkasan per jenis gerakan, rincian gerakan, serta kas seharusnya. Z menampilkan kas fisik dan selisih penutupan tersimpan; dapat dicetak ulang melalui dialog printer/PDF Windows. X tidak menutup shift.
+- Snapshot dibaca dalam satu transaksi database. Laporan berfokus pada kas tunai; QRIS/transfer tetap tersedia pada laporan penjualan. Tidak memerlukan migrasi skema. Installer 1.2.4 belum dibangun ulang untuk perubahan ini.
+
 ## [1.2.4] - 10 November 2026
 
 Kandidat uji skema 6. Migrasi mencadangkan database lama; binary skema 5 tidak dapat membuka skema 6.

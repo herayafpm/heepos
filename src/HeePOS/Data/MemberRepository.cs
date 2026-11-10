@@ -105,11 +105,9 @@ public sealed class MemberRepository
         {
             cmd.CommandText = """
                 UPDATE members SET name = $name, phone = $phone, email = $email, address = $address,
-                    points = $points, total_spend = $spend, note = $note, updated_at = $now
+                    note = $note, updated_at = $now
                 WHERE id = $id
                 """;
-            cmd.AddParam("$points", member.Points);
-            cmd.AddParam("$spend", member.TotalSpend);
             cmd.AddParam("$id", pendingId);
         }
         cmd.AddParam("$name", member.Name.Trim());
@@ -135,6 +133,7 @@ public sealed class MemberRepository
             codeCmd.ExecuteNonQuery();
         }
 
+        if (isNew) WritePoints(conn, tx, pendingId, member.Points, 0, member.Points, "Saldo awal member", pendingCode, now);
         AuditLog.Write(conn, tx, isNew ? "member.add" : "member.update", $"{pendingCode} · {member.Name.Trim()}");
         tx.Commit();
         member.Id = pendingId; member.Code = pendingCode;
@@ -157,7 +156,7 @@ public sealed class MemberRepository
     }
 
     internal static void AddTransactionPoints(SqliteConnection conn, SqliteTransaction tx,
-        long memberId, long earned, long redeemed, long spend, string now, bool validateRedemption = false)
+        long memberId, long earned, long redeemed, long spend, string now, bool validateRedemption = false, string reference = "", string kind = "Transaksi")
     {
         long points, totalSpend;
         bool active;
@@ -178,6 +177,7 @@ public sealed class MemberRepository
         cmd.CommandText = "UPDATE members SET points=$points,total_spend=$spend,updated_at=$now WHERE id=$id";
         cmd.AddParam("$points", newPoints); cmd.AddParam("$spend", newSpend);
         cmd.AddParam("$now", now); cmd.AddParam("$id", memberId); cmd.ExecuteNonQuery();
+        WritePoints(conn, tx, memberId, earned, redeemed, newPoints, kind, reference, now);
     }
 
     internal static void ReverseReturnBenefits(SqliteConnection conn, SqliteTransaction tx,
@@ -199,7 +199,7 @@ public sealed class MemberRepository
             if (reader.Read()) { oldEarned = reader.GetInt64(0); oldRedeemed = reader.GetInt64(1); oldSpend = reader.GetInt64(2); }
         }
         AddTransactionPoints(conn, tx, sale.MemberId!.Value, -(earned - oldEarned),
-            -(redeemed - oldRedeemed), -(spend - oldSpend), Db.Iso(DateTime.Now));
+            -(redeemed - oldRedeemed), -(spend - oldSpend), Db.Iso(DateTime.Now), reference: sale.Number, kind: "Retur");
         using var save = conn.CreateCommand();
         save.Transaction = tx;
         save.CommandText = """
@@ -211,6 +211,27 @@ public sealed class MemberRepository
         save.AddParam("$id", sale.Id); save.AddParam("$earned", earned);
         save.AddParam("$redeemed", redeemed); save.AddParam("$spend", spend);
         save.ExecuteNonQuery();
+    }
+
+    private static void WritePoints(SqliteConnection conn, SqliteTransaction tx, long memberId,
+        long earned, long redeemed, long balance, string kind, string reference, string now)
+    {
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "INSERT INTO member_point_history(member_id,earned,redeemed,balance,kind,reference,created_at) VALUES($id,$earned,$redeemed,$balance,$kind,$ref,$now)";
+        cmd.AddParam("$id", memberId); cmd.AddParam("$earned", earned); cmd.AddParam("$redeemed", redeemed);
+        cmd.AddParam("$balance", balance); cmd.AddParam("$kind", kind); cmd.AddParam("$ref", reference); cmd.AddParam("$now", now);
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<MemberPointEntry> GetPointHistory(long memberId, int offset = 0, int limit = 101)
+    {
+        if (offset < 0 || limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(limit));
+        using var conn = Db.Open(); using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id,created_at,earned,redeemed,balance,kind,reference FROM member_point_history WHERE member_id=$id ORDER BY id DESC LIMIT $limit OFFSET $offset";
+        cmd.AddParam("$id", memberId); cmd.AddParam("$limit", limit); cmd.AddParam("$offset", offset);
+        using var r = cmd.ExecuteReader(); var rows = new List<MemberPointEntry>();
+        while(r.Read()) rows.Add(new(r.GetInt64(0),Db.ParseDate(r.GetString(1)),r.GetInt64(2),r.GetInt64(3),r.GetInt64(4),r.GetString(5),r.GetString(6)));
+        return rows;
     }
 
     private static string BuildTemporaryCode()

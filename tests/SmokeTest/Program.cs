@@ -77,6 +77,7 @@ internal static partial class Program
             TestPaymentChange();
             TestReturnSettlement();
             TestMemberReturns();
+            TestSingleStoreFeatures(settings, temp);
             TestBatchLedger();
             TestBatchMigration(temp);
             TestStrictMoneyAndCheckout();
@@ -828,7 +829,20 @@ internal static partial class Program
         cash.AddMovement(shift2.Id, "out", -20_000, "Kas keluar uji");
         Check("Kas expected dengan gerakan", cash.GetExpectedCash(shift2.Id) == 130_000,
             cash.GetExpectedCash(shift2.Id).ToString());
+        var x = cash.GetReport(shift2.Id, false);
+        Check("Laporan X konsisten tanpa menutup kas", !x.IsFinal && x.ExpectedCash == 130_000 && cash.GetOpenShift()!.Id == shift2.Id);
+        Check("Laporan X memuat rincian dan penanda sementara", InventoryDocuments.CashShift(x).Contains("Snapshot sementara") && x.Movements.Count == 2);
+        bool earlyZRejected = false;
+        try { cash.GetReport(shift2.Id, true); } catch (InvalidOperationException) { earlyZRejected = true; }
+        Check("Laporan Z menolak shift terbuka", earlyZRejected);
         var closed2 = cash.Close(shift2.Id, 129_000, "Uji selisih");
+        var z = cash.GetReport(shift2.Id, true);
+        Check("Laporan Z memakai saldo penutupan", z.IsFinal && z.ExpectedCash == 130_000 && z.Shift.Difference == -1000);
+        Check("Laporan Z dapat dicetak ulang konsisten", InventoryDocuments.CashShift(z).Contains("Kas fisik:") && cash.GetReport(shift2.Id, true).ExpectedCash == z.ExpectedCash);
+        Check("Snapshot X lama tidak berubah setelah penutupan", !x.IsFinal && x.Shift.ClosedAt is null);
+        bool closedXRejected = false;
+        try { cash.GetReport(shift2.Id, false); } catch (InvalidOperationException) { closedXRejected = true; }
+        Check("Laporan X menolak shift tertutup", closedXRejected);
         Check("Selisih kas terhitung", closed2.Difference == -1_000,
             closed2.Difference?.ToString() ?? "null");
     }

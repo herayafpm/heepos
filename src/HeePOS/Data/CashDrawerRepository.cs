@@ -169,6 +169,39 @@ public sealed class CashDrawerRepository
         return list;
     }
 
+    public CashShiftReport GetReport(long shiftId, bool final)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction(deferred: true);
+        CashShift shift;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT * FROM cash_shifts WHERE id=$id";
+            cmd.AddParam("$id", shiftId);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) throw new InvalidOperationException("Shift tidak ditemukan.");
+            shift = MapShift(reader);
+        }
+        if (final == shift.IsOpen)
+            throw new InvalidOperationException(final
+                ? "Laporan Z hanya tersedia setelah kas ditutup."
+                : "Shift sudah ditutup. Gunakan laporan Z dari riwayat.");
+        var movements = new List<CashMovement>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT * FROM cash_movements WHERE shift_id=$id ORDER BY id";
+            cmd.AddParam("$id", shiftId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) movements.Add(MapMovement(reader));
+        }
+        var report = new CashShiftReport(shift, DateTime.Now, movements.AsReadOnly());
+        _ = report.ExpectedCash;
+        tx.Commit();
+        return report;
+    }
+
     private static long Scalar(SqliteConnection conn, string sql, long id, SqliteTransaction? tx = null)
     {
         using var cmd = conn.CreateCommand();

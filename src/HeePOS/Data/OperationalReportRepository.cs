@@ -1,0 +1,114 @@
+using System.Text;
+using HeePOS.Services;
+
+namespace HeePOS.Data;
+
+public enum OperationalReportKind { Purchases, Members, Stock, Transfers }
+public sealed record OperationalReport(string Title, string Body);
+
+public sealed class OperationalReportRepository
+{
+    public OperationalReport Load(OperationalReportKind kind, DateTime from, DateTime to, CancellationToken cancellation = default)
+    {
+        if (to.Date < from.Date) throw new InvalidOperationException("Tanggal akhir mendahului tanggal awal.");
+        using var conn = Db.Open(); using var tx = conn.BeginTransaction(deferred: true);
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.AddParam("$from", Db.Iso(from.Date)); cmd.AddParam("$to", Db.Iso(to.Date.AddDays(1)));
+        var now = DateTime.Now;
+        var text = new StringBuilder();
+        string title;
+        long total = 0; int count = 0;
+        var accounts = new SortedDictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+        switch(kind)
+        {
+            case OperationalReportKind.Purchases:
+                title = "LAPORAN PEMBELIAN";
+                text.AppendLine($"PO bertanggal {from:dd/MM/yyyy} s.d. {to:dd/MM/yyyy}. Nilai pesanan bukan pembayaran pemasok.");
+                text.AppendLine("Diterima/sisa merupakan posisi kumulatif saat laporan dimuat, bukan penerimaan dalam periode.");
+                cmd.CommandText = """
+                    SELECT p.number,s.name,p.status,p.total,
+                        COALESCE((SELECT SUM(i.received_qty*i.unit_cost) FROM purchase_order_items i WHERE i.purchase_order_id=p.id),0)
+                    FROM purchase_orders p JOIN suppliers s ON s.id=p.supplier_id
+                    WHERE p.order_date >= $from AND p.order_date < $to ORDER BY p.order_date,p.id
+                    """;
+                // order_date may be stored as a date without time.
+                cmd.Parameters["$from"].Value = from.Date.ToString("yyyy-MM-dd");
+                cmd.Parameters["$to"].Value = to.Date.AddDays(1).ToString("yyyy-MM-dd");
+                break;
+            case OperationalReportKind.Members:
+                title = "LAPORAN MEMBER";
+                text.AppendLine("Saldo poin dan total belanja kumulatif saat laporan dimuat, termasuk member nonaktif.");
+                text.AppendLine($"Mutasi poin periode {from:dd/MM/yyyy} s.d. {to:dd/MM/yyyy}; tidak termasuk saldo awal. Retur/void bertanda negatif.");
+                cmd.CommandText = """
+                    SELECT m.code,m.name,m.is_active,m.points,m.total_spend,
+                        COALESCE((SELECT SUM(h.earned) FROM member_point_history h WHERE h.member_id=m.id AND h.created_at >= $from AND h.created_at < $to AND h.kind IN ('Penjualan','Retur','Pembatalan')),0),
+                        COALESCE((SELECT SUM(h.redeemed) FROM member_point_history h WHERE h.member_id=m.id AND h.created_at >= $from AND h.created_at < $to AND h.kind IN ('Penjualan','Retur','Pembatalan')),0)
+                    FROM members m ORDER BY m.name COLLATE NOCASE,m.id
+                    """;
+                break;
+            case OperationalReportKind.Stock:
+                title = "LAPORAN STOK";
+                text.AppendLine("Posisi stok saat laporan dimuat, termasuk produk nonaktif. Filter periode tidak berlaku.");
+                text.AppendLine("Nilai persediaan = stok × harga beli rata-rata saat ini. Bukan valuasi historis.");
+                cmd.CommandText = """
+                    SELECT p.barcode,p.name,p.is_active,p.stock,p.min_stock,p.cost_price,p.unit,
+                        COALESCE((SELECT SUM(b.qty_remaining) FROM product_batches b WHERE b.product_id=p.id AND b.expiry_date IS NOT NULL AND b.expiry_date < $today),0)
+                    FROM products p ORDER BY p.name COLLATE NOCASE,p.id
+                    """;
+                cmd.AddParam("$today", now.ToString("yyyy-MM-dd"));
+                break;
+            case OperationalReportKind.Transfers:
+                title = "LAPORAN TRANSFER";
+                text.AppendLine($"Penerimaan transfer penjualan aktif {from:dd/MM/yyyy} s.d. {to:dd/MM/yyyy}.");
+                text.AppendLine("Nominal bruto sebelum retur; void dikecualikan. Bukan bukti settlement bank. Detail lama yang belum dicatat tidak direkonstruksi.");
+                cmd.CommandText = """
+                    SELECT s.number,s.created_at,p.detail,p.amount FROM sale_payments p JOIN sales s ON s.id=p.sale_id
+                    WHERE p.method='Transfer' AND s.status='Completed' AND s.created_at >= $from AND s.created_at < $to ORDER BY s.created_at,s.id,p.id
+                    """;
+                break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+        text.AppendLine($"Dimuat: {now:dd/MM/yyyy HH:mm:ss}"); text.AppendLine();
+        using(var row = cmd.ExecuteReader())
+        while(row.Read())
+        {
+            cancellation.ThrowIfCancellationRequested(); count++;
+            switch(kind)
+            {
+                case OperationalReportKind.Purchases:
+                    var ordered = row.GetInt64(3); var received = row.GetInt64(4);
+                    if (row.GetString(2) != "Cancelled") total = checked(total + ordered);
+                    var status = row.GetString(2) switch { "Draft" => "Draf", "Ordered" => "Dipesan", "PartiallyReceived" => "Diterima sebagian", "Received" => "Diterima", "Cancelled" => "Batal", var other => other };
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)} · {status}\nPesanan {Money.Format(ordered)} · Diterima {Money.Format(received)} · Belum diterima {Money.Format(checked(ordered-received))}");
+                    break;
+                case OperationalReportKind.Members:
+                    total = checked(total + row.GetInt64(3));
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)} · {(row.GetInt64(2)==1 ? "Aktif" : "Nonaktif")}\nSaldo {row.GetInt64(3):N0} poin · Belanja kumulatif {Money.Format(row.GetInt64(4))} · Diperoleh {row.GetInt64(5):N0} · Ditukar {row.GetInt64(6):N0}");
+                    break;
+                case OperationalReportKind.Stock:
+                    var value = checked(row.GetInt64(3)*row.GetInt64(5)); total = checked(total + value);
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)} · {(row.GetInt64(2)==1 ? "Aktif" : "Nonaktif")}\nStok {row.GetInt64(3):N0} {row.GetString(6)} · Minimum {row.GetInt64(4):N0}{(row.GetInt64(3)<=row.GetInt64(4) ? " · STOK RENDAH" : "")} · Kedaluwarsa {row.GetInt64(7):N0} · Nilai {Money.Format(value)}");
+                    break;
+                case OperationalReportKind.Transfers:
+                    total = checked(total + row.GetInt64(3));
+                    var account = string.IsNullOrWhiteSpace(row.GetString(2)) ? "Rekening belum tercatat" : row.GetString(2);
+                    accounts[account] = checked(accounts.GetValueOrDefault(account) + row.GetInt64(3));
+                    text.AppendLine($"{row.GetString(0)} · {Db.ParseDate(row.GetString(1)):dd/MM/yyyy HH:mm}\n{(string.IsNullOrWhiteSpace(row.GetString(2)) ? "Rekening belum tercatat" : row.GetString(2))} · {Money.Format(row.GetInt64(3))}");
+                    break;
+            }
+            text.AppendLine();
+        }
+        if (kind == OperationalReportKind.Transfers)
+        {
+            text.AppendLine("RINGKASAN PER REKENING");
+            foreach(var account in accounts) text.AppendLine($"{account.Key}: {Money.Format(account.Value)}");
+        }
+        text.AppendLine($"Jumlah baris: {count:N0}");
+        text.AppendLine(kind switch {
+            OperationalReportKind.Members => $"Total saldo: {total:N0} poin",
+            OperationalReportKind.Stock => "Total nilai persediaan: " + Money.Format(total),
+            OperationalReportKind.Purchases => "Total pesanan selain batal: " + Money.Format(total),
+            _ => "Total transfer bruto: " + Money.Format(total) });
+        tx.Commit(); return new(title, text.ToString());
+    }
+}

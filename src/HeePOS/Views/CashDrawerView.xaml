@@ -30,6 +30,7 @@
                             Command="{Binding OpenShiftCommand}" Margin="0,0,6,6" />
                     <Button Content="Kas Masuk" Command="{Binding CashInCommand}" Margin="0,0,6,6" />
                     <Button Content="Kas Keluar" Command="{Binding CashOutCommand}" Margin="0,0,6,6" />
+                    <Button Content="Cetak X" Command="{Binding PrintXCommand}" Margin="0,0,6,6" />
                     <Button Content="Tutup Kas" Style="{StaticResource DangerButton}"
                             Command="{Binding CloseShiftCommand}" Margin="0,0,6,6" />
                 </WrapPanel>
@@ -69,8 +70,11 @@
 
             <Border Grid.Column="2" Style="{StaticResource CardBorder}">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="RIWAYAT SHIFT" Style="{StaticResource SectionTitleText}" />
-                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding History}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="RIWAYAT SHIFT · 30 HARI TERAKHIR" Style="{StaticResource SectionTitleText}" />
+                        <Button Content="Cetak Z shift terpilih" Command="{Binding PrintZCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                    </StackPanel>
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedShift}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               IsReadOnly="True" BorderThickness="0" RowHeight="40">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Dibuka" Width="118"

@@ -28,6 +28,8 @@ public sealed class DialogService
 
     private static Window? Owner => Application.Current?.MainWindow;
 
+    public bool PrintReport(string title, string body) => _receipt.PrintReport(title, body);
+
     public bool RequireOwner()
     {
         if (!_auth.PinEnabled) return true;

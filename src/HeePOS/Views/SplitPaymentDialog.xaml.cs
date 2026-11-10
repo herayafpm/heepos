@@ -14,6 +14,8 @@ public partial class SplitPaymentDialog : Window
     {
         InitializeComponent();
         _total = total;
+        AccountBox.ItemsSource = settings.PaymentAccounts;
+        AccountBox.SelectedIndex = 0;
         TotalText.Text = "Total transaksi: " + Money.Format(total);
         CashPanel.Visibility = settings.CashEnabled ? Visibility.Visible : Visibility.Collapsed;
         QrisPanel.Visibility = settings.QrisEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -39,20 +41,30 @@ public partial class SplitPaymentDialog : Window
 
     private void UpdateSummary()
     {
-        var paid = Parse(CashBox) + Parse(QrisBox) + Parse(TransferBox);
-        PaidText.Text = Money.Format(paid);
-        ChangeText.Text = Money.Format(Math.Max(0, paid - _total));
+        var paid = Math.Min(long.MaxValue, (decimal)Parse(CashBox) + Parse(QrisBox) + Parse(TransferBox));
+        PaidText.Text = Money.Format((long)paid);
+        ChangeText.Text = Money.Format((long)Math.Max(0, paid - _total));
     }
 
     private void Pay_Click(object sender, RoutedEventArgs e)
     {
         ErrorText.Text = "";
         Payments.Clear();
+        foreach (var box in new[] { CashBox, QrisBox, TransferBox })
+            if (box.IsVisible && !string.IsNullOrWhiteSpace(box.Text) && (!Money.TryParse(box.Text, out var amount) || amount < 0))
+            { ErrorText.Text = "Nominal pembayaran tidak valid."; return; }
         AddIfVisible(CashPanel, CashBox, "Tunai", "Tunai");
         AddIfVisible(QrisPanel, QrisBox, "QRIS", "QRIS (dikonfirmasi manual)");
-        AddIfVisible(TransferPanel, TransferBox, "Transfer", "Transfer (dikonfirmasi manual)");
+        if (TransferPanel.Visibility == Visibility.Visible && Parse(TransferBox) > 0 && AccountBox.SelectedItem is not PaymentAccount)
+        {
+            ErrorText.Text = "Pilih rekening tujuan transfer. Tambahkan rekening di Pengaturan jika belum tersedia.";
+            return;
+        }
+        AddIfVisible(TransferPanel, TransferBox, "Transfer", (AccountBox.SelectedItem as PaymentAccount)?.DisplayName ?? "");
 
-        var paid = Payments.Sum(p => p.Amount);
+        var paidDecimal = Payments.Sum(p => (decimal)p.Amount);
+        if (paidDecimal > long.MaxValue) { ErrorText.Text = "Total pembayaran terlalu besar."; return; }
+        var paid = (long)paidDecimal;
         if (Payments.Count == 0)
         {
             ErrorText.Text = "Isi minimal satu metode pembayaran.";

@@ -12,6 +12,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
     private readonly CashDrawerRepository _cash;
     private readonly DialogService _dialogs;
     private CashShift? _currentShift;
+    private CashShift? _selectedShift;
     private long _expectedCash;
     private string _status = "";
 
@@ -24,6 +25,8 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         CloseShiftCommand = new RelayCommand(CloseShift, () => CurrentShift is not null);
         CashInCommand = new RelayCommand(() => AddMovement("in"), () => CurrentShift is not null);
         CashOutCommand = new RelayCommand(() => AddMovement("out"), () => CurrentShift is not null);
+        PrintXCommand = new RelayCommand(() => PrintShift(false), () => CurrentShift is not null);
+        PrintZCommand = new RelayCommand(() => PrintShift(true), () => SelectedShift is { IsOpen: false });
         RefreshCommand = new RelayCommand(Refresh);
 
         Refresh();
@@ -31,6 +34,26 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
 
     public ObservableCollection<CashMovement> Movements { get; } = new();
     public ObservableCollection<CashShift> History { get; } = new();
+
+    public RelayCommand PrintXCommand { get; }
+    public RelayCommand PrintZCommand { get; }
+    public CashShift? SelectedShift
+    {
+        get => _selectedShift;
+        set { if (Set(ref _selectedShift, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
+    }
+
+    private void PrintShift(bool final)
+    {
+        var shift = final ? SelectedShift : CurrentShift;
+        if (shift is null) return;
+        try
+        {
+            var report = _cash.GetReport(shift.Id, final);
+            _dialogs.PrintReport(final ? "LAPORAN Z" : "LAPORAN X", InventoryDocuments.CashShift(report));
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Laporan Shift"); }
+    }
 
     public RelayCommand OpenShiftCommand { get; }
     public RelayCommand CloseShiftCommand { get; }
@@ -69,6 +92,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         if (CurrentShift is not null)
             foreach (var movement in _cash.GetMovements(CurrentShift.Id)) Movements.Add(movement);
 
+        SelectedShift = null;
         History.Clear();
         foreach (var shift in _cash.GetShifts(DateTime.Today.AddDays(-30), DateTime.Today)) History.Add(shift);
 

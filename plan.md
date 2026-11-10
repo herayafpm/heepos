@@ -6,6 +6,22 @@ Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi.
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git
 serta CHANGELOG.md.
 
+## Pengembangan single-store — skema 7
+
+- [x] Aturan poin dapat disimpan pemilik; kasir menghitung preview/penukaran dan memvalidasi versi aturan saat commit.
+- [x] Ledger saldo awal/perolehan/penukaran/retur/void dengan invoice, atomik; riwayat per 100 catatan dan perlindungan saldo saat edit profil lama.
+- [x] Rekening tujuan transfer tunggal/campuran tersimpan pada tiap pembayaran dan tercantum pada struk.
+- [x] Laporan pembelian/member/stok/transfer dengan pratinjau dan cetak/PDF; definisi periode serta snapshot dijelaskan pada laporan.
+- [x] Build Release tanpa warning/error, smoke 489 pemeriksaan dan matriks restore sintetis skema 2–7 sebanyak 67 pemeriksaan lulus; render dialog diperiksa.
+- [ ] Pengujian interaksi operator/printer fisik serta paket kandidat baru. Installer 1.2.4 tetap skema 6.
+- Panduan: docs/SINGLE-STORE-FEATURES.md.
+
+## Pengembangan berikutnya — laporan kas X/Z
+
+- [x] Snapshot X tanpa menutup shift; Z dari riwayat shift tertutup dengan saldo penutupan tersimpan, ringkasan dan rincian gerakan tunai, cetak ulang/PDF.
+- [ ] Uji interaksi operator dan printer fisik untuk X/Z; paket installer kandidat belum diperbarui.
+- Aturan/riwayat poin member, rekening transfer dan laporan selesai pada source skema 7. Penyempurnaan layar kecil masih terbuka.
+
 ## Kandidat 1.2.4 — cetak PO, harga dan draf opname
 
 - [x] Cetak PO dengan status, pemasok, harga, total, qty diterima/sisa dan dukungan beberapa halaman A4/PDF melalui dialog printer Windows.

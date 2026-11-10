@@ -74,6 +74,7 @@ public sealed class Sale
     public string PaymentDetail { get; set; } = "";
     public long? MemberId { get; set; }
     public string MemberName { get; set; } = "";
+    public Services.LoyaltyRules? LoyaltyPolicy { get; set; }
     public long PointsEarned { get; set; }
     public long PointsRedeemed { get; set; }
     public long? ShiftId { get; set; }
@@ -142,6 +143,7 @@ public sealed class PaymentAccount
     public string Bank { get; set; } = "";
     public string AccountNumber { get; set; } = "";
     public string AccountName { get; set; } = "";
+    public string DisplayName => $"{Bank} {AccountNumber} a.n. {AccountName}";
 }
 
 public sealed class DailyPoint
@@ -327,3 +329,16 @@ public sealed class CashMovement
 }
 
 public sealed record PurchaseReceiptLine(long ItemId, long Qty, DateTime? ExpiryDate = null);
+
+public sealed record CashShiftReport(CashShift Shift, DateTime CapturedAt,
+    IReadOnlyList<CashMovement> Movements)
+{
+    public bool IsFinal => !Shift.IsOpen;
+    public long NetMovement => Movements.Aggregate(0L, (total, item) => checked(total + item.Amount));
+    public long ExpectedCash => IsFinal ? Shift.ExpectedCash
+        ?? throw new InvalidOperationException("Saldo penutupan shift tidak tersedia.")
+        : checked(Shift.OpeningCash + NetMovement);
+}
+
+public sealed record MemberPointEntry(long Id, DateTime CreatedAt, long Earned, long Redeemed,
+    long Balance, string Kind, string Reference);

@@ -41,7 +41,7 @@ internal static class ReleaseRestoreTests
 
             for (var version = 2; version < Db.CurrentSchemaVersion; version++)
             {
-                var sql = Program.DropSchema6;
+                var sql = version < 6 ? Program.DropSchema6 : Program.DropSchema7;
                 if (version < 5) sql += "DROP INDEX ux_cash_one_open;";
                 if (version < 4) sql += "DROP TABLE sale_item_batches;";
                 if (version < 3) sql += "DROP TABLE member_sale_reversals;";
@@ -79,11 +79,16 @@ internal static class ReleaseRestoreTests
                 Check($"v{version}: database lama dicadangkan utuh", Snapshot(Path.Combine(restored.BackupFolder, "pos.db")) == old);
                 Check($"v{version}: skema dan integritas", Db.GetSchemaVersion() == Db.CurrentSchemaVersion && Db.CheckIntegrity().Ok && ForeignKeysOk());
                 if (version == Db.CurrentSchemaVersion)
-                    Check("Skema terkini: riwayat harga dan draf tetap utuh", Snapshot(AppPaths.DatabasePath, true) == Snapshot(baseline, true));
-                else
+                    Check("Skema terkini: riwayat harga, draf dan poin tetap utuh", Snapshot(AppPaths.DatabasePath, true) == Snapshot(baseline, true));
+                else if (version < 6)
                 {
                     using var migrated = Db.Open();
                     Check($"v{version}: saldo awal harga migrasi tersedia", Convert.ToInt64(Scalar(migrated, "SELECT COUNT(*) FROM product_price_history WHERE kind='Baseline'")) == 1);
+                }
+                if(version < 7)
+                {
+                    using var migratedPoints = Db.Open();
+                    Check($"v{version}: saldo awal poin migrasi sesuai member", Convert.ToInt64(Scalar(migratedPoints, "SELECT COUNT(*) FROM member_point_history h JOIN members m ON m.id=h.member_id WHERE h.kind='Saldo awal migrasi' AND h.balance=m.points")) == 1);
                 }
                 Check($"v{version}: sumber tidak berubah", Hash(source) == original);
                 using var audit = Db.Open();
@@ -206,7 +211,7 @@ internal static class ReleaseRestoreTests
     {
         using var connection = Open(path);
         var tables = new Dictionary<string, List<object[]>>();
-        foreach (var table in inventoryOnly ? new[] { "product_price_history", "stock_opnames", "stock_opname_items" } : BusinessTables)
+        foreach (var table in inventoryOnly ? new[] { "product_price_history", "stock_opnames", "stock_opname_items", "member_point_history" } : BusinessTables)
         {
             using var command = connection.CreateCommand(); command.CommandText = $"SELECT * FROM {table} ORDER BY 1";
             using var reader = command.ExecuteReader();

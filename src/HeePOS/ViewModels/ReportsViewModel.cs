@@ -27,6 +27,10 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         _receipt = receipt;
         _dialogs = dialogs;
 
+        PurchaseReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Purchases));
+        MemberReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Members));
+        StockReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Stock));
+        TransferReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Transfers));
         RefreshCommand = new RelayCommand(Refresh);
         PrintCommand = new RelayCommand(Print);
         ExportCommand = new RelayCommand(ExportExcel);
@@ -45,6 +49,24 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     public ObservableCollection<DailyPoint> Daily { get; } = new();
     public ObservableCollection<TopProduct> TopProducts { get; } = new();
     public ObservableCollection<PaymentBreakdown> Payments { get; } = new();
+
+    public RelayCommand PurchaseReportCommand { get; }
+    public RelayCommand MemberReportCommand { get; }
+    public RelayCommand StockReportCommand { get; }
+    public RelayCommand TransferReportCommand { get; }
+    private void ShowOperational(OperationalReportKind kind)
+    {
+        var from = FromDate.Date; var to = ToDate.Date;
+        try
+        {
+            var report = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Memuat Laporan",
+                (progress, cancellation) => new OperationalReportRepository().Load(kind, from, to, cancellation));
+            new TextReportWindow(report.Title, report.Body, () => _receipt.PrintReport(report.Title, report.Body))
+                { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+        }
+        catch (OperationCanceledException) { Status = "Pemuatan laporan dibatalkan."; }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Laporan"); }
+    }
 
     public RelayCommand RefreshCommand { get; }
     public RelayCommand PrintCommand { get; }

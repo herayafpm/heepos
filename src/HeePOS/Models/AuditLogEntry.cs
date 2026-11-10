@@ -19,6 +19,7 @@ public sealed class AuditLogEntry
         "category.rename" => "Kategori diganti nama",
         "category.delete" => "Kategori dihapus",
         "product.active" => "Status produk diubah",
+        "member.rules" => "Aturan poin member diubah",
         "member.active" => "Status member diubah",
         "supplier.active" => "Status pemasok diubah",
         "product.add" => "Produk ditambah",
