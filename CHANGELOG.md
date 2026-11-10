@@ -1,6 +1,8 @@
 # Riwayat Perubahan
 
-## [Belum dirilis] — skema 11
+## [1.2.6] - 10 November 2026
+
+Kandidat paket dengan source skema 11 (sebelumnya installer 1.2.5 masih skema 7). Belum dinyatakan siap produksi; uji perangkat/VM tetap diperlukan.
 
 - Riwayat dan pembatalan biaya operasional sekali dengan alasan, konfirmasi serta referensi transfer. Tunai dikembalikan ke shift aktif; catatan biaya dan penutupan shift lama tetap utuh. Pembalik laporan diakui pada tanggal pembatalan.
 - Pencatatan barang rusak/hilang/kedaluwarsa per batch, jumlah satuan dasar dan snapshot nilai harga beli rata-rata. Pengurangan stok/batch, pergerakan, dokumen kerugian dan audit atomik; riwayat berhalaman serta laporan periode/cetak/PDF.

@@ -1,6 +1,6 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.5 / skema 7.
+Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 
 ## Pembatalan biaya, kerugian stok dan saran belanja - skema 11
 
@@ -11,8 +11,8 @@ Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.5 / skema 7.
 - [x] Saran stok minimum dengan target 1-10 kali minimum, sisa PO semua pemasok termasuk draf, pilihan/qty/pemasok dan pembuatan draf PO dengan validasi ulang atomik.
 - [x] Migrasi skema 11 pada sumber bersama aplikasi/helper restore; panduan docs/OPERATIONS-FEATURES.md.
 - [x] Build Release aplikasi/helper restore: 0 warning, 0 error.
-- [ ] Uji otomatis, runtime/migrasi/restore, interaksi dan perangkat ditunda sesuai arahan pengguna. Database toko aktif tidak dipakai.
-- [ ] Installer baru belum dibuat; installer 1.2.5 tetap skema 7.
+- [x] Uji otomatis dan matriks restore lulus: 487 smoke + 95 restore skema 2â€“11. Interaksi/perangkat/VM bersih tetap terbuka; database toko aktif tidak dipakai.
+- [x] Installer 1.2.6 (skema 11) dibangun dan diverifikasi (20 pemeriksaan, manifest bertanda tangan). Authenticode tetap NotSigned.
 
 ## Refund tertunda, persetujuan dan biaya operasional - skema 10
 
@@ -24,7 +24,7 @@ Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.5 / skema 7.
 - [ ] Tes otomatis, runtime/migrasi, interaksi dan perangkat ditunda sesuai arahan pengguna.
 - [ ] Installer baru belum dibuat; installer 1.2.5 tetap skema 7.
 
-## Akun kasir, label dan harga — skema 9
+## Akun kasir, label dan harga ï¿½ skema 9
 
 - [x] Akun Pemilik/Kasir, sandi PBKDF2, penguncian percobaan login, pengelolaan/reset/nonaktif akun dan pembatasan akses.
 - [x] Identitas operator pada penjualan/struk/audit serta pembuka shift; laporan penjualan aktif bruto per kasir.

@@ -128,11 +128,8 @@ internal static partial class Program
             cmd.CommandText = "DROP TRIGGER product_price_update; CREATE TRIGGER product_price_update AFTER UPDATE ON products BEGIN DELETE FROM audit_logs; END;"; cmd.ExecuteNonQuery();
         }
         Check("Backup dengan nama trigger resmi tetapi isi diubah ditolak", !new RestoreService().Validate(altered).IsValid);
-        var legacy = Path.Combine(temp, "inventory-schema5.db"); File.Copy(baseline, legacy);
-        using (var conn = new SqliteConnection($"Data Source={legacy};Pooling=False"))
-        {
-            conn.Open(); using var cmd = conn.CreateCommand(); cmd.CommandText = DropSchema6 + "PRAGMA user_version=5"; cmd.ExecuteNonQuery();
-        }
+        var legacy = Path.Combine(temp, "inventory-schema5.db");
+        LegacySchema.Create(legacy, 5);
         var hash = UpdateService.ComputeSha256(legacy);
         Check("Backup skema 5 bermigrasi pada salinan", new RestoreService().Validate(legacy).IsValid && UpdateService.ComputeSha256(legacy) == hash);
 

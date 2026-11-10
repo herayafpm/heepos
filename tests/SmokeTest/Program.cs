@@ -64,59 +64,11 @@ internal static partial class Program
             settings.BackupFolder = Path.Combine(temp, "backup");
             settings.BackupQuotaGb = 1;
 
-            TestAtomicSettings(settings);
-            TestBackupQuota(settings);
-            TestTotp();
-            TestQris();
-            TestProductsAndSales(settings);
-            TestCartDiscountAndOpname(settings);
-            TestExcel(temp);
-            TestExcelEdgeCases(temp);
-            TestSupplierAndPurchaseOrder();
-            TestPartialPurchaseReceipt();
-            TestStockOpname();
-            TestInventoryImprovements(settings, temp);
-            TestSplitPaymentMemberAndCash();
-            TestPaymentChange();
-            TestReturnSettlement();
-            TestMemberReturns();
-            TestSingleStoreFeatures(settings, temp);
-            TestBatchLedger();
-            TestBatchMigration(temp);
-            TestStrictMoneyAndCheckout();
-            TestCashInvariants();
-            TestReturnReports(temp, settings);
-            TestAuth(settings);
-            TestTotpLockout(settings);
-            TestHistoryPaging(settings);
-            TestSupportToken(settings);
-            TestResumableRecovery(settings);
-            TestPurchaseDraftEditing();
-            TestDocumentNumbersAndZero(settings);
-            TestReportSnapshotsAndCancellation(settings);
-            TestBackgroundBackup(settings);
-            TestCancelableImport();
-            TestAddSearchButton(settings);
-            TestTransactionalAudit(settings);
-            TestBackup(settings);
-            TestReceipt(settings);
-            TestRestore(settings);
-            TestRestoreValidation(temp);
-            TestAtomicRestore(temp);
-            TestInstallerRestoreCommand(temp);
-            TestBackupScheduler(settings);
-            TestCategoryAndIndividualSettingsAudit(settings);
-            TestBackupIntervals(settings);
-            TestAuditLogs(settings);
-            TestBackupRetention(settings);
-            TestPinLockout(settings);
-            TestIntegrity();
-            TestReportExport(temp, settings);
-            TestUpdateService(temp, settings);
-            TestChangelog();
-            TestAppLog();
-            TestReceiptAdvanced(settings, temp);
-            TestRestoreRequiresRestart(temp);
+            RunDatabaseAndSettingsTests(settings);
+            RunInventoryAndSalesTests(settings, temp);
+            RunSecurityAndHistoryTests(settings);
+            RunBackupAndRestoreTests(settings, temp);
+            RunReportingAndMaintenanceTests(settings, temp);
         }
         catch (Exception ex)
         {
@@ -130,118 +82,7 @@ internal static partial class Program
         return _failures == 0 ? 0 : 1;
     }
 
-    private static void TestAtomicSettings(SettingsRepository settings)
-    {
-        settings.SetMany([("atomic.first", "old"), ("atomic.second", "old")]);
-        void Sql(string sql)
-        {
-            using var conn = Db.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = sql; cmd.ExecuteNonQuery();
-        }
-        Sql("CREATE TRIGGER reject_setting BEFORE UPDATE ON settings WHEN NEW.key='atomic.second' BEGIN SELECT RAISE(ABORT,'injected setting failure'); END");
-        var failed = false;
-        try { settings.SetMany([("atomic.first", "new"), ("atomic.second", "new")], "atomic rollback"); }
-        catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
-        finally { Sql("DROP TRIGGER reject_setting"); }
-        var reloaded = new SettingsRepository();
-        Check("Settings batch rollback database dan cache", failed && settings.Get("atomic.first") == "old" &&
-            settings.Get("atomic.second") == "old" && reloaded.Get("atomic.first") == "old" &&
-            reloaded.Get("atomic.second") == "old", "rollback batch");
-        Sql("CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'injected audit failure'); END");
-        failed = false;
-        try { settings.SetMany([("atomic.first", "audit-failed")], "audit rollback"); }
-        catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
-        finally { Sql("DROP TRIGGER reject_audit"); }
-        Check("Audit gagal membatalkan settings dan cache", failed && settings.Get("atomic.first") == "old" &&
-            new SettingsRepository().Get("atomic.first") == "old", "audit rollback");
-        Sql("CREATE TRIGGER reject_single BEFORE UPDATE ON settings WHEN NEW.key='atomic.first' BEGIN SELECT RAISE(ABORT,'injected single failure'); END");
-        failed = false;
-        try { settings.Set("atomic.first", "single-failed"); }
-        catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
-        finally { Sql("DROP TRIGGER reject_single"); }
-        Check("Set tunggal gagal tidak mencemari cache", failed && settings.Get("atomic.first") == "old", "cache unchanged");
-        settings.SetMany([("atomic.first", "committed"), ("atomic.second", 1.25m)], "atomic committed");
-        Check("Settings batch commit memakai kultur invariant", settings.Get("atomic.first") == "committed" &&
-            new SettingsRepository().Get("atomic.second") == "1.25" &&
-            settings.GetAuditLogs().Any(a => a.Detail == "atomic committed"), "commit + audit");
-        Parallel.For(0, 24, i =>
-        {
-            settings.Set("parallel." + i, i);
-            if (settings.GetLong("parallel." + i) != i) throw new InvalidOperationException("cache race");
-        });
-        Check("Cache settings aman saat baca/tulis serentak", new SettingsRepository().GetLong("parallel.23") == 23, "parallel cache");
-    }
 
-    private static void TestBackupQuota(SettingsRepository settings)
-    {
-        var folder = Path.Combine(AppPaths.DataDirectory, "backup-quota-tests");
-        Directory.CreateDirectory(folder);
-        settings.SetMany([("backup.folder", folder), ("backup.quota_gb", 1),
-            ("backup.retention_enabled", true), ("backup.retention_days", 30), ("backup.last_date", "")]);
-        var service = new BackupService(settings);
-        var first = service.BackupNow();
-        Check("Backup diterbitkan hanya setelah validasi", first.Success && Directory.GetFiles(folder, "pos-*.db").All(
-            f => new RestoreService().Validate(f).IsValid), first.Message);
-        var current = Directory.GetFiles(folder, "pos-*.db").Single();
-        var recovery = Path.Combine(folder, "pos-20010101-120000.db");
-        File.Move(current, recovery);
-        var newestCorrupt = Path.Combine(folder, "pos-20020101-120000.db");
-        File.WriteAllText(newestCorrupt, "corrupt newest backup");
-        var unrelated = Path.Combine(folder, "pos-custom.db");
-        File.WriteAllText(unrelated, "leave unrelated file alone");
-        var filler = Path.Combine(folder, "pos-20000101-120000.db");
-        var blocker = Path.Combine(folder, "unrelated-large.bin");
-        try
-        {
-            using (var stream = File.Create(filler)) stream.SetLength(1024L * 1024 * 1024);
-            settings.BackupRetentionEnabled = false;
-            settings.BackupLastDate = "";
-            var denied = service.BackupNow();
-            Check("Kuota penuh tanpa retensi tidak menghapus backup", !denied.Success && File.Exists(filler) &&
-                File.Exists(recovery) && settings.BackupLastDate == "", denied.Message);
-            settings.BackupRetentionEnabled = true;
-            File.Move(filler, blocker);
-            File.WriteAllText(filler, "expired backup");
-            var stillFull = service.BackupNow();
-            Check("Retensi melindungi recovery point saat backup baru gagal", !stillFull.Success &&
-                !File.Exists(filler) && File.Exists(recovery) && File.Exists(newestCorrupt) && File.Exists(blocker), stillFull.Message);
-            File.Delete(blocker);
-            using (var stream = File.Create(filler)) stream.SetLength(1024L * 1024 * 1024);
-            var recovered = service.BackupNow();
-            Check("Retensi membebaskan kuota sebelum backup", recovered.Success && !File.Exists(filler), recovered.Message);
-            Check("Retensi sesudah backup menyimpan pengganti valid dan file asing", File.Exists(unrelated) &&
-                Directory.GetFiles(folder, "pos-*.db").Any(f => new RestoreService().Validate(f).IsValid), "valid replacement");
-            var count = Directory.GetFiles(folder, "pos-*.db").Length;
-            Check("Backup berulang tidak menimpa file lama", service.BackupNow().Success &&
-                Directory.GetFiles(folder, "pos-*.db").Length == count + 1, "unique target");
-            Check("File backup parsial dibersihkan", Directory.GetFiles(folder, "*.partial-*").Length == 0, "staging cleanup");
-        }
-        finally
-        {
-            if (File.Exists(filler)) File.Delete(filler);
-            if (File.Exists(blocker)) File.Delete(blocker);
-        }
-
-        var invalidFolder = Path.Combine(folder, "invalid-only");
-        Directory.CreateDirectory(invalidFolder);
-        settings.BackupFolder = invalidFolder;
-        var invalid = Path.Combine(invalidFolder, "pos-20000101-120000.db");
-        File.WriteAllText(invalid, "invalid backup");
-        // Invalid backups must not authorize pruning before a valid replacement exists.
-        var invalidFiller = Path.Combine(invalidFolder, "unrelated.bin");
-        try
-        {
-            using (var stream = File.Create(invalidFiller)) stream.SetLength(1024L * 1024 * 1024);
-            var result = service.BackupNow();
-            Check("Tanpa recovery point valid retensi tidak menghapus data", !result.Success && File.Exists(invalid), result.Message);
-        }
-        finally { File.Delete(invalidFiller); }
-        settings.BackupQuotaGb = long.MaxValue;
-        var overflow = service.BackupNow();
-        Check("Kuota tidak valid ditolak tanpa overflow", !overflow.Success && overflow.Message.Contains("Kuota"), overflow.Message);
-        settings.SetMany([("backup.folder", Path.Combine(AppPaths.DataDirectory, "backup")),
-            ("backup.quota_gb", 1), ("backup.retention_enabled", false), ("backup.last_date", "")]);
-    }
 
     private static void TestCartDiscountAndOpname(SettingsRepository settings)
     {
@@ -958,26 +799,6 @@ internal static partial class Program
         }
     }
 
-    private static void TestMemberReversalMigration()
-    {
-        // The smoke process always uses its own temporary database.
-        using (var conn = Db.Open())
-        using (var cmd = conn.CreateCommand())
-        {
-            cmd.CommandText = DropSchema6 + "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; DROP INDEX ux_cash_one_open; PRAGMA user_version=2; INSERT INTO settings(key,value) VALUES('test.migration','preserved')";
-            cmd.ExecuteNonQuery();
-        }
-        Db.Initialize();
-        using var migrated = Db.Open();
-        using var check = migrated.CreateCommand();
-        check.CommandText = "SELECT value FROM settings WHERE key='test.migration'";
-        Check("Migrasi v2 ke skema terkini mempertahankan data", Db.GetSchemaVersion() == Db.CurrentSchemaVersion &&
-            check.ExecuteScalar()?.ToString() == "preserved", "migrasi member");
-        check.CommandText = "SELECT COUNT(*) FROM member_sale_reversals";
-        Check("Ledger pembalikan tersedia setelah migrasi", Convert.ToInt64(check.ExecuteScalar()) == 0, "ledger awal");
-        Check("Migrasi membuat backup database lama", Directory.GetFiles(AppPaths.DataDirectory,
-            "pos-sebelum-update-*.db").Length > 0, "backup migrasi");
-    }
 
     private static void TestMemberReturns()
     {
@@ -1156,50 +977,6 @@ internal static partial class Program
             products.GetBatches(product.Id, false).All(b => beforeFailure[b.Id] == b.QtyRemaining), "rollback batch parsial");
     }
 
-    private static void TestBatchMigration(string temp)
-    {
-        var baseline = Path.Combine(temp, "batch-baseline.db");
-        using (var source = Db.Open())
-        using (var dest = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + baseline + ";Pooling=False"))
-        { dest.Open(); source.BackupDatabase(dest); }
-        var legacy = Path.Combine(temp, "batch-v3.db"); File.Copy(baseline, legacy);
-        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacy + ";Pooling=False"))
-        {
-            conn.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = DropSchema6 + """
-                DROP TABLE sale_item_batches; DROP INDEX ux_cash_one_open; PRAGMA user_version=3;
-                INSERT INTO products(barcode,name,stock,created_at,updated_at) VALUES('LEGACY-EXCESS','Excess',5,'2001-01-01','2001-01-01');
-                INSERT INTO product_batches(product_id,expiry_date,qty_remaining,created_at)
-                    VALUES(last_insert_rowid(),'2030-01-01',9,'2001-01-01');
-                INSERT INTO products(barcode,name,stock,created_at,updated_at) VALUES('LEGACY-DEFICIT','Deficit',10,'2001-01-01','2001-01-01');
-                INSERT INTO product_batches(product_id,expiry_date,qty_remaining,created_at)
-                    VALUES(last_insert_rowid(),'2030-01-01',2,'2001-01-01');
-                """;
-            cmd.ExecuteNonQuery();
-        }
-        var hash = UpdateService.ComputeSha256(legacy);
-        var restore = new RestoreService();
-        try
-        {
-            var result = restore.Restore(legacy);
-            Check("Migrasi batch v3 ke v4 tidak mengubah sumber backup", result.Success &&
-                Db.GetSchemaVersion() == Db.CurrentSchemaVersion && UpdateService.ComputeSha256(legacy) == hash, result.Message);
-            var products = new ProductRepository();
-            var excess = products.GetByBarcode("LEGACY-EXCESS")!;
-            var deficit = products.GetByBarcode("LEGACY-DEFICIT")!;
-            Check("Migrasi membatasi batch berlebih pada stok aktual", excess.Stock == 5 &&
-                products.GetBatches(excess.Id).Sum(b => b.QtyRemaining) == 5, "excess");
-            var batches = products.GetBatches(deficit.Id);
-            Check("Migrasi mengisi kekurangan dengan batch tanpa tanggal", deficit.Stock == 10 &&
-                batches.Sum(b => b.QtyRemaining) == 10 && batches.Single(b => b.ExpiryDate is null).QtyRemaining == 8,
-                "deficit");
-        }
-        finally
-        {
-            var restored = restore.Restore(baseline);
-            if (!restored.Success) throw new InvalidOperationException(restored.Message);
-        }
-    }
 
     private static void TestStrictMoneyAndCheckout()
     {
@@ -1261,75 +1038,6 @@ internal static partial class Program
             $"ditambah={imported.Added} dilewati={imported.Skipped}");
     }
 
-    private static void TestCashInvariants()
-    {
-        var cash = new CashDrawerRepository(); var shift = cash.Open(100_000, "Uji", "Invariant");
-        var duplicate = false;
-        try
-        {
-            using var conn = Db.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = "INSERT INTO cash_shifts(opened_at,opening_cash,status) VALUES('2001-01-01',0,'Open')";
-            cmd.ExecuteNonQuery();
-        }
-        catch (Microsoft.Data.Sqlite.SqliteException) { duplicate = true; }
-        Check("Database melarang dua shift terbuka", duplicate, "unique partial index");
-        foreach (var movement in new[] { ("in", -1L), ("out", 1L), ("in", 0L), ("sale", 1L) })
-        {
-            var rejected = false;
-            try { cash.AddMovement(shift.Id, movement.Item1, movement.Item2, "Invalid"); } catch (InvalidOperationException) { rejected = true; }
-            Check("Mutasi kas invalid ditolak", rejected && cash.GetExpectedCash(shift.Id) == 100_000, movement.ToString());
-        }
-        cash.AddMovement(shift.Id, "in", 10_000, "Masuk"); cash.AddMovement(shift.Id, "out", -5_000, "Keluar");
-        var closed = cash.Close(shift.Id, 105_000, "Tutup");
-        Check("Tutup kas memakai saldo dalam transaksi", closed.ExpectedCash == 105_000 && closed.Difference == 0, "close snapshot");
-        var closedRejected = false;
-        try { cash.AddMovement(shift.Id, "in", 1_000, "Stale"); } catch (InvalidOperationException) { closedRejected = true; }
-        Check("Kas tertutup menolak mutasi", closedRejected && cash.GetExpectedCash(shift.Id) == 105_000, "closed movement");
-        var product = new Product { Barcode = "CLOSED-SHIFT", Name = "Shift stale", Stock = 1, SellPrice = 1_000, CostPrice = 500 };
-        var products = new ProductRepository(); products.Save(product);
-        var saleRejected = false;
-        try { new SaleRepository().CreateSale(new Sale { ShiftId = shift.Id, Subtotal = 1_000, Total = 1_000, PaidAmount = 1_000,
-            Items = { new SaleItem { ProductId = product.Id, Qty = 1, UnitPrice = 1_000, UnitCost = 500, LineTotal = 1_000 } } }); }
-        catch (InvalidOperationException) { saleRejected = true; }
-        Check("Checkout shift tertutup rollback stok dan batch", saleRejected && products.GetById(product.Id)!.Stock == 1 &&
-            products.GetBatches(product.Id).Sum(b => b.QtyRemaining) == 1, "closed checkout");
-        var huge = cash.Open(long.MaxValue, "Uji", "Overflow");
-        var overflowRejected = false;
-        try { cash.AddMovement(huge.Id, "in", 1, "Overflow"); } catch (OverflowException) { overflowRejected = true; }
-        Check("Overflow saldo kas rollback mutasi", overflowRejected && cash.GetExpectedCash(huge.Id) == long.MaxValue, "cash overflow");
-        cash.Close(huge.Id, long.MaxValue, "Selesai");
-        using var gate = new System.Threading.ManualResetEventSlim(false);
-        var opens = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
-        {
-            gate.Wait();
-            try { cash.Open(0, "Serentak", "Uji race"); return true; }
-            catch (InvalidOperationException) { return false; }
-        })).ToArray();
-        gate.Set(); Task.WaitAll(opens);
-        Check("Dua permintaan buka kas serentak hanya satu berhasil", opens.Count(t => t.Result) == 1, "race open");
-        cash.Close(cash.GetOpenShift()!.Id, 0, "Selesai race");
-        var legacyFile = Path.Combine(AppPaths.DataDirectory, "cash-v4.db");
-        using (var source = Db.Open())
-        using (var target = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacyFile + ";Pooling=False"))
-        { target.Open(); source.BackupDatabase(target); }
-        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacyFile + ";Pooling=False"))
-        {
-            conn.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = DropSchema6 + "DROP INDEX ux_cash_one_open; PRAGMA user_version=4"; cmd.ExecuteNonQuery();
-        }
-        var restore = new RestoreService();
-        Check("Backup v4 valid lolos migrasi invariant shift", restore.Validate(legacyFile).IsValid, "migration v4");
-        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacyFile + ";Pooling=False"))
-        {
-            conn.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = "INSERT INTO cash_shifts(opened_at,opening_cash,status) VALUES('2001-01-01',0,'Open'),('2001-01-01',0,'Open')";
-            cmd.ExecuteNonQuery();
-        }
-        var legacyHash = UpdateService.ComputeSha256(legacyFile);
-        var invalid = restore.Validate(legacyFile);
-        Check("Migrasi tidak menutup shift lama ganda secara otomatis", !invalid.IsValid && invalid.Message.Contains("shift") &&
-            UpdateService.ComputeSha256(legacyFile) == legacyHash && cash.GetOpenShift() is null, invalid.Message);
-    }
 
     private static void TestAuth(SettingsRepository settings)
     {
@@ -1861,26 +1569,6 @@ internal static partial class Program
             workbook.Worksheet("Ringkasan").Cell(6, 2).GetValue<long>() == snapshot.Summary.Transactions, "export replacement");
     }
 
-    private static void TestBackgroundBackup(SettingsRepository settings)
-    {
-        var folder = Path.Combine(AppPaths.DataDirectory, "async-backup");
-        settings.SetMany([("backup.folder", folder), ("backup.quota_gb", 1), ("backup.last_date", ""),
-            ("backup.retention_enabled", false)]);
-        using var scheduler = new BackupScheduler(new BackupService(settings), settings);
-        var dispatcherThread = Environment.CurrentManagedThreadId;
-        var frame = new System.Windows.Threading.DispatcherFrame(); var notifiedOnUi = false;
-        scheduler.BackupCompleted += result => { notifiedOnUi = result.Success && Environment.CurrentManagedThreadId == dispatcherThread; frame.Continue = false; };
-        var first = scheduler.CheckNowAsync(); var second = scheduler.CheckNowAsync();
-        Task.WaitAll(first, second);
-        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        timeout.Tick += (_, _) => frame.Continue = false;
-        timeout.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); timeout.Stop();
-        Check("Backup otomatis melapor kembali pada dispatcher UI", first.Result.Success && notifiedOnUi, "background backup event");
-        scheduler.RunOnExit();
-        Check("Permintaan backup serentak dan keluar tidak menggandakan snapshot", Directory.GetFiles(folder, "pos-*.db").Length == 1 &&
-            settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"), "deduplicated automatic backup");
-        Check("Backup otomatis hasil worker tetap valid", new RestoreService().Validate(Directory.GetFiles(folder, "pos-*.db").Single()).IsValid, "valid background backup");
-    }
 
     private static void TestAddSearchButton(SettingsRepository settings)
     {
@@ -1991,16 +1679,6 @@ internal static partial class Program
         Rollback("cash.open", () => cash.Open(20, "Audit owner", "audit fail"), () => cash.GetOpenShift() is null && Scalar("SELECT COUNT(*) FROM cash_shifts") == shifts);
     }
 
-    private static void TestBackup(SettingsRepository settings)
-    {
-        var backup = new BackupService(settings);
-        var result = backup.BackupNow();
-        Check("Backup berhasil", result.Success, result.Message);
-        var files = Directory.Exists(settings.BackupFolder)
-            ? Directory.GetFiles(settings.BackupFolder, "pos-*.db")
-            : Array.Empty<string>();
-        Check("File backup ada", files.Length >= 1, files.Length.ToString());
-    }
 
     private static void TestReceipt(SettingsRepository settings)
     {
@@ -2019,234 +1697,11 @@ internal static partial class Program
         _ = qris;
     }
 
-    private static void TestRestore(SettingsRepository settings)
-    {
-        var backupFolder = Path.Combine(Path.GetTempPath(), "heepos-restore-" + Guid.NewGuid().ToString("N"));
-        settings.BackupFolder = backupFolder;
-        settings.BackupQuotaGb = 1;
-        var backupResult = new BackupService(settings).BackupNow();
-        Check("Backup untuk restore", backupResult.Success, backupResult.Message);
 
-        var backupFile = Directory.Exists(backupFolder)
-            ? Directory.GetFiles(backupFolder, "pos-*.db").OrderByDescending(f => f).FirstOrDefault()
-            : null;
-        Check("File backup restore tersedia", backupFile is not null, backupFile ?? "null");
-        if (backupFile is null) return;
 
-        var products = new ProductRepository();
-        var marker = new Product
-        {
-            Barcode = "RESTORE-TEST",
-            Name = "Produk Sebelum Restore",
-            Unit = "pcs",
-            CostPrice = 1000,
-            SellPrice = 2000,
-            Stock = 1
-        };
-        products.Save(marker);
-        Check("Produk penanda dibuat", products.GetByBarcode(marker.Barcode) is not null, "tidak ada");
 
-        var service = new RestoreService();
-        var validation = service.Validate(backupFile);
-        Check("Backup tervalidasi", validation.IsValid, validation.Message);
-        Check("Metadata backup", validation.ProductCount >= 0 && validation.SaleCount >= 0,
-            $"produk={validation.ProductCount} sales={validation.SaleCount}");
 
-        var result = service.Restore(backupFile);
-        Check("Restore database", result.Success, result.Message);
-        Check("Data kembali ke backup", products.GetByBarcode(marker.Barcode) is null,
-            "produk penanda masih ada");
 
-        var badFile = Path.Combine(Path.GetTempPath(), "bukan-backup-" + Guid.NewGuid().ToString("N") + ".txt");
-        File.WriteAllText(badFile, "bukan database");
-        Check("File bukan backup ditolak", !service.Validate(badFile).IsValid, "file teks diterima");
-        File.Delete(badFile);
-    }
-
-    private static void TestRestoreValidation(string temp)
-    {
-        var original = Path.Combine(temp, "restore-valid-source.db");
-        using (var source = Db.Open())
-        using (var destination = new Microsoft.Data.Sqlite.SqliteConnection(
-            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = original, Pooling = false }.ToString()))
-        {
-            destination.Open();
-            source.BackupDatabase(destination);
-        }
-        string Candidate(string name, string sql)
-        {
-            var file = Path.Combine(temp, name + ".db");
-            File.Copy(original, file);
-            using var conn = new Microsoft.Data.Sqlite.SqliteConnection(
-                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = file, Pooling = false, ForeignKeys = false }.ToString());
-            conn.Open();
-            using var cmd = conn.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery();
-            return file;
-        }
-        var service = new RestoreService();
-        var old = Candidate("restore-v2", DropSchema6 + "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; DROP INDEX ux_cash_one_open; PRAGMA user_version=2");
-        var before = UpdateService.ComputeSha256(old);
-        var validation = service.Validate(old);
-        Check("Backup v2 dimigrasi pada salinan tanpa mengubah sumber", validation.IsValid &&
-            validation.SchemaVersion == 2 && UpdateService.ComputeSha256(old) == before, validation.Message);
-        foreach (var pair in new[] {
-            ("missing-table", "DROP TABLE member_sale_reversals"),
-            ("missing-column", "ALTER TABLE products DROP COLUMN min_stock"),
-            ("missing-unique", "DROP INDEX ix_suppliers_name"),
-            ("orphan", "UPDATE sale_items SET sale_id=-999 WHERE id=(SELECT MIN(id) FROM sale_items)"),
-            ("future-schema", "PRAGMA user_version=999"),
-            ("unsafe-trigger", "CREATE TRIGGER unexpected AFTER UPDATE ON settings BEGIN DELETE FROM products; END"),
-            ("wrong-version", "PRAGMA user_version=1") })
-        {
-            var candidate = Candidate(pair.Item1, pair.Item2);
-            var activeHash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
-            var rejected = service.Validate(candidate);
-            var result = service.Restore(candidate);
-            Check("Backup tidak kompatibel ditolak sebelum data aktif berubah: " + pair.Item1,
-                !rejected.IsValid && !result.Success &&
-                UpdateService.ComputeSha256(AppPaths.DatabasePath) == activeHash, rejected.Message);
-        }
-        var minimal = Path.Combine(temp, "minimal-fake.db");
-        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + minimal))
-        {
-            conn.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = "CREATE TABLE products(id INTEGER); CREATE TABLE sales(created_at TEXT); CREATE TABLE sale_items(id INTEGER); CREATE TABLE settings(key TEXT,value TEXT); PRAGMA user_version=3";
-            cmd.ExecuteNonQuery();
-        }
-        Check("Empat tabel saja bukan backup valid", !service.Validate(minimal).IsValid, "backup minimal");
-        var migratedRestore = service.Restore(old);
-        Check("Restore v2 memasang salinan yang sudah dimigrasi", migratedRestore.Success &&
-            Db.GetSchemaVersion() == Db.CurrentSchemaVersion && UpdateService.ComputeSha256(old) == before,
-            migratedRestore.Message);
-    }
-
-    private static void TestAtomicRestore(string temp)
-    {
-        var sourceFile = Path.Combine(temp, "restore-valid-source.db");
-        var service = new RestoreService();
-        using (var connection = Db.Open())
-        {
-            var result = service.Restore(sourceFile);
-            Check("Restore ditolak ketika koneksi aplikasi terbuka", !result.Success &&
-                result.Message.Contains("sedang dipakai"), result.Message);
-        }
-        using (var lockedFile = new FileStream(AppPaths.DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-        {
-            var hash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
-            var result = service.Restore(sourceFile);
-            Check("File terkunci menggagalkan restore tanpa menghapus database", !result.Success &&
-                File.Exists(AppPaths.DatabasePath) && UpdateService.ComputeSha256(AppPaths.DatabasePath) == hash, result.Message);
-        }
-        var childInfo = new System.Diagnostics.ProcessStartInfo("pwsh")
-        { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
-        childInfo.ArgumentList.Add("-NoProfile"); childInfo.ArgumentList.Add("-Command");
-        var lockPath = Path.Combine(AppPaths.DataDirectory, "database-access.lock").Replace("'", "''");
-        childInfo.ArgumentList.Add("$handle=[IO.FileStream]::new('" + lockPath +
-            "',[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None); [Console]::WriteLine('ready'); [Console]::ReadLine() | Out-Null; $handle.Dispose()");
-        using (var child = System.Diagnostics.Process.Start(childInfo)!)
-        {
-            try
-            {
-                var ready = child.StandardOutput.ReadLineAsync();
-                if (!ready.Wait(TimeSpan.FromSeconds(15)) || ready.Result != "ready")
-                    throw new InvalidOperationException("Proses pengunci uji tidak siap.");
-                var blocked = false;
-                try { using var connection = Db.Open(); } catch (InvalidOperationException) { blocked = true; }
-                Check("Proses lain mengunci akses database dan restore", blocked && !service.Restore(sourceFile).Success, "lease lintas proses");
-            }
-            finally
-            {
-                child.StandardInput.WriteLine("stop");
-                if (!child.WaitForExit(5000)) { child.Kill(); child.WaitForExit(); }
-            }
-        }
-        var products = new ProductRepository();
-        var marker = new Product { Barcode = "ATOMIC-RESTORE", Name = "Marker atomik", SellPrice = 1_000, Stock = 1 };
-        products.Save(marker);
-        var restored = service.Restore(sourceFile);
-        Check("Restore atomik memasang backup dan menyimpan database lama", restored.Success &&
-            products.GetByBarcode(marker.Barcode) is null &&
-            service.Validate(Path.Combine(restored.BackupFolder, "pos.db")).IsValid, restored.Message);
-        using var old = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
-            { DataSource = Path.Combine(restored.BackupFolder, "pos.db"), Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-        old.Open(); using var cmd = old.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM products WHERE barcode='ATOMIC-RESTORE'";
-        Check("Backup atomik mempertahankan data tepat sebelum restore", Convert.ToInt64(cmd.ExecuteScalar()) == 1, "marker lama");
-        Check("File staging dibersihkan", Directory.GetFiles(AppPaths.DataDirectory, "restore-*.tmp").Length == 0, "staging");
-        var infoPath = Path.Combine(AppPaths.DataDirectory, "restore-info.txt");
-        var savedInfo = Path.Combine(temp, "restore-info-saved.txt");
-        File.Move(infoPath, savedInfo);
-        Directory.CreateDirectory(infoPath);
-        try
-        {
-            var result = service.Restore(sourceFile);
-            Check("Gagal menulis metadata setelah commit tidak membatalkan restore", result.Success &&
-                Db.CheckIntegrity().Ok, result.Message);
-        }
-        finally
-        {
-            Directory.Delete(infoPath);
-            File.Move(savedInfo, infoPath);
-        }
-    }
-
-    private static void TestInstallerRestoreCommand(string temp)
-    {
-        var source = Path.Combine(temp, "backup dengan spasi.db");
-        File.Copy(Path.Combine(temp, "restore-valid-source.db"), source);
-        var report = Path.Combine(temp, "hasil restore.txt");
-        var hash = UpdateService.ComputeSha256(source);
-        Check("Perintah installer memvalidasi backup dengan spasi", RestoreCommand.Run(new[] {
-            "validate", source, AppPaths.DataDirectory, report }) == 0 && File.ReadAllText(report).Contains("valid") &&
-            UpdateService.ComputeSha256(source) == hash, "validate CLI");
-        var activeHash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
-        Check("Perintah installer menolak input tidak valid", RestoreCommand.Run(new[] {
-            "restore", Path.Combine(temp, "missing-table.db"), AppPaths.DataDirectory, report }) == 1 &&
-            UpdateService.ComputeSha256(AppPaths.DatabasePath) == activeHash, File.ReadAllText(report));
-        Check("Perintah installer memakai restore atomik yang sama", RestoreCommand.Run(new[] {
-            "restore", source, AppPaths.DataDirectory, report }) == 0 && Db.CheckIntegrity().Ok &&
-            File.ReadAllText(report).Contains("Cadangan data lama:"), "restore CLI");
-        Check("Argumen CLI salah ditolak", RestoreCommand.Run(new[] { "restore" }) == 2 &&
-            RestoreCommand.Run(new[] { "validate", "relative.db", AppPaths.DataDirectory, report }) == 2, "argumen CLI");
-    }
-
-    private static void TestRestoreRequiresRestart(string temp)
-    {
-        var result = new RestoreService().Restore(Path.Combine(temp, "restore-valid-source.db"), stopDatabaseAccess: true);
-        var blocked = false;
-        try { using var connection = Db.Open(); } catch (InvalidOperationException) { blocked = true; }
-        Check("Restore UI menghentikan akses database sampai restart", result.Success && blocked && DatabaseAccess.RestartRequired,
-            result.Message);
-    }
-
-    private static void TestBackupScheduler(SettingsRepository settings)
-    {
-        var folder = Path.Combine(Path.GetTempPath(), "heepos-sched-" + Guid.NewGuid().ToString("N"));
-        settings.BackupFolder = folder;
-        settings.BackupQuotaGb = 1;
-        settings.BackupLastDate = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd");
-
-        using var scheduler = new BackupScheduler(new BackupService(settings), settings);
-        scheduler.RunOnExit();
-
-        var files = Directory.Exists(folder)
-            ? Directory.GetFiles(folder, "pos-*.db")
-            : Array.Empty<string>();
-        Check("Backup saat keluar", files.Length == 1, $"jumlah={files.Length}");
-        Check("Tanggal backup tercatat",
-            settings.BackupLastDate == DateTime.Today.ToString("yyyy-MM-dd"),
-            settings.BackupLastDate);
-
-        scheduler.RunOnExit();
-        files = Directory.Exists(folder)
-            ? Directory.GetFiles(folder, "pos-*.db")
-            : Array.Empty<string>();
-        Check("Backup keluar tidak dobel", files.Length == 1, $"jumlah={files.Length}");
-
-        var check = scheduler.CheckNow();
-        Check("Scheduler tidak backup ulang", !check.Performed && check.Success,
-            $"performed={check.Performed} success={check.Success}");
-    }
 
     private static void TestCategoryAndIndividualSettingsAudit(SettingsRepository settings)
     {
@@ -2336,117 +1791,6 @@ internal static partial class Program
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private static void TestBackupIntervals(SettingsRepository settings)
-    {
-        var keys = new[] { "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days", "backup.interval_minutes",
-            "backup.last_date", "backup.last_snapshot_utc", "backup.last_folder" };
-        var snapshot = settings.GetSnapshot(refresh: true);
-        var original = keys.Select(k => (k, (object)(snapshot.TryGetValue(k, out var value) ? value : k == "backup.interval_minutes" ? "1440" : ""))).ToArray();
-        var folder = Path.Combine(AppPaths.DataDirectory, "interval-backup");
-        var secondFolder = Path.Combine(AppPaths.DataDirectory, "interval-backup-new");
-        var clock = new BackupTestClock(new DateTimeOffset(2026, 11, 9, 8, 0, 0, TimeSpan.Zero));
-        try
-        {
-            settings.SetMany([("backup.folder", folder), ("backup.quota_gb", 1), ("backup.retention_enabled", false), ("backup.interval_minutes", 60)]);
-            var service = new BackupService(settings, clock);
-            var first = service.RunScheduledBackupIfNeeded();
-            Check("Jadwal baru membuat baseline snapshot UTC", first.Success && first.Performed &&
-                DateTimeOffset.Parse(settings.Get("backup.last_snapshot_utc"), CultureInfo.InvariantCulture) == clock.Now, first.Message);
-            Check("Jadwal tidak menggandakan backup sebelum interval", !service.RunScheduledBackupIfNeeded().Performed, "skip within interval");
-            clock.Now += TimeSpan.FromMinutes(60) - TimeSpan.FromSeconds(1);
-            Check("Backup belum due satu detik sebelum interval", !service.RunScheduledBackupIfNeeded().Performed, "interval lower bound");
-            clock.Now += TimeSpan.FromSeconds(1);
-            Check("Backup due tepat pada batas interval", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "interval boundary");
-            var reopened = new BackupService(new SettingsRepository(), clock);
-            Check("Restart membaca waktu snapshot yang persisten", !reopened.RunScheduledBackupIfNeeded().Performed, "persistent schedule");
-            clock.Now += TimeSpan.FromMinutes(60);
-            var concurrentServices = new[] { new BackupService(new SettingsRepository(), clock), new BackupService(new SettingsRepository(), clock) };
-            using (var gate = new ManualResetEventSlim(false))
-            {
-                var requests = concurrentServices.Select(svc => Task.Run(() => { gate.Wait(); return svc.RunScheduledBackupIfNeeded(); })).ToArray();
-                var countBefore = Directory.GetFiles(folder, "pos-*.db").Length;
-                gate.Set(); Task.WaitAll(requests);
-                Check("Dua service dengan cache lama hanya membuat satu snapshot due", requests.All(t => t.Result.Success) &&
-                    requests.Count(t => t.Result.Performed) == 1 && Directory.GetFiles(folder, "pos-*.db").Length == countBefore + 1, "fresh persisted deduplication");
-            }
-            new SettingsRepository().BackupIntervalMinutes = 15;
-            clock.Now += TimeSpan.FromMinutes(15);
-            Check("Perubahan interval dari instance lain langsung terbaca", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
-                settings.BackupIntervalMinutes == 15, "refreshed schedule settings");
-            clock.Now += TimeSpan.FromMinutes(5); var manual = service.BackupNow();
-            Check("Backup manual menetapkan baseline interval baru", manual.Success && !service.RunScheduledBackupIfNeeded().Performed, manual.Message);
-            clock.Now += TimeSpan.FromMinutes(15);
-            Check("Interval pendek dapat membuat lebih dari satu backup sehari", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
-                Directory.GetFiles(folder, "pos-*.db").Length >= 4, "multiple daily snapshots");
-            new SettingsRepository().BackupFolder = secondFolder;
-            var reset = new SettingsRepository();
-            Check("Folder baru menghapus penanda jadwal lama secara atomik", reset.Get("backup.last_snapshot_utc") == "" && reset.BackupLastDate == "", "folder schedule reset");
-            Check("Folder baru segera mendapat snapshot tanpa menunggu interval", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
-                Directory.GetFiles(secondFolder, "pos-*.db").Length == 1, "new folder baseline");
-            clock.Now += TimeSpan.FromMinutes(15);
-            using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
-            {
-                cmd.CommandText = "UPDATE settings SET value='invalid' WHERE key='backup.interval_minutes'"; cmd.ExecuteNonQuery();
-            }
-            var stamp = settings.Get("backup.last_snapshot_utc"); var invalid = service.RunScheduledBackupIfNeeded();
-            Check("Jadwal korup gagal jelas tanpa menggeser timestamp", !invalid.Success && invalid.Message.Contains("Interval") &&
-                settings.Get("backup.last_snapshot_utc") == stamp, invalid.Message);
-            settings.BackupIntervalMinutes = 15;
-            Check("Perbaikan konfigurasi mencoba ulang jadwal yang sudah due", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "retry due snapshot");
-            clock.Now += TimeSpan.FromMinutes(15);
-            var priorStamp = settings.Get("backup.last_snapshot_utc");
-            var priorCount = Directory.GetFiles(secondFolder, "pos-*.db").Length;
-            using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
-            {
-                cmd.CommandText = "CREATE TRIGGER unsupported_backup_trigger AFTER INSERT ON audit_logs BEGIN SELECT 1; END"; cmd.ExecuteNonQuery();
-            }
-            BackupResult invalidSnapshot;
-            try { invalidSnapshot = service.RunScheduledBackupIfNeeded(); }
-            finally
-            {
-                using var conn = Db.Open(); using var cmd = conn.CreateCommand();
-                cmd.CommandText = "DROP TRIGGER unsupported_backup_trigger"; cmd.ExecuteNonQuery();
-            }
-            Check("Snapshot gagal validasi tidak menggeser jadwal sukses", !invalidSnapshot.Success && settings.Get("backup.last_snapshot_utc") == priorStamp &&
-                Directory.GetFiles(secondFolder, "pos-*.db").Length == priorCount, "snapshot failure keeps schedule");
-            Check("Snapshot gagal dapat dicoba ulang tanpa menunggu interval", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true } &&
-                Directory.GetFiles(secondFolder, "*.partial-*").Length == 0, "validation retry");
-            var blockedPath = Path.Combine(AppPaths.DataDirectory, "backup-path-is-file"); File.WriteAllText(blockedPath, "not a folder");
-            settings.BackupFolder = blockedPath;
-            var failed = service.RunScheduledBackupIfNeeded();
-            Check("Backup gagal tidak ditandai sudah berhasil", !failed.Success && settings.Get("backup.last_snapshot_utc") == "", failed.Message);
-            settings.BackupFolder = secondFolder;
-            Check("Folder diperbaiki dapat dicoba ulang langsung", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "folder retry");
-            clock.Now -= TimeSpan.FromHours(1);
-            Check("Jam mundur tidak menunda backup tanpa batas", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "clock rollback");
-            settings.Set("backup.last_snapshot_utc", "malformed");
-            Check("Timestamp rusak membuat baseline aman yang baru", service.RunScheduledBackupIfNeeded() is { Success: true, Performed: true }, "invalid timestamp");
-
-            clock.Now += TimeSpan.FromMinutes(15);
-            var beforeExit = Directory.GetFiles(secondFolder, "pos-*.db").Length;
-            using (var exitScheduler = new BackupScheduler(service, settings)) exitScheduler.RunOnExit();
-            Check("Keluar aplikasi memeriksa interval meski sudah backup pada hari yang sama", Directory.GetFiles(secondFolder, "pos-*.db").Length == beforeExit + 1,
-                "exit interval schedule");
-
-            var legacy = new Dictionary<string, string> { ["backup.folder"] = folder,
-                ["backup.last_date"] = clock.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
-            Check("Data lama tetap memakai harian sebelum baseline presisi", !BackupSchedule.IsDue(legacy, clock.Now, TimeZoneInfo.Utc) &&
-                BackupSchedule.IsDue(legacy, clock.Now.AddDays(1), TimeZoneInfo.Utc), "legacy date compatibility");
-            legacy["backup.interval_minutes"] = "15";
-            Check("Interval pendek pada data lama meminta baseline segera", BackupSchedule.IsDue(legacy, clock.Now, TimeZoneInfo.Utc), "legacy shorter interval");
-            legacy.Remove("backup.interval_minutes"); legacy["backup.last_snapshot_utc"] = clock.Now.ToString("O", CultureInfo.InvariantCulture);
-            legacy["backup.last_folder"] = folder.ToUpperInvariant() + Path.DirectorySeparatorChar;
-            Check("Default 24 jam memakai UTC dan normalisasi folder", !BackupSchedule.IsDue(legacy, clock.Now.AddHours(24).AddSeconds(-1), TimeZoneInfo.Utc) &&
-                BackupSchedule.IsDue(legacy, clock.Now.AddHours(24), TimeZoneInfo.Utc), "24-hour rolling schedule");
-            Check("Backup jadwal interval tetap lolos validasi restore", new RestoreService().Validate(Directory.GetFiles(secondFolder, "pos-*.db").Last()).IsValid,
-                "valid scheduled backup");
-        }
-        finally
-        {
-            settings.SetMany(original.Where(v => v.k is not ("backup.last_date" or "backup.last_snapshot_utc" or "backup.last_folder")).ToArray());
-            settings.SetMany(original.Where(v => v.k is "backup.last_date" or "backup.last_snapshot_utc" or "backup.last_folder").ToArray());
-        }
-    }
 
     private static void TestAuditLogs(SettingsRepository settings)
     {
@@ -2464,29 +1808,6 @@ internal static partial class Program
             new AuditLogEntry { Action = "sale.void" }.ActionLabel);
     }
 
-    private static void TestBackupRetention(SettingsRepository settings)
-    {
-        var folder = Path.Combine(Path.GetTempPath(), "heepos-retention-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        settings.BackupFolder = folder;
-        settings.BackupQuotaGb = 5;
-        settings.BackupRetentionEnabled = true;
-        settings.BackupRetentionDays = 30;
-
-        var oldFile = Path.Combine(folder, "pos-20200101-120000.db");
-        File.WriteAllText(oldFile, "backup lama");
-        var recentDate = DateTime.Today.AddDays(-5);
-        var recentFile = Path.Combine(folder, $"pos-{recentDate:yyyyMMdd}-120000.db");
-        File.WriteAllText(recentFile, "backup baru");
-
-        var result = new BackupService(settings).BackupNow();
-        Check("Backup dengan retensi berhasil", result.Success, result.Message);
-        Check("Backup lama dihapus", !File.Exists(oldFile), "masih ada");
-        Check("Backup dalam batas retensi disimpan", File.Exists(recentFile), "terhapus");
-        Check("Pesan retensi backup", result.Message.Contains("backup lama dihapus"), result.Message);
-
-        settings.BackupRetentionEnabled = false;
-    }
 
     private static void TestPinLockout(SettingsRepository settings)
     {

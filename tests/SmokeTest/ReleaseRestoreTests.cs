@@ -41,11 +41,10 @@ internal static class ReleaseRestoreTests
 
             for (var version = 2; version < Db.CurrentSchemaVersion; version++)
             {
-                var sql = version < 6 ? Program.DropSchema6 : Program.DropSchema7;
-                if (version < 5) sql += "DROP INDEX ux_cash_one_open;";
-                if (version < 4) sql += "DROP TABLE sale_item_batches;";
-                if (version < 3) sql += "DROP TABLE member_sale_reversals;";
-                Candidate(baseline, Path.Combine(fixtures, $"valid-v{version}.db"), sql + $"PRAGMA user_version={version};");
+                // Build a genuine legacy schema and copy the common data instead of
+                // downgrading a full-schema copy: newer columns with foreign keys cannot
+                // be dropped and leftover triggers/tables make the backup invalid.
+                LegacySchema.CreateFromDatabase(Path.Combine(fixtures, $"valid-v{version}.db"), version, baseline);
             }
             Candidate(baseline, Path.Combine(fixtures, "missing-table.db"), "DROP TABLE member_sale_reversals;");
             Candidate(baseline, Path.Combine(fixtures, "future-schema.db"), "PRAGMA user_version=999;");
@@ -75,7 +74,9 @@ internal static class ReleaseRestoreTests
                 var restored = service.Restore(source);
                 Check($"v{version}: restore berhasil", restored.Success, restored.Message);
                 if (!restored.Success) continue;
-                Check($"v{version}: transaksi/stok/member/kas/pengaturan utuh", Snapshot(AppPaths.DatabasePath) == expected);
+                var versionColumns = ColumnsAt(version);
+                Check($"v{version}: transaksi/stok/member/kas/pengaturan utuh",
+                    Snapshot(AppPaths.DatabasePath, columns: versionColumns) == Snapshot(baseline, columns: versionColumns));
                 Check($"v{version}: database lama dicadangkan utuh", Snapshot(Path.Combine(restored.BackupFolder, "pos.db")) == old);
                 Check($"v{version}: skema dan integritas", Db.GetSchemaVersion() == Db.CurrentSchemaVersion && Db.CheckIntegrity().Ok && ForeignKeysOk());
                 if (version == Db.CurrentSchemaVersion)
@@ -207,13 +208,46 @@ internal static class ReleaseRestoreTests
         using var reader = command.ExecuteReader(); return !reader.Read();
     }
 
-    private static string Snapshot(string path, bool inventoryOnly = false)
+    private static Dictionary<string, string[]> ColumnsAt(int version)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "heepos-cols-" + Guid.NewGuid().ToString("N") + ".db");
+        LegacySchema.Create(temp, version);
+        var map = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        using (var connection = Open(temp))
+        {
+            var tables = new List<string>();
+            using (var list = connection.CreateCommand())
+            {
+                list.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'";
+                using var reader = list.ExecuteReader();
+                while (reader.Read()) tables.Add(reader.GetString(0));
+            }
+            foreach (var table in tables)
+            {
+                using var columns = connection.CreateCommand();
+                columns.CommandText = "SELECT name FROM pragma_table_info($t)";
+                columns.Parameters.AddWithValue("$t", table);
+                var names = new List<string>();
+                using var reader = columns.ExecuteReader();
+                while (reader.Read()) names.Add(reader.GetString(0));
+                map[table] = names.ToArray();
+            }
+        }
+        LegacySchema.DeleteFiles(temp);
+        return map;
+    }
+
+    private static string Snapshot(string path, bool inventoryOnly = false,
+        IReadOnlyDictionary<string, string[]>? columns = null)
     {
         using var connection = Open(path);
         var tables = new Dictionary<string, List<object[]>>();
         foreach (var table in inventoryOnly ? new[] { "product_price_history", "stock_opnames", "stock_opname_items", "member_point_history" } : BusinessTables)
         {
-            using var command = connection.CreateCommand(); command.CommandText = $"SELECT * FROM {table} ORDER BY 1";
+            var columnList = columns is not null && columns.TryGetValue(table, out var selected)
+                ? string.Join(",", selected.Select(c => "\"" + c.Replace("\"", "\"\"") + "\""))
+                : "*";
+            using var command = connection.CreateCommand(); command.CommandText = $"SELECT {columnList} FROM {table} ORDER BY 1";
             using var reader = command.ExecuteReader();
             var rows = new List<object[]>();
             while (reader.Read())

@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.5 / skema 7**, 10 November 2026. Lihat [catatan kandidat](docs/RELEASE-1.2.5.md). Belum dinyatakan siap produksi.
+Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun dari source skema 11 dan verifikasi paket (20 pemeriksaan) lulus. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
 
-**Source pengembangan memakai skema 11**: mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Belum masuk installer 1.2.5/skema 7; uji dan tes ditunda. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **487 pemeriksaan smoke** dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -92,7 +92,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.4.exe
+installer\output\HeePOS-Setup-1.2.6.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -125,7 +125,7 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.4** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.6** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
