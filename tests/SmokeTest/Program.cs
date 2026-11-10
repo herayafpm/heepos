@@ -14,7 +14,7 @@ using HeePOS.ViewModels;
 
 namespace SmokeTest;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _failures;
     private static int _checks;
@@ -72,6 +72,7 @@ internal static class Program
             TestSupplierAndPurchaseOrder();
             TestPartialPurchaseReceipt();
             TestStockOpname();
+            TestInventoryImprovements(settings, temp);
             TestSplitPaymentMemberAndCash();
             TestPaymentChange();
             TestReturnSettlement();
@@ -946,7 +947,7 @@ internal static class Program
         using (var conn = Db.Open())
         using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; DROP INDEX ux_cash_one_open; PRAGMA user_version=2; INSERT INTO settings(key,value) VALUES('test.migration','preserved')";
+            cmd.CommandText = DropSchema6 + "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; DROP INDEX ux_cash_one_open; PRAGMA user_version=2; INSERT INTO settings(key,value) VALUES('test.migration','preserved')";
             cmd.ExecuteNonQuery();
         }
         Db.Initialize();
@@ -1148,7 +1149,7 @@ internal static class Program
         using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacy + ";Pooling=False"))
         {
             conn.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+            cmd.CommandText = DropSchema6 + """
                 DROP TABLE sale_item_batches; DROP INDEX ux_cash_one_open; PRAGMA user_version=3;
                 INSERT INTO products(barcode,name,stock,created_at,updated_at) VALUES('LEGACY-EXCESS','Excess',5,'2001-01-01','2001-01-01');
                 INSERT INTO product_batches(product_id,expiry_date,qty_remaining,created_at)
@@ -1297,7 +1298,7 @@ internal static class Program
         using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacyFile + ";Pooling=False"))
         {
             conn.Open(); using var cmd = conn.CreateCommand();
-            cmd.CommandText = "DROP INDEX ux_cash_one_open; PRAGMA user_version=4"; cmd.ExecuteNonQuery();
+            cmd.CommandText = DropSchema6 + "DROP INDEX ux_cash_one_open; PRAGMA user_version=4"; cmd.ExecuteNonQuery();
         }
         var restore = new RestoreService();
         Check("Backup v4 valid lolos migrasi invariant shift", restore.Validate(legacyFile).IsValid, "migration v4");
@@ -2066,7 +2067,7 @@ internal static class Program
             return file;
         }
         var service = new RestoreService();
-        var old = Candidate("restore-v2", "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; DROP INDEX ux_cash_one_open; PRAGMA user_version=2");
+        var old = Candidate("restore-v2", DropSchema6 + "DROP TABLE sale_item_batches; DROP TABLE member_sale_reversals; DROP INDEX ux_cash_one_open; PRAGMA user_version=2");
         var before = UpdateService.ComputeSha256(old);
         var validation = service.Validate(old);
         Check("Backup v2 dimigrasi pada salinan tanpa mengubah sumber", validation.IsValid &&
@@ -2746,7 +2747,7 @@ internal static class Program
         Console.WriteLine("Seed selesai: " + products.GetAll().Count + " produk, 4 transaksi.");
     }
 
-    private static void Check(string name, bool ok, string detail)
+    private static void Check(string name, bool ok, string detail = "")
     {
         _checks++;
         if (ok)

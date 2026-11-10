@@ -28,9 +28,11 @@ public sealed class PurchaseOrderRepository
     public PurchaseOrder? GetById(long id)
     {
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction(deferred: true);
         PurchaseOrder? po;
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = """
                 SELECT po.*, s.name AS supplier_name
                 FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id
@@ -44,11 +46,13 @@ public sealed class PurchaseOrderRepository
 
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = "SELECT * FROM purchase_order_items WHERE purchase_order_id = $id ORDER BY id";
             cmd.AddParam("$id", id);
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) po.Items.Add(MapItem(reader));
         }
+        tx.Commit();
         return po;
     }
 

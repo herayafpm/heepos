@@ -95,7 +95,7 @@ try {
 
     # Each restore starts with a distinct old DB. Never delete the retained data.
     $lastHash = 'missing'
-    foreach ($version in 2..5) {
+    foreach ($version in 2..([int]$manifest.schema)) {
         $source = Join-Path $FixtureDirectory "valid-v$version.db"
         $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
         $existingBackups = @(Get-ChildItem -LiteralPath $data -Directory -Filter 'sebelum-restore-*' -ErrorAction SilentlyContinue | ForEach-Object FullName)

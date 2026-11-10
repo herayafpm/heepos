@@ -13,6 +13,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     private readonly PurchaseOrderRepository _orders;
     private readonly ProductRepository _products;
     private readonly DialogService _dialogs;
+    private readonly ReceiptService _receipt;
 
     private string _supplierSearch = "";
     private bool _supplierIncludeInactive;
@@ -25,18 +26,20 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     private string _orderStatusText = "";
 
     public PurchasingViewModel(SupplierRepository suppliers, PurchaseOrderRepository orders,
-        ProductRepository products, DialogService dialogs)
+        ProductRepository products, DialogService dialogs, ReceiptService? receipt = null)
     {
         _suppliers = suppliers;
         _orders = orders;
         _products = products;
         _dialogs = dialogs;
+        _receipt = receipt ?? new ReceiptService(new SettingsRepository());
 
         RefreshCommand = new RelayCommand(Refresh);
         NewSupplierCommand = new RelayCommand(NewSupplier);
         EditSupplierCommand = new RelayCommand(EditSupplier, () => SelectedSupplier is not null);
         ToggleSupplierCommand = new RelayCommand(ToggleSupplier, () => SelectedSupplier is not null);
         NewOrderCommand = new RelayCommand(NewOrder);
+        PrintOrderCommand = new RelayCommand(PrintOrder, () => SelectedOrder is not null);
         EditOrderCommand = new RelayCommand(EditOrder, () => SelectedOrder is { Status: "Draft" });
         MarkOrderedCommand = new RelayCommand(() => ChangeStatus("Ordered"),
             () => SelectedOrder is { Status: "Draft" });
@@ -57,6 +60,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     public RelayCommand EditSupplierCommand { get; }
     public RelayCommand ToggleSupplierCommand { get; }
     public RelayCommand NewOrderCommand { get; }
+    public RelayCommand PrintOrderCommand { get; }
     public RelayCommand EditOrderCommand { get; }
     public RelayCommand MarkOrderedCommand { get; }
     public RelayCommand ReceiveOrderCommand { get; }
@@ -171,6 +175,18 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
             Owner = System.Windows.Application.Current.MainWindow
         };
         if (dialog.ShowDialog() == true) RefreshSuppliers();
+    }
+
+    private void PrintOrder()
+    {
+        if (SelectedOrder is null) return;
+        try
+        {
+            var order = _orders.GetById(SelectedOrder.Id)
+                ?? throw new InvalidOperationException("PO tidak ditemukan.");
+            _receipt.PrintReport("PURCHASE ORDER", InventoryDocuments.PurchaseOrder(order));
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Cetak PO"); }
     }
 
     private void EditSupplier()

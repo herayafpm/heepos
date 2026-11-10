@@ -47,8 +47,8 @@ public sealed class MainViewModel : ObservableObject
         Cashier = new CashierViewModel(products, sales, _settings, dialogs, members, cash);
         Products = new ProductsViewModel(products, excel, dialogs);
         Stock = new StockViewModel(products, dialogs);
-        Purchasing = new PurchasingViewModel(suppliers, orders, products, dialogs);
-        Opname = new StockOpnameViewModel(opnames, products, dialogs);
+        Purchasing = new PurchasingViewModel(suppliers, orders, products, dialogs, receipt);
+        Opname = new StockOpnameViewModel(opnames, products, dialogs, receipt);
         Members = new MembersViewModel(members, dialogs);
         Sales = new SalesViewModel(sales, receipt, dialogs);
         Reports = new ReportsViewModel(reports, receipt, dialogs);

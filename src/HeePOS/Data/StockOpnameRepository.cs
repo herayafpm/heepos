@@ -3,18 +3,21 @@ using HeePOS.Models;
 
 namespace HeePOS.Data;
 
-public sealed class StockOpnameRepository
+public sealed partial class StockOpnameRepository
 {
-    public List<StockOpname> GetAll(int limit = 200)
+    public List<StockOpname> GetAll(int limit = 200, string status = "", int offset = 0)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT so.*, (SELECT COUNT(*) FROM stock_opname_items i WHERE i.stock_opname_id = so.id) AS item_count,
                    (SELECT COALESCE(SUM(i.difference),0) FROM stock_opname_items i WHERE i.stock_opname_id = so.id) AS total_difference
-            FROM stock_opnames so ORDER BY so.id DESC LIMIT $limit
+            FROM stock_opnames so WHERE ($status = '' OR so.status = $status)
+            ORDER BY so.id DESC LIMIT $limit OFFSET $offset
             """;
         cmd.AddParam("$limit", limit);
+        cmd.AddParam("$status", status);
+        cmd.AddParam("$offset", offset);
         using var reader = cmd.ExecuteReader();
         var list = new List<StockOpname>();
         while (reader.Read())
@@ -30,9 +33,11 @@ public sealed class StockOpnameRepository
     public StockOpname? GetById(long id)
     {
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction(deferred: true);
         StockOpname? opname;
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = "SELECT * FROM stock_opnames WHERE id = $id";
             cmd.AddParam("$id", id);
             using var reader = cmd.ExecuteReader();
@@ -42,6 +47,7 @@ public sealed class StockOpnameRepository
 
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = "SELECT * FROM stock_opname_items WHERE stock_opname_id = $id ORDER BY id";
             cmd.AddParam("$id", id);
             using var reader = cmd.ExecuteReader();
@@ -49,6 +55,7 @@ public sealed class StockOpnameRepository
         }
         opname.ItemCount = opname.Items.Count;
         opname.TotalDifference = opname.Items.Sum(i => i.Difference);
+        tx.Commit();
         return opname;
     }
 
@@ -147,6 +154,7 @@ public sealed class StockOpnameRepository
 
     private static StockOpname Map(SqliteDataReader r) => new()
     {
+        Revision = r.GetInt64(r.GetOrdinal("revision")),
         Id = r.GetInt64(r.GetOrdinal("id")),
         Number = r.GetString(r.GetOrdinal("number")),
         Status = r.GetString(r.GetOrdinal("status")),

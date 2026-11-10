@@ -34,14 +34,15 @@ internal static class ReleaseRestoreTests
         {
             Db.Initialize();
             Seed(root);
-            var baseline = Path.Combine(fixtures, "valid-v5.db");
+            var baseline = Path.Combine(fixtures, $"valid-v{Db.CurrentSchemaVersion}.db");
             using (var source = Db.Open())
             using (var destination = Open(baseline, create: true))
                 source.BackupDatabase(destination);
 
-            for (var version = 2; version <= 4; version++)
+            for (var version = 2; version < Db.CurrentSchemaVersion; version++)
             {
-                var sql = "DROP INDEX ux_cash_one_open;";
+                var sql = Program.DropSchema6;
+                if (version < 5) sql += "DROP INDEX ux_cash_one_open;";
                 if (version < 4) sql += "DROP TABLE sale_item_batches;";
                 if (version < 3) sql += "DROP TABLE member_sale_reversals;";
                 Candidate(baseline, Path.Combine(fixtures, $"valid-v{version}.db"), sql + $"PRAGMA user_version={version};");
@@ -61,7 +62,7 @@ internal static class ReleaseRestoreTests
 
             var service = new RestoreService();
             var expected = Snapshot(baseline);
-            for (var version = 2; version <= 5; version++)
+            for (var version = 2; version <= Db.CurrentSchemaVersion; version++)
             {
                 var source = Path.Combine(fixtures, $"valid-v{version}.db");
                 var original = Hash(source);
@@ -77,6 +78,13 @@ internal static class ReleaseRestoreTests
                 Check($"v{version}: transaksi/stok/member/kas/pengaturan utuh", Snapshot(AppPaths.DatabasePath) == expected);
                 Check($"v{version}: database lama dicadangkan utuh", Snapshot(Path.Combine(restored.BackupFolder, "pos.db")) == old);
                 Check($"v{version}: skema dan integritas", Db.GetSchemaVersion() == Db.CurrentSchemaVersion && Db.CheckIntegrity().Ok && ForeignKeysOk());
+                if (version == Db.CurrentSchemaVersion)
+                    Check("Skema terkini: riwayat harga dan draf tetap utuh", Snapshot(AppPaths.DatabasePath, true) == Snapshot(baseline, true));
+                else
+                {
+                    using var migrated = Db.Open();
+                    Check($"v{version}: saldo awal harga migrasi tersedia", Convert.ToInt64(Scalar(migrated, "SELECT COUNT(*) FROM product_price_history WHERE kind='Baseline'")) == 1);
+                }
                 Check($"v{version}: sumber tidak berubah", Hash(source) == original);
                 using var audit = Db.Open();
                 Check($"v{version}: audit pemulihan", Convert.ToInt64(Scalar(audit, "SELECT COUNT(*) FROM audit_logs WHERE action='restore.success'")) == 1);
@@ -157,6 +165,9 @@ internal static class ReleaseRestoreTests
             Items = [new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name,
                 Qty = 2, UnitPrice = 6000, UnitCost = 4000, LineTotal = 12_000 }]
         });
+        var draft = new StockOpname { Note = "Draf untuk uji restore", Items = [new()
+            { ProductId = product.Id, SystemStock = 18, PhysicalStock = 17 }] };
+        new StockOpnameRepository().SaveDraft(draft);
     }
 
     private static SqliteConnection Open(string path, bool create = false)
@@ -191,11 +202,11 @@ internal static class ReleaseRestoreTests
         using var reader = command.ExecuteReader(); return !reader.Read();
     }
 
-    private static string Snapshot(string path)
+    private static string Snapshot(string path, bool inventoryOnly = false)
     {
         using var connection = Open(path);
         var tables = new Dictionary<string, List<object[]>>();
-        foreach (var table in BusinessTables)
+        foreach (var table in inventoryOnly ? new[] { "product_price_history", "stock_opnames", "stock_opname_items" } : BusinessTables)
         {
             using var command = connection.CreateCommand(); command.CommandText = $"SELECT * FROM {table} ORDER BY 1";
             using var reader = command.ExecuteReader();

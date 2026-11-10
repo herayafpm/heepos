@@ -1,0 +1,34 @@
+<Window x:Class="HeePOS.Views.PriceHistoryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Riwayat Harga" Width="1050" Height="620" MinWidth="850" MinHeight="450"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid Margin="22" Background="White">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock x:Name="ProductText" Style="{StaticResource SectionTitleText}" />
+            <TextBlock Text="Harga beli adalah biaya rata-rata stok. Saldo awal migrasi bukan riwayat perubahan sebelum migrasi."
+                       Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+        </StackPanel>
+        <DataGrid x:Name="HistoryGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Waktu" Binding="{Binding ChangedAt, StringFormat=dd/MM/yyyy HH:mm:ss}" Width="165" />
+                <DataGridTextColumn Header="Keterangan" Binding="{Binding KindLabel}" Width="*" MinWidth="150" />
+                <DataGridTextColumn Header="Beli Lama" Binding="{Binding OldCostLabel}" Width="135" />
+                <DataGridTextColumn Header="Beli Baru" Binding="{Binding NewCostLabel}" Width="135" />
+                <DataGridTextColumn Header="Jual Lama" Binding="{Binding OldSellLabel}" Width="135" />
+                <DataGridTextColumn Header="Jual Baru" Binding="{Binding NewSellLabel}" Width="135" />
+            </DataGrid.Columns>
+        </DataGrid>
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <Button Content="Tutup" IsCancel="True" DockPanel.Dock="Right" />
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="PreviousButton" Content="Sebelumnya" Click="Previous_Click" />
+                <TextBlock x:Name="PageText" VerticalAlignment="Center" Margin="10,0" />
+                <Button x:Name="NextButton" Content="Berikutnya" Click="Next_Click" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

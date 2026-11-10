@@ -1,5 +1,16 @@
 # Riwayat Perubahan
 
+## [1.2.4] - 10 November 2026
+
+Kandidat uji skema 6. Migrasi mencadangkan database lama; binary skema 5 tidak dapat membuka skema 6.
+
+- Penerimaan PO bertahap dengan qty per barang, kedaluwarsa opsional dan status Diterima sebagian kini masuk kandidat baru.
+- Cetak PO A4/PDF melalui dialog printer Windows, termasuk pemasok, status, harga, total, qty diterima dan sisa.
+- Riwayat harga per produk dengan halaman 100 catatan. Harga beli rata-rata dan harga jual dicatat atomik dari editor, impor, stok masuk dan penerimaan PO. Data lama mendapat saldo awal migrasi; riwayat sebelum migrasi tidak direkonstruksi.
+- Opname dapat disimpan sebagai draf dan dilanjutkan setelah aplikasi dibuka ulang. Input kosong berarti belum dihitung; nol dan hasil tanpa selisih tetap dicatat. Simpan draf tidak mengubah stok.
+- Penyelesaian draf memvalidasi revisi serta stok snapshot; konflik mengharuskan hitung ulang. Stok, batch, pergerakan dan audit disimpan atomik. Filter, halaman sesi dan cetak opname tersedia.
+- Validator restore hanya menerima definisi trigger resmi sesuai skema; trigger tambahan atau isi trigger yang diubah tetap ditolak.
+
 ## [1.2.3] - 10 November 2026
 
 - Tambah/rename/hapus kategori dan kategori yang dibuat dari produk/impor diaudit dalam transaksi yang sama; kegagalan audit membatalkan seluruh perubahan terkait.

@@ -14,10 +14,10 @@ Gunakan folder hasil absolut yang belum ada. Setelah locked restore dan build Re
 pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -FromMemory -Configuration Release -NoBuild -TestArguments @("--release-restore", "C:\QA\restore-matrix-01")'
 ```
 
-Perintah ini menjalankan 43 pemeriksaan mesin restore bersama dan menghasilkan
+Perintah ini menjalankan 55 pemeriksaan mesin restore bersama dan menghasilkan
 `restore-results.json` serta folder `fixtures`. Fixture memuat produk, ledger stok,
 penjualan tunai beserta kembalian, member/poin, shift/gerakan kas, dan pengaturan.
-Skema 2/3/4 dibuat secara sintetis dari skema 5 dengan menghapus objek migrasi terkait.
+Skema 2–5 dibuat secara sintetis dari skema 6 dengan menghapus objek migrasi terkait.
 Fixture ini bukan backup yang dibuat binary historis; upgrade data historis nyata
 tetap memerlukan kasus terpisah.
 
@@ -31,8 +31,8 @@ installer atau executable helper self-contained.
 Salin hanya item berikut ke `C:\QA` di dalam VM:
 
 - `tests/InstallerTest.ps1` dan folder `fixtures` hasil langkah 1.
-- `HeePOS-Setup-1.2.3.exe` dari `installer/output`.
-- Opsional: installer 1.2.1 atau 1.2.2 untuk pengujian upgrade binary.
+- `HeePOS-Setup-1.2.4.exe` dari `installer/output`.
+- Opsional: installer 1.2.1, 1.2.2 atau 1.2.3 untuk pengujian upgrade binary.
 
 Jangan salin kunci privat, database toko, folder publish atau SDK/runtime .NET.
 Catat versi Windows, snapshot VM, hash paket dan apakah .NET sudah terpasang.
@@ -43,10 +43,10 @@ memiliki runtime untuk membuktikan pemasangan tanpa runtime tambahan.
 
 ```powershell
 powershell -NoProfile -File C:\QA\InstallerTest.ps1 `
-  -Installer C:\QA\HeePOS-Setup-1.2.3.exe `
+  -Installer C:\QA\HeePOS-Setup-1.2.4.exe `
   -FixtureDirectory C:\QA\fixtures `
-  -PreviousInstaller C:\QA\HeePOS-Setup-1.2.2.exe `
-  -OutputDirectory C:\QA\hasil-1.2.2-ke-1.2.3 `
+  -PreviousInstaller C:\QA\HeePOS-Setup-1.2.3.exe `
+  -OutputDirectory C:\QA\hasil-1.2.3-ke-1.2.4 `
   -DisposableMachine
 ```
 

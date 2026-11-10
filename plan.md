@@ -1,20 +1,31 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.3 / skema 5.
+Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.4 / skema 6.
 Paket 1.2.2 dari source 4d6ad95 tetap tersimpan sebagai kandidat sebelumnya.
 Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi. Paket lama 1.2.1 memakai
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git
 serta CHANGELOG.md.
 
-## Pengembangan lanjutan setelah kandidat 1.2.3
+## Kandidat 1.2.4 — cetak PO, harga dan draf opname
+
+- [x] Cetak PO dengan status, pemasok, harga, total, qty diterima/sisa dan dukungan beberapa halaman A4/PDF melalui dialog printer Windows.
+- [x] Riwayat harga beli rata-rata/jual per produk dari editor/impor/stok masuk/PO, atomik dengan perubahan; halaman 100 catatan. Migrasi menambah saldo awal yang diberi label.
+- [x] Draf opname/resume, input kosong vs nol, hasil tanpa selisih, validasi revisi dan stok snapshot; stok/batch/pergerakan/audit atomik saat selesai. Filter/halaman sesi dan cetak opname.
+- [x] Skema 6, backup pra-migrasi, validator restore memverifikasi definisi trigger resmi dan menolak tambahan/modifikasi.
+- [x] Locked restore, build Release tanpa warning/error; 463 pemeriksaan smoke dan 55 pemeriksaan matriks restore skema sintetis 2–6 lulus.
+- [x] Render WPF dialog opname/riwayat harga dan PO A4 diperiksa; data QA sintetis.
+- [x] Installer 1.2.4 dibangun; 20 verifikasi paket dan 6 simulasi proses mati lulus. Uji beban 10.000 produk/50.000 transaksi lulus. Hasil lengkap: docs/RELEASE-1.2.4.md.
+- [ ] QA manual perangkat/VM/trial dan Authenticode tetap terbuka; lihat docs/RELEASE-CHECKLIST-1.2.4.md.
+
+## Riwayat pengembangan setelah kandidat 1.2.3
 
 - [x] Penerimaan PO parsial dengan qty per barang dan tanggal kedaluwarsa opsional.
 - [x] Status/filter Diterima sebagian; qty sisa divalidasi ulang saat commit,
   stok/harga/batch/qty/status/audit atomik, PO parsial tidak dapat diedit.
 - [x] Build Release 0 warning/error; 429 pemeriksaan smoke lulus, termasuk
   expiry batch, rollback baris invalid, kelebihan qty dan penyelesaian sisa PO.
-- [ ] QA manual dialog penerimaan; perubahan belum dipaketkan dalam installer baru.
-- [ ] Cetak PO dan tampilan riwayat harga; opname draf/resume tetap terbuka.
+- [ ] QA manual dialog penerimaan pada perangkat toko.
+- [x] Cetak PO, riwayat harga, dan opname draf/resume masuk kandidat 1.2.4.
 
 ## Pembaruan 10 November 2026 — kandidat 1.2.3
 
@@ -157,8 +168,8 @@ Folder publish manual lama bukan otomatis bahan paket kandidat terakhir.
 
 ## Penyempurnaan single-store
 
-Cetak PO/riwayat harga; opname draf/resume/filter/cetak; aturan dan riwayat
-poin member; rekening transfer per pembayaran; laporan shift X/Z, pembelian/member/
+Cetak PO/riwayat harga serta opname draf/resume/filter/cetak selesai di kandidat 1.2.4.
+Berikutnya: aturan dan riwayat poin member; rekening transfer per pembayaran; laporan shift X/Z, pembelian/member/
 stok; pagination tambahan serta tata letak layar kecil.
 
 ## LAN dan cloud

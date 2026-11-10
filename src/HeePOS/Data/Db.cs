@@ -77,11 +77,37 @@ public static class Db
 {
     private static string _connectionString = "";
 
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6 };
+
+    private const string Migration6 = """
+        ALTER TABLE stock_opnames ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE product_price_history(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id INTEGER NOT NULL REFERENCES products(id),
+            old_cost INTEGER NULL,
+            new_cost INTEGER NOT NULL,
+            old_sell INTEGER NULL,
+            new_sell INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX ix_price_history_product ON product_price_history(product_id, id DESC);
+        INSERT INTO product_price_history(product_id, new_cost, new_sell, kind, changed_at)
+        SELECT id, cost_price, sell_price, 'Baseline', strftime('%Y-%m-%dT%H:%M:%f','now','localtime') FROM products;
+        CREATE TRIGGER product_price_insert AFTER INSERT ON products BEGIN
+            INSERT INTO product_price_history(product_id,new_cost,new_sell,kind,changed_at)
+            VALUES(NEW.id,NEW.cost_price,NEW.sell_price,'Created',NEW.created_at);
+        END;
+        CREATE TRIGGER product_price_update AFTER UPDATE OF cost_price,sell_price ON products
+        WHEN OLD.cost_price != NEW.cost_price OR OLD.sell_price != NEW.sell_price BEGIN
+            INSERT INTO product_price_history(product_id,old_cost,new_cost,old_sell,new_sell,kind,changed_at)
+            VALUES(NEW.id,OLD.cost_price,NEW.cost_price,OLD.sell_price,NEW.sell_price,'Changed',NEW.updated_at);
+        END;
+        """;
 
     public static void Initialize()
     {
@@ -190,9 +216,6 @@ public static class Db
         {
             safety.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON;";
             safety.ExecuteNonQuery();
-            safety.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')";
-            if (Convert.ToInt64(safety.ExecuteScalar()) != 0)
-                throw new InvalidOperationException("Backup memuat view atau trigger yang tidak didukung.");
         }
         using var expected = new SqliteConnection("Data Source=:memory:");
         expected.Open();
@@ -231,6 +254,9 @@ public static class Db
                     .Select(i => reader.GetValue(i).ToString())));
             return rows;
         }
+        const string programs = "SELECT type,name,sql FROM sqlite_master WHERE type IN ('trigger','view') ORDER BY type,name";
+        if (!Rows(expected, programs).SequenceEqual(Rows(backup, programs)))
+            throw new InvalidOperationException("Backup memuat view atau trigger yang tidak didukung atau sudah diubah.");
         foreach (var table in Rows(expected, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))
         {
             var quoted = "'" + table.Replace("'", "''") + "'";

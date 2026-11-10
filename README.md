@@ -1,6 +1,6 @@
 # HeePOS
 
-Kandidat terbaru: **1.2.3 / skema 5**, 10 November 2026. Memuat audit kategori/pengaturan dan interval backup 15–1440 menit. Lihat [hasil verifikasi](docs/RELEASE-1.2.3.md) dan [checklist produksi](docs/RELEASE-CHECKLIST-1.2.3.md). Belum dinyatakan siap produksi.
+Kandidat terbaru: **1.2.4 / skema 6**, 10 November 2026. Memuat penerimaan PO bertahap, cetak PO, riwayat harga dan draf opname. Lihat [hasil verifikasi](docs/RELEASE-1.2.4.md) dan [checklist produksi](docs/RELEASE-CHECKLIST-1.2.4.md). Belum dinyatakan siap produksi.
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -88,7 +88,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.3.exe
+installer\output\HeePOS-Setup-1.2.4.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -98,7 +98,7 @@ dicadangkan otomatis ke `%LOCALAPPDATA%\HeePOS\sebelum-restore-*` sebelum digant
 Instalasi senyap dengan restore:
 
 ```powershell
-.\HeePOS-Setup-1.2.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.2.4.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -121,13 +121,13 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.3** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.4** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
 {
-  "version": "1.2.3",
-  "file": "HeePOS-Setup-1.2.3.exe",
+  "version": "1.2.4",
+  "file": "HeePOS-Setup-1.2.4.exe",
   "sha256": "isi-dengan-hash-sha256-file-installer",
   "notes": "Ringkasan perubahan versi ini."
 }
@@ -539,9 +539,9 @@ produk/impor. Settings konfigurasi individual diaudit atomik; audit otomatis han
 menyimpan nama pengaturan, bukan nilainya. Metadata operasional dan secret tidak
 masuk audit konfigurasi otomatis. Perubahan ini tersedia pada kandidat installer 1.2.3; paket 1.2.2 tetap memiliki perilaku sebelumnya.
 
-### Pengembangan setelah kandidat 1.2.3: penerimaan PO bertahap
+### Kandidat 1.2.4: penerimaan PO bertahap
 
-Source pengembangan menyediakan penerimaan PO parsial melalui Pembelian → pilih PO →
+Kandidat 1.2.4 menyediakan penerimaan PO parsial melalui Pembelian → pilih PO →
 Terima. Isi qty yang benar-benar datang per barang (0 dilewati) dan kedaluwarsa
 opsional dalam format `yyyy-MM-dd`. Tanggal kosong tetap berarti Belum diketahui.
 Untuk satu produk dengan beberapa tanggal kedaluwarsa, simpan penerimaan terpisah.
@@ -550,6 +550,19 @@ sisa nol. PO yang telah diterima sebagian tidak dapat diedit atau dibatalkan.
 Stok, harga rata-rata, batch FEFO, qty penerimaan, status dan audit disimpan atomik.
 Qty melebihi sisa, baris ganda atau baris dari PO lain ditolak.
 
-Perubahan ini belum termasuk installer kandidat 1.2.3 yang sudah dibangun.
-Build Release tanpa warning/error dan 429 pemeriksaan smoke lulus pada 10 November
-2026. Tampilan dialog baru belum diuji manual di perangkat toko.
+Perubahan ini tersedia di installer kandidat 1.2.4; installer 1.2.3 tetap tidak berubah.
+Tampilan baru belum diuji manual di perangkat toko.
+
+### Kandidat 1.2.4: cetak PO, riwayat harga, dan draf opname
+
+- **Pembelian → Purchase Order → pilih PO → Cetak PO**: dokumen A4 melalui dialog printer Windows, termasuk opsi Microsoft Print to PDF. Status, pemasok, qty pesanan/diterima/sisa, harga dan total ikut dicetak.
+- **Produk → pilih produk → Riwayat Harga**: harga beli rata-rata dan harga jual sebelum/sesudah perubahan, 100 catatan per halaman. Editor, impor, stok masuk dan penerimaan PO dicatat atomik. Produk lama mendapat Saldo awal migrasi; riwayat sebelum migrasi tidak dibuat-buat.
+- **Opname → Mulai Opname**: isi stok fisik hanya untuk barang yang sudah dihitung. Kosong berarti belum dihitung, 0 berarti stok fisik nol. Hasil tanpa selisih tetap dicatat.
+- **Simpan Draf** menyimpan hasil dan catatan tanpa mengubah stok. Tutup aplikasi, buka kembali lalu pilih sesi berstatus Draf → **Lanjutkan Draf**. **Selesaikan** menerapkan stok/batch/pergerakan/audit dalam satu transaksi.
+- Bila stok berubah sejak hitung, penyelesaian ditolak. **Hitung Ulang** memuat stok terbaru dan mengosongkan seluruh hasil di dialog; hitung fisik kembali, lalu simpan/selesaikan. Edit draf dari revisi lama juga ditolak.
+- Daftar sesi opname menyediakan filter Draf/Selesai, halaman 100 sesi dan cetak A4/PDF. Dokumen draf diberi penanda stok belum disesuaikan.
+
+Skema database naik menjadi **6** dengan backup pra-migrasi otomatis. Aplikasi lama
+skema 5 tidak dapat membuka database skema 6; rollback memerlukan backup pra-migrasi.
+Definisi trigger pencatatan harga diverifikasi sesuai skema saat validasi restore;
+trigger tambahan atau yang isinya diubah tetap ditolak.

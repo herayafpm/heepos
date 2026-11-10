@@ -236,6 +236,7 @@ public sealed class PurchaseOrderItem
 
 public sealed class StockOpname
 {
+    public long Revision { get; set; }
     public long Id { get; set; }
     public string Number { get; set; } = "";
     public string Status { get; set; } = "Draft";
@@ -247,6 +248,16 @@ public sealed class StockOpname
     public string StatusLabel => Status == "Completed" ? "Selesai" : "Draf";
     public long TotalDifference { get; set; }
     public int ItemCount { get; set; }
+}
+
+public sealed record ProductPriceHistory(long Id, DateTime ChangedAt, long? OldCost,
+    long NewCost, long? OldSell, long NewSell, string Kind)
+{
+    public string KindLabel => Kind switch { "Baseline" => "Saldo awal migrasi", "Created" => "Produk baru", _ => "Perubahan harga" };
+    public string OldCostLabel => OldCost.HasValue ? Services.Money.Format(OldCost.Value) : "—";
+    public string OldSellLabel => OldSell.HasValue ? Services.Money.Format(OldSell.Value) : "—";
+    public string NewCostLabel => Services.Money.Format(NewCost);
+    public string NewSellLabel => Services.Money.Format(NewSell);
 }
 
 public sealed class StockOpnameItem

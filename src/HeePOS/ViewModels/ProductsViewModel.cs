@@ -30,6 +30,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
         NewCommand = new RelayCommand(NewProduct);
         EditCommand = new RelayCommand(EditProduct, () => SelectedProduct is not null);
+        PriceHistoryCommand = new RelayCommand(ShowPriceHistory, () => SelectedProduct is not null);
         ToggleActiveCommand = new RelayCommand(ToggleActive, () => SelectedProduct is not null);
         CategoriesCommand = new RelayCommand(OpenCategories);
         ImportCommand = new RelayCommand(ImportExcel);
@@ -44,6 +45,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
     public RelayCommand NewCommand { get; }
     public RelayCommand EditCommand { get; }
+    public RelayCommand PriceHistoryCommand { get; }
     public RelayCommand ToggleActiveCommand { get; }
     public RelayCommand CategoriesCommand { get; }
     public RelayCommand ImportCommand { get; }
@@ -93,6 +95,13 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
     }
 
     private void NewProduct() => OpenEditor(null);
+
+    private void ShowPriceHistory()
+    {
+        if (SelectedProduct is null) return;
+        try { new PriceHistoryDialog(SelectedProduct) { Owner = Application.Current.MainWindow }.ShowDialog(); }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Riwayat Harga"); }
+    }
 
     private void EditProduct()
     {
