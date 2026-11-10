@@ -10,7 +10,7 @@ versi asal, nama paket, SHA256, langkah aktual, hasil dan lokasi log setiap kasu
 dotnet restore HeePOS.slnx --locked-mode
 dotnet build HeePOS.slnx -c Release --no-restore -warnaserror
 pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -FromMemory -Configuration Release -NoBuild
-powershell -NoProfile -File build-installer.ps1
+pwsh -NoProfile -File build-installer.ps1
 pwsh -NoProfile -File tools/VerifyRelease.ps1 -ReportPath installer/output/verification-1.2.3.json
 $buildInfo = Get-Content installer/output/build-info.json -Raw | ConvertFrom-Json
 pwsh -NoProfile -File tests/PowerLossTest.ps1 -PublishDir $buildInfo.publishDir
@@ -28,6 +28,12 @@ Simulasi proses mati mendadak memakai transaksi SQL sederhana, bukan seluruh alu
 atau pemutusan listrik fisik. CI remote masih tertahan anggaran GitHub Actions (dikonfirmasi 10 November 2026, run 42645865431).
 
 ## Matriks VM bersih
+
+Runner instalasi senyap, restore, uninstall dan upgrade binary tersedia di
+`tests/InstallerTest.ps1`; lihat [petunjuk dan batas cakupan](INSTALLER-QA.md).
+Matriks mesin restore bersama telah lulus 43 pemeriksaan lokal pada 10 November 2026.
+Peluncuran helper paket diblokir Application Control di host; hasil lokal tersebut
+tidak menandai kasus VM di bawah sebagai lulus.
 
 Semua kasus di bawah BELUM DIJALANKAN. Simpan snapshot VM sebelum setiap kelompok.
 

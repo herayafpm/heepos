@@ -1,10 +1,20 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan sebelumnya: 09 November 2026. Lihat pembaruan 10 November di bawah.
-Paket 1.2.2 dari source 4d6ad95 tetap tersimpan; perubahan berikut belum dipaketkan.
+Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.3 / skema 5.
+Paket 1.2.2 dari source 4d6ad95 tetap tersimpan sebagai kandidat sebelumnya.
 Paket kandidat telah dibangun dan lolos pemeriksaan lokal; bukan rilis produksi. Paket lama 1.2.1 memakai
 skema 4. Status ini merangkum pekerjaan terkini; riwayat perubahan tersedia di Git
 serta CHANGELOG.md.
+
+## Pengembangan lanjutan setelah kandidat 1.2.3
+
+- [x] Penerimaan PO parsial dengan qty per barang dan tanggal kedaluwarsa opsional.
+- [x] Status/filter Diterima sebagian; qty sisa divalidasi ulang saat commit,
+  stok/harga/batch/qty/status/audit atomik, PO parsial tidak dapat diedit.
+- [x] Build Release 0 warning/error; 429 pemeriksaan smoke lulus, termasuk
+  expiry batch, rollback baris invalid, kelebihan qty dan penyelesaian sisa PO.
+- [ ] QA manual dialog penerimaan; perubahan belum dipaketkan dalam installer baru.
+- [ ] Cetak PO dan tampilan riwayat harga; opname draf/resume tetap terbuka.
 
 ## Pembaruan 10 November 2026 — kandidat 1.2.3
 
@@ -14,6 +24,19 @@ serta CHANGELOG.md.
 - [x] Installer 1.2.3 dibangun; 20 pemeriksaan paket dan 6 simulasi proses mati lulus. Hasil: docs/RELEASE-1.2.3.md.
 - [x] CI terbaru diperiksa: run 42645865431 tetap ditolak sebelum job mulai karena Actions budget.
 - [ ] Pengujian VM bersih, perangkat toko, trial, dan Authenticode tetap terbuka; checklist baru di docs/RELEASE-CHECKLIST-1.2.3.md.
+
+## Pengujian installer/restore lanjutan — 10 November 2026
+
+- [x] Matriks mesin restore bersama: 43 pemeriksaan lulus pada fixture skema 2–5;
+  transaksi/stok/member/poin/kas/settings dan cadangan data lama tetap utuh.
+- [x] Fixture sintetis dan runner installer VM tersedia; petunjuk di docs/INSTALLER-QA.md.
+  Runner belum dijalankan pada VM. Matriks source ditambahkan ke workflow CI.
+- [x] Smoke utama 421, verifier paket 20, dan simulasi proses mati 6 pemeriksaan
+  dijalankan ulang dan lulus. Kit QA berisi installer 1.2.1–1.2.3 siap disalin ke VM.
+- [x] Dokumentasi jadwal backup diselaraskan dengan interval 15–1440 menit.
+- [ ] Peluncuran helper self-contained paket diblokir Application Control host.
+  Tidak ada VM/Windows Sandbox yang siap; install/upgrade/restore/uninstall penuh
+  tetap memerlukan lingkungan uji terpisah. Kebijakan Windows tidak diubah.
 
 Catatan di bawah merupakan riwayat kandidat 1.2.2 dan pengembangan sebelumnya.
 ## Perbaikan yang selesai
@@ -111,7 +134,8 @@ Folder publish manual lama bukan otomatis bahan paket kandidat terakhir.
   berikutnya menutup kekurangan dan saldo negatif tidak dapat ditukar.
 - Koreksi historis finansial tidak dilakukan massal. Transaksi lama yang sudah diretur
   penuh memerlukan audit terpisah. Tanggal batch historis yang hilang perlu cek fisik.
-- PO diterima penuh tanpa input expiry; batch diberi label Belum diketahui.
+- Kandidat 1.2.3 menerima PO penuh tanpa input expiry. Source pengembangan mendukung
+  penerimaan parsial dan expiry opsional; tanggal kosong tetap Belum diketahui.
 - Lease berlaku untuk aplikasi/helper baru; binary lama dan tool SQLite eksternal
   tidak ikut protokol. Pemulihan menolak file yang sedang digunakan.
 - Secret authenticator dan izin setup dilindungi DPAPI akun Windows saat ini;
@@ -133,7 +157,7 @@ Folder publish manual lama bukan otomatis bahan paket kandidat terakhir.
 
 ## Penyempurnaan single-store
 
-PO parsial/cetak/riwayat harga; opname draf/resume/filter/cetak; aturan dan riwayat
+Cetak PO/riwayat harga; opname draf/resume/filter/cetak; aturan dan riwayat
 poin member; rekening transfer per pembayaran; laporan shift X/Z, pembelian/member/
 stok; pagination tambahan serta tata letak layar kecil.
 

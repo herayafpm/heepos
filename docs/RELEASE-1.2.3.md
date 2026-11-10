@@ -58,3 +58,20 @@ status paket masih NotSigned; signature manifest terpisah dari code signing Wind
 
 Gunakan [checklist 1.2.3](RELEASE-CHECKLIST-1.2.3.md) untuk mencatat hasil aktual.
 Log build, uji beban dan simulasi berada di `installer/output/qa-1.2.3/`.
+
+## Pengujian restore lanjutan — 10 November 2026
+
+Source `0ff382c` ditambah pengujian lokal: matriks mesin restore bersama lulus
+**43 pemeriksaan**, termasuk fixture sintetis skema 2–5, isi transaksi/stok/member/
+poin/kas/pengaturan, cadangan sebelum restore, input invalid, lock/retry dan kegagalan
+report setelah commit. Hasil ada di `installer/output/restore-matrix-20261110-01/restore-results.json`.
+Verifikasi ulang paket tetap lulus 20 pemeriksaan; installer dan checksumnya tidak diubah.
+Smoke utama 421 pemeriksaan dan enam simulasi proses mati mendadak pada publish final
+juga dijalankan ulang dan lulus. Matriks restore ditambahkan ke workflow CI; eksekusi
+remote perubahan ini belum dilakukan.
+
+Peluncuran executable helper paket ditolak Application Control Windows pada host.
+Tidak tersedia VM/Windows Sandbox untuk pengujian installer penuh; kebijakan keamanan
+tidak diubah. Runner dan petunjuk pengujian VM tersedia di [INSTALLER-QA.md](INSTALLER-QA.md).
+Kasus VM/perangkat/produksi di atas tetap terbuka.
+Kit uji siap disalin ke VM di `installer/output/installer-qa-kit-20261110`.

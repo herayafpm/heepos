@@ -85,6 +85,7 @@
                             <ComboBoxItem Content="Semua" Tag="" />
                             <ComboBoxItem Content="Draf" Tag="Draf" />
                             <ComboBoxItem Content="Dipesan" Tag="Dipesan" />
+                            <ComboBoxItem Content="Diterima sebagian" Tag="Diterima sebagian" />
                             <ComboBoxItem Content="Diterima" Tag="Diterima" />
                             <ComboBoxItem Content="Dibatalkan" Tag="Dibatalkan" />
                         </ComboBox>

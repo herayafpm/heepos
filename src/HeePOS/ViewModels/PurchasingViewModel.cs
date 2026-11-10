@@ -41,7 +41,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         MarkOrderedCommand = new RelayCommand(() => ChangeStatus("Ordered"),
             () => SelectedOrder is { Status: "Draft" });
         ReceiveOrderCommand = new RelayCommand(ReceiveOrder,
-            () => SelectedOrder is { Status: "Draft" or "Ordered" });
+            () => SelectedOrder is { Status: "Draft" or "Ordered" or "PartiallyReceived" });
         CancelOrderCommand = new RelayCommand(() => ChangeStatus("Cancelled"),
             () => SelectedOrder is { Status: "Draft" });
 
@@ -146,6 +146,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         {
             "Draf" => "Draft",
             "Dipesan" => "Ordered",
+            "Diterima sebagian" => "PartiallyReceived",
             "Diterima" => "Received",
             "Dibatalkan" => "Cancelled",
             _ => null
@@ -256,16 +257,18 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     {
         if (SelectedOrder is null) return;
         if (!_dialogs.RequireOwner()) return;
-        if (!_dialogs.Confirm(
-                $"Terima seluruh barang pada PO {SelectedOrder.Number}?\n\n" +
-                "Stok dan harga rata-rata produk akan diperbarui.",
-                "Terima PO")) return;
         try
         {
-            _orders.Receive(SelectedOrder.Id);
+            var order = _orders.GetById(SelectedOrder.Id);
+            if (order is null) return;
+            var dialog = new PurchaseReceiptDialog(order, _orders)
+            {
+                Owner = System.Windows.Application.Current.MainWindow
+            };
+            if (dialog.ShowDialog() != true) return;
             RefreshOrders();
-            SelectedOrder = Orders.FirstOrDefault(o => o.Number == SelectedOrder?.Number);
-            _dialogs.Info("PO diterima dan stok telah ditambahkan.", "Terima PO");
+            SelectedOrder = Orders.FirstOrDefault(o => o.Id == order.Id);
+            _dialogs.Info("Penerimaan disimpan dan stok telah ditambahkan.", "Terima PO");
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Terima PO"); }
     }

@@ -19,7 +19,7 @@ Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
 - **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak.
 - **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.
 - **Struk**: profil 58 mm, 80 mm, kertas kustom, dan A4.
-- **Backup**: otomatis harian ke folder pilihan (dicek setiap 30 menit saat aplikasi terbuka dan sekali lagi saat aplikasi ditutup), dengan batas kuota dan peringatan.
+- **Backup**: interval otomatis 15–1440 menit (default 24 jam), dicek setiap menit saat aplikasi terbuka serta saat mulai/keluar, dengan batas kuota dan peringatan.
 - **Pulihkan data**: pemulihan langsung dari dalam aplikasi memakai file backup `.db`, dengan validasi, pencadangan data lama, dan penutupan aplikasi otomatis.
 - **Migrasi database**: skema data berversi; pembaruan aplikasi menjalankan migrasi otomatis dan mencadangkan database lama terlebih dahulu.
 - **Ekspor laporan**: ringkasan, rincian harian, produk terlaris, dan metode pembayaran ke file Excel `.xlsx`; laporan juga dapat dicetak atau disimpan sebagai PDF lewat printer PDF Windows.
@@ -285,11 +285,12 @@ belum menyediakan input tanggal. Migrasi menyelaraskan jumlah batch dengan stok
 produk dan membuat backup lebih dulu; tanggal historis yang hilang tetap perlu
 diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5.
 
-- Backup harian dibuat saat aplikasi dibuka, dicek ulang setiap 30 menit selama aplikasi terbuka,
-  dan dicoba sekali lagi saat aplikasi ditutup. Satu hari hanya membuat satu backup otomatis.
+- Backup otomatis memakai interval 15–1440 menit (default 24 jam), diperiksa setiap menit
+  selama aplikasi terbuka, saat mulai, dan saat keluar. Simpan interval melalui
+  **Simpan Pengaturan Backup**; tindakan ini tidak memaksa snapshot manual.
 - Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**.
 - Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Pada kandidat 1.2.2, retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
-- Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal harian dengan pemeriksaan tiap 30 menit memberi jeda hingga sekitar 24 jam 30 menit saat aplikasi dan backup sehat; kegagalan backup dapat memperpanjang jeda. Tentukan kebutuhan interval lebih pendek sebelum digunakan di toko.
+- Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal dihitung dari snapshot sukses terakhir; backup manual memperbarui jadwal dan kegagalan tidak menunda percobaan berikutnya. Interval, durasi backup, aplikasi yang tidak berjalan, dan kegagalan dapat memperpanjang jeda perlindungan data.
 - Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
 - Arahkan folder backup ke drive/disk terpisah bila memungkinkan.
 - **Pulihkan dari aplikasi:** buka **Pengaturan → Backup → Pulihkan dari Backup**, pilih file `.db`.
@@ -537,3 +538,18 @@ Audit kategori mencakup tambah/rename/hapus serta kategori yang dibuat melalui
 produk/impor. Settings konfigurasi individual diaudit atomik; audit otomatis hanya
 menyimpan nama pengaturan, bukan nilainya. Metadata operasional dan secret tidak
 masuk audit konfigurasi otomatis. Perubahan ini tersedia pada kandidat installer 1.2.3; paket 1.2.2 tetap memiliki perilaku sebelumnya.
+
+### Pengembangan setelah kandidat 1.2.3: penerimaan PO bertahap
+
+Source pengembangan menyediakan penerimaan PO parsial melalui Pembelian → pilih PO →
+Terima. Isi qty yang benar-benar datang per barang (0 dilewati) dan kedaluwarsa
+opsional dalam format `yyyy-MM-dd`. Tanggal kosong tetap berarti Belum diketahui.
+Untuk satu produk dengan beberapa tanggal kedaluwarsa, simpan penerimaan terpisah.
+Status Diterima sebagian tersedia sebagai filter; PO selesai hanya setelah semua
+sisa nol. PO yang telah diterima sebagian tidak dapat diedit atau dibatalkan.
+Stok, harga rata-rata, batch FEFO, qty penerimaan, status dan audit disimpan atomik.
+Qty melebihi sisa, baris ganda atau baris dari PO lain ditolak.
+
+Perubahan ini belum termasuk installer kandidat 1.2.3 yang sudah dibangun.
+Build Release tanpa warning/error dan 429 pemeriksaan smoke lulus pada 10 November
+2026. Tampilan dialog baru belum diuji manual di perangkat toko.

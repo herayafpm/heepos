@@ -202,14 +202,16 @@ public sealed class PurchaseOrderRepository
     }
 
     /// <summary>Terima seluruh sisa barang pada PO, tambah stok, dan perbarui harga rata-rata.</summary>
-    public void Receive(long id)
+    public void Receive(long id) => Receive(id, null);
+
+    public void Receive(long id, IReadOnlyList<PurchaseReceiptLine>? receipt)
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
         var po = GetForUpdate(conn, tx, id)
                  ?? throw new InvalidOperationException("PO tidak ditemukan.");
-        if (po.Status is not ("Draft" or "Ordered"))
+        if (po.Status is not ("Draft" or "Ordered" or "PartiallyReceived"))
             throw new InvalidOperationException("PO ini sudah diterima atau dibatalkan.");
 
         var items = LoadItems(conn, tx, id);
@@ -217,12 +219,21 @@ public sealed class PurchaseOrderRepository
         if (remainingItems.Count == 0)
             throw new InvalidOperationException("Tidak ada barang yang belum diterima.");
 
-        foreach (var line in remainingItems)
+        var deliveries = receipt?.ToList() ?? remainingItems
+            .Select(i => new PurchaseReceiptLine(i.Id, i.RemainingQty)).ToList();
+        if (deliveries.Count == 0 || deliveries.Any(i => i.Qty <= 0) ||
+            deliveries.Select(i => i.ItemId).Distinct().Count() != deliveries.Count)
+            throw new InvalidOperationException("Isi penerimaan positif tanpa baris ganda.");
+        foreach (var delivery in deliveries)
         {
+            var line = items.SingleOrDefault(i => i.Id == delivery.ItemId)
+                ?? throw new InvalidOperationException("Baris penerimaan bukan milik PO ini.");
+            if (delivery.Qty > line.RemainingQty)
+                throw new InvalidOperationException($"Qty {line.Name} melebihi sisa pesanan.");
             var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId)
                           ?? throw new InvalidOperationException($"Produk \"{line.Name}\" tidak ditemukan.");
-            var qty = line.RemainingQty;
-            var newStock = product.Stock + qty;
+            var qty = delivery.Qty;
+            var newStock = checked(product.Stock + qty);
             var newCost = ProductRepository.EqWeightedCost(product.Stock, product.CostPrice,
                 qty, line.UnitCost);
 
@@ -240,35 +251,34 @@ public sealed class PurchaseOrderRepository
                 update.ExecuteNonQuery();
             }
 
-            StockBatchLedger.Add(conn, tx, product.Id, qty, line.UnitCost);
+            StockBatchLedger.Add(conn, tx, product.Id, qty, line.UnitCost, delivery.ExpiryDate);
             ProductRepository.InsertMovement(conn, product.Id, qty, "po", po.Number,
                 line.UnitCost, "Penerimaan PO", tx);
-        }
-
-        using (var itemCmd = conn.CreateCommand())
-        {
+            using var itemCmd = conn.CreateCommand();
             itemCmd.Transaction = tx;
-            itemCmd.CommandText = """
-                UPDATE purchase_order_items SET received_qty = qty
-                WHERE purchase_order_id = $id
-                """;
-            itemCmd.AddParam("$id", id);
+            itemCmd.CommandText = "UPDATE purchase_order_items SET received_qty = received_qty + $qty WHERE id = $id";
+            itemCmd.AddParam("$qty", qty);
+            itemCmd.AddParam("$id", line.Id);
             itemCmd.ExecuteNonQuery();
+            line.ReceivedQty = checked(line.ReceivedQty + qty);
         }
 
+        var complete = items.All(i => i.RemainingQty == 0);
         using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
             cmd.CommandText = """
-                UPDATE purchase_orders SET status = 'Received', received_at = $now, updated_at = $now
+                UPDATE purchase_orders SET status = $status, received_at = $received, updated_at = $now
                 WHERE id = $id
                 """;
+            cmd.AddParam("$status", complete ? "Received" : "PartiallyReceived");
+            cmd.AddParam("$received", complete ? Db.Iso(DateTime.Now) : null);
             cmd.AddParam("$now", Db.Iso(DateTime.Now));
             cmd.AddParam("$id", id);
             cmd.ExecuteNonQuery();
         }
 
-        AuditLog.Write(conn, tx, "po.receive", $"{po.Number} · {remainingItems.Sum(i => i.RemainingQty):N0} barang");
+        AuditLog.Write(conn, tx, "po.receive", $"{po.Number} · {deliveries.Sum(i => i.Qty):N0} barang · {(complete ? "lengkap" : "parsial")}");
         tx.Commit();
 
     }

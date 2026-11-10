@@ -211,12 +211,13 @@ public sealed class PurchaseOrder
     {
         "Draft" => "Draf",
         "Ordered" => "Dipesan",
+        "PartiallyReceived" => "Diterima sebagian",
         "Received" => "Diterima",
         "Cancelled" => "Dibatalkan",
         _ => Status
     };
 
-    public bool CanReceive => Status is "Draft" or "Ordered";
+    public bool CanReceive => Status is "Draft" or "Ordered" or "PartiallyReceived";
 }
 
 public sealed class PurchaseOrderItem
@@ -313,3 +314,5 @@ public sealed class CashMovement
         _ => Type
     };
 }
+
+public sealed record PurchaseReceiptLine(long ItemId, long Qty, DateTime? ExpiryDate = null);

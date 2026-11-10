@@ -24,6 +24,9 @@ internal static class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("id-ID");
 
+        if (args.Length == 2 && args[0] == "--release-restore")
+            return ReleaseRestoreTests.Run(args[1]);
+
         if (args.Length >= 2 && args[0] == "--seed")
         {
             Environment.SetEnvironmentVariable("HEEPOS_DATA", args[1]);
@@ -67,6 +70,7 @@ internal static class Program
             TestExcel(temp);
             TestExcelEdgeCases(temp);
             TestSupplierAndPurchaseOrder();
+            TestPartialPurchaseReceipt();
             TestStockOpname();
             TestSplitPaymentMemberAndCash();
             TestPaymentChange();
@@ -625,6 +629,50 @@ internal static class Program
         try { poRepo.Receive(po.Id); }
         catch (InvalidOperationException) { doubleReceiveRejected = true; }
         Check("PO tidak bisa diterima dua kali", doubleReceiveRejected, "diterima dua kali");
+    }
+
+    private static void TestPartialPurchaseReceipt()
+    {
+        var suppliers = new SupplierRepository();
+        var supplier = new Supplier { Name = "Partial PO Supplier" }; suppliers.Save(supplier);
+        var products = new ProductRepository();
+        var product = new Product { Barcode = "PARTIAL-PO", Name = "Partial product", Unit = "pcs", SellPrice = 2000 };
+        products.Save(product);
+        var orders = new PurchaseOrderRepository();
+        var order = new PurchaseOrder { SupplierId = supplier.Id, Items = {
+            new PurchaseOrderItem { ProductId = product.Id, Name = product.Name, Barcode = product.Barcode, Qty = 10, UnitCost = 1000 } } };
+        orders.Save(order);
+        var item = orders.GetById(order.Id)!.Items.Single();
+        var expiry = new DateTime(2028, 1, 15);
+        orders.Receive(order.Id, new[] { new PurchaseReceiptLine(item.Id, 4, expiry) });
+        var partial = orders.GetById(order.Id)!;
+        Check("PO parsial mempertahankan sisa", partial.Status == "PartiallyReceived" && partial.ReceivedAt is null &&
+            partial.Items.Single().RemainingQty == 6 && products.GetById(product.Id)!.Stock == 4, partial.Status);
+        using (var conn = Db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT qty_remaining FROM product_batches WHERE product_id=$p AND expiry_date='2028-01-15'";
+            cmd.AddParam("$p", product.Id);
+            Check("Expiry penerimaan tersimpan pada batch", Convert.ToInt64(cmd.ExecuteScalar()) == 4, "batch expiry");
+        }
+        foreach (var invalid in new[] {
+            new[] { new PurchaseReceiptLine(item.Id, 7) },
+            new[] { new PurchaseReceiptLine(item.Id, 0) },
+            new[] { new PurchaseReceiptLine(item.Id, 1), new PurchaseReceiptLine(item.Id, 1) },
+            new[] { new PurchaseReceiptLine(item.Id, 1), new PurchaseReceiptLine(long.MaxValue, 1) } })
+        {
+            var rejected = false;
+            try { orders.Receive(order.Id, invalid); } catch (InvalidOperationException) { rejected = true; }
+            Check("Penerimaan invalid rollback stok dan qty", rejected && products.GetById(product.Id)!.Stock == 4 &&
+                orders.GetById(order.Id)!.Items.Single().ReceivedQty == 4, "invalid receipt");
+        }
+        var editRejected = false;
+        try { orders.Save(partial); } catch (InvalidOperationException) { editRejected = true; }
+        Check("PO parsial tidak dapat diedit", editRejected, "edit partial");
+        orders.Receive(order.Id);
+        var complete = orders.GetById(order.Id)!;
+        Check("Penerimaan sisa menutup PO", complete.Status == "Received" && complete.ReceivedAt.HasValue &&
+            complete.Items.Single().RemainingQty == 0 && products.GetById(product.Id)!.Stock == 10, complete.Status);
     }
 
     private static void TestStockOpname()
