@@ -2,7 +2,7 @@
 
 Kandidat installer terbaru: **1.2.5 / skema 7**, 10 November 2026. Lihat [catatan kandidat](docs/RELEASE-1.2.5.md). Belum dinyatakan siap produksi.
 
-**Source pengembangan memakai skema 10**: mencakup fitur skema 8 serta akun operator, label harga/barcode dan aturan grosir/promo. Belum masuk installer 1.2.5/skema 7; uji dan tes ditunda. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md) dan [akun, label, harga](docs/RETAIL-FEATURES.md).
+**Source pengembangan memakai skema 11**: mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Belum masuk installer 1.2.5/skema 7; uji dan tes ditunda. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.

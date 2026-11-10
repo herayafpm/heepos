@@ -8,16 +8,17 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,12">
-            <StackPanel Orientation="Horizontal">
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <WrapPanel>
                 <TextBox Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}" infra:Placeholder.Text="Cari nama barang"
                          ToolTip="Cari nama atau barcode" />
                 <Button Content="Muat Ulang" Style="{StaticResource GhostButton}"
                         Command="{Binding RefreshCommand}" />
-            </StackPanel>
-            <TextBlock Text="{Binding Status}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                <Button Content="Riwayat Kerugian" Command="{Binding LossHistoryCommand}" />
+            </WrapPanel>
+            <TextBlock Text="{Binding Status}" Margin="0,6,0,0" TextWrapping="Wrap"
                        Foreground="{StaticResource MutedBrush}" FontSize="13" />
-        </Grid>
+        </StackPanel>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
@@ -56,12 +57,13 @@
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}"
                                    FontSize="13" Margin="0,2,0,10" />
-                        <StackPanel Orientation="Horizontal">
+                        <WrapPanel>
                             <Button Content="Stok Masuk" Style="{StaticResource PrimaryButton}"
                                     Command="{Binding StockInCommand}" Margin="0,0,8,0" />
                             <Button Content="Koreksi Stok" Style="{StaticResource DangerButton}"
                                     Command="{Binding AdjustCommand}" />
-                        </StackPanel>
+                            <Button Content="Catat Kerugian" Command="{Binding LossCommand}" />
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 

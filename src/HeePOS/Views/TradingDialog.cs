@@ -10,7 +10,7 @@ namespace HeePOS.Views;
 internal sealed class TradingDialog : Window
 {
     internal StackPanel Body { get; } = new();
-    internal StackPanel Actions { get; } = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+    internal WrapPanel Actions { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right };
     private readonly TextBlock _error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
     internal TradingDialog(string title, double width = 640, double height = 570)
     {

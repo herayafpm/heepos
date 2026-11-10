@@ -2,6 +2,25 @@ namespace HeePOS.Data;
 
 public static partial class Db
 {
+    private const string Migration11 = """
+        CREATE TABLE expense_cancellations(
+            id INTEGER PRIMARY KEY, expense_id INTEGER NOT NULL UNIQUE REFERENCES operating_expenses(id),
+            reason TEXT NOT NULL, reference TEXT NOT NULL, created_at TEXT NOT NULL,
+            shift_id INTEGER REFERENCES cash_shifts(id), operator_name TEXT NOT NULL);
+        CREATE INDEX ix_expense_cancellations_created ON expense_cancellations(created_at);
+        CREATE INDEX ix_operating_expenses_created ON operating_expenses(created_at);
+        CREATE TABLE stock_losses(
+            id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id),
+            batch_id INTEGER NOT NULL REFERENCES product_batches(id),
+            product_name TEXT NOT NULL, barcode TEXT NOT NULL, unit TEXT NOT NULL, expiry_date TEXT,
+            qty INTEGER NOT NULL CHECK(qty>0), unit_cost INTEGER NOT NULL CHECK(unit_cost>=0),
+            total_cost INTEGER NOT NULL CHECK(total_cost>=0), kind TEXT NOT NULL CHECK(kind IN ('Rusak','Hilang','Kedaluwarsa')),
+            reason TEXT NOT NULL, created_at TEXT NOT NULL, operator_name TEXT NOT NULL);
+        CREATE INDEX ix_stock_losses_created ON stock_losses(created_at,id);
+        CREATE INDEX ix_stock_losses_product ON stock_losses(product_id,id);
+        CREATE INDEX ix_po_items_product ON purchase_order_items(product_id);
+        """;
+
     private const string Migration10 = """
         CREATE TABLE supplier_refund_receipts(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES supplier_invoices(id),
             amount INTEGER NOT NULL CHECK(amount>0), method TEXT NOT NULL, reference TEXT NOT NULL,

@@ -31,6 +31,12 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
 
         StockInCommand = new RelayCommand(OpenStockIn, () => SelectedProduct is not null);
         AdjustCommand = new RelayCommand(OpenAdjust, () => SelectedProduct is not null);
+        LossCommand = new RelayCommand(OpenLoss, () => SelectedProduct is not null);
+        LossHistoryCommand = new RelayCommand(() => {
+            try { OperationsDialogs.LossHistory(Application.Current.MainWindow, _dialogs,
+                new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), DateTime.Today); }
+            catch (Exception ex) { _dialogs.Error(ex.Message, "Kerugian stok"); }
+        });
         RefreshCommand = new RelayCommand(Refresh);
         PreviousProductCommand = new RelayCommand(() => { _productPage--; LoadProducts(); }, () => _productPage > 0);
         NextProductCommand = new RelayCommand(() => { _productPage++; LoadProducts(); }, () => _hasMoreProducts);
@@ -49,6 +55,8 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
 
     public RelayCommand StockInCommand { get; }
     public RelayCommand AdjustCommand { get; }
+    public RelayCommand LossCommand { get; }
+    public RelayCommand LossHistoryCommand { get; }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand PreviousProductCommand { get; }
     public RelayCommand NextProductCommand { get; }
@@ -145,6 +153,21 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         Refresh();
         SelectedProduct = Products.FirstOrDefault(p => p.Id == id);
         Status = "Stok masuk berhasil dicatat.";
+    }
+
+    private void OpenLoss()
+    {
+        if (SelectedProduct is null) return;
+        try
+        {
+            OperatorSession.RequireOwner();
+            var id = SelectedProduct.Id;
+            if (!OperationsDialogs.RecordLoss(Application.Current.MainWindow, _dialogs, SelectedProduct)) return;
+            Refresh();
+            SelectedProduct = Products.FirstOrDefault(p => p.Id == id);
+            Status = "Kerugian dicatat; stok dan batch sudah dikurangi.";
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Kerugian stok"); }
     }
 
     private void OpenAdjust()

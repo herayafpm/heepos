@@ -27,6 +27,17 @@ public static class OperatorSession
         while(r.Read()) result.Add(new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetInt64(4)!=0)); return result;
     }
     public static void RequireOwner() { if(!IsOwner) throw new InvalidOperationException("Masuk sebagai pemilik untuk tindakan ini."); }
+    internal static void ValidateOwner(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx)
+    {
+        Validate(c, tx);
+        using var q = c.CreateCommand(); q.Transaction = tx;
+        q.CommandText = "SELECT COUNT(*) FROM operators";
+        if (Convert.ToInt64(q.ExecuteScalar()) == 0) return;
+        q.CommandText = "SELECT COUNT(*) FROM operators WHERE id=$id AND active=1 AND role='Pemilik'";
+        q.AddParam("$id", Current?.Id ?? 0);
+        if (Convert.ToInt64(q.ExecuteScalar()) != 1)
+            throw new InvalidOperationException("Sesi pemilik tidak berlaku. Masuk kembali.");
+    }
     public static void Validate(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx)
     {
         using var q=c.CreateCommand(); q.Transaction=tx;

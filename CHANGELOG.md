@@ -1,5 +1,13 @@
 # Riwayat Perubahan
 
+## [Belum dirilis] — skema 11
+
+- Riwayat dan pembatalan biaya operasional sekali dengan alasan, konfirmasi serta referensi transfer. Tunai dikembalikan ke shift aktif; catatan biaya dan penutupan shift lama tetap utuh. Pembalik laporan diakui pada tanggal pembatalan.
+- Pencatatan barang rusak/hilang/kedaluwarsa per batch, jumlah satuan dasar dan snapshot nilai harga beli rata-rata. Pengurangan stok/batch, pergerakan, dokumen kerugian dan audit atomik; riwayat berhalaman serta laporan periode/cetak/PDF.
+- Laporan biaya menampilkan biaya bersih, kerugian stok tercatat dan hasil setelah keduanya.
+- Saran belanja produk stok minimum dengan target yang dapat diatur, sisa PO termasuk draf dalam satuan dasar, pilihan qty/pemasok dan pembuatan draf PO. Data diperiksa ulang di transaksi penyimpanan untuk menolak snapshot lama.
+- Migrasi skema 11 disertakan pada aplikasi dan helper restore. Uji otomatis/runtime/migrasi/perangkat ditunda sesuai arahan pengguna; installer 1.2.5/skema 7 belum dibuat ulang. Panduan: docs/OPERATIONS-FEATURES.md.
+
 ## [Belum dirilis] — skema 8
 
 - Simpan/lanjutkan keranjang bernama dengan barang, satuan, diskon dan member; persisten setelah restart, validasi revisi dan penghapusan atomik saat checkout.

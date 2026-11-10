@@ -56,7 +56,9 @@ public sealed class PurchaseOrderRepository
         return po;
     }
 
-    public void Save(PurchaseOrder po)
+    public void Save(PurchaseOrder po) => Save(po, null);
+
+    internal void Save(PurchaseOrder po, Action<SqliteConnection, SqliteTransaction>? validate)
     {
         if (po.SupplierId <= 0)
             throw new InvalidOperationException("Pilih pemasok terlebih dahulu.");
@@ -79,6 +81,8 @@ public sealed class PurchaseOrderRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+
+        validate?.Invoke(conn, tx);
 
         using (var supplier = conn.CreateCommand())
         {

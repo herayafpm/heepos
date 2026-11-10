@@ -10,6 +10,7 @@ public sealed class BusinessReportRepository
         if(string.IsNullOrWhiteSpace(category)||category.Length>80||amount<=0||method is not ("Tunai" or "Transfer")||reference.Length>200||string.IsNullOrWhiteSpace(note)||note.Length>1000 || (method=="Transfer"&&string.IsNullOrWhiteSpace(reference)))
             throw new InvalidOperationException("Isi kategori, nominal positif, keterangan dan referensi transfer.");
         using var c=Db.Open(); using var tx=c.BeginTransaction();
+        OperatorSession.ValidateOwner(c, tx);
         long? shift=null; var now=Db.Iso(DateTime.Now);
         if(method=="Tunai") {
             shift=CashDrawerRepository.GetOpenShiftId(c,tx) ?? throw new InvalidOperationException("Buka shift untuk pengeluaran tunai.");
@@ -41,12 +42,29 @@ public sealed class BusinessReportRepository
             using var r=q.ExecuteReader();while(r.Read())text.AppendLine($"{r.GetString(1)} (ID {r.GetInt64(0)}) · {r.GetInt64(2)} transaksi · sebelum retur {Money.Format(r.GetInt64(3))} · retur {Money.Format(r.GetInt64(4))} · bersih {Money.Format(r.GetInt64(5))}");
         } else {
             var summary=ReportRepository.ReadSummary(c,tx,from,to);
-            q.CommandText="SELECT category,SUM(amount) FROM operating_expenses WHERE created_at >= $f AND created_at < $t GROUP BY category ORDER BY category";
+            q.CommandText="""
+                WITH events AS (
+                    SELECT category,amount,created_at FROM operating_expenses
+                    UNION ALL SELECT e.category,-e.amount,x.created_at
+                    FROM expense_cancellations x JOIN operating_expenses e ON e.id=x.expense_id
+                ) SELECT category,SUM(amount) FROM events WHERE created_at >= $f AND created_at < $t GROUP BY category ORDER BY category
+                """;
             long expenses=0;
             using(var r=q.ExecuteReader())while(r.Read()){expenses=checked(expenses+r.GetInt64(1));text.AppendLine($"{r.GetString(0)} · {Money.Format(r.GetInt64(1))}");}
-            text.AppendLine($"\nLaba kotor {Money.Format(summary.Profit)}\nBiaya operasional {Money.Format(expenses)}\nHasil setelah biaya tercatat {Money.Format(checked(summary.Profit-expenses))}\nHanya biaya yang dicatat melalui menu ini. Pembayaran utang pemasok dan kas keluar umum tidak dihitung sebagai biaya operasional.\n");
-            q.CommandText="SELECT created_at,category,amount,method,reference,note FROM operating_expenses WHERE created_at >= $f AND created_at < $t ORDER BY id";
-            using var details=q.ExecuteReader();while(details.Read())text.AppendLine($"{details.GetString(0)} · {details.GetString(1)} · {Money.Format(details.GetInt64(2))} · {details.GetString(3)} · {details.GetString(4)} · {details.GetString(5)}");
+            q.CommandText="SELECT COALESCE(SUM(total_cost),0) FROM stock_losses WHERE created_at >= $f AND created_at < $t";
+            var losses=Convert.ToInt64(q.ExecuteScalar());
+            text.AppendLine($"\nLaba kotor {Money.Format(summary.Profit)}\nBiaya operasional bersih {Money.Format(expenses)}\nKerugian stok tercatat {Money.Format(losses)}\nHasil setelah biaya dan kerugian tercatat {Money.Format(checked(summary.Profit-expenses-losses))}");
+            text.AppendLine("Biaya dicatat pada tanggal pengeluaran; pembatalan sebagai nilai negatif pada tanggal pembatalan. Pembatalan periode lalu dapat membuat biaya bersih negatif. Riwayat periode asal tetap utuh.");
+            text.AppendLine("Hanya biaya dan kerugian yang dicatat melalui menu khusus. Pembayaran utang pemasok, kas keluar umum dan koreksi stok umum tidak otomatis dihitung.\n");
+            q.CommandText="""
+                WITH events AS (
+                    SELECT e.id,e.created_at,e.category,e.amount,e.method,e.reference,e.note,'Biaya' kind,'' operator_name FROM operating_expenses e
+                    UNION ALL SELECT e.id,x.created_at,e.category,-e.amount,e.method,x.reference,x.reason,'Pembatalan',x.operator_name
+                    FROM expense_cancellations x JOIN operating_expenses e ON e.id=x.expense_id
+                ) SELECT created_at,category,amount,method,reference,note,id,kind,operator_name
+                  FROM events WHERE created_at >= $f AND created_at < $t ORDER BY created_at,id,kind
+                """;
+            using var details=q.ExecuteReader();while(details.Read())text.AppendLine($"{details.GetString(0)} · {details.GetString(7)} #{details.GetInt64(6)} · {details.GetString(1)} · {Money.Format(details.GetInt64(2))} · {details.GetString(3)} · {details.GetString(4)} · {details.GetString(5)} · {details.GetString(8)}");
         }
         tx.Commit();return text.ToString();
     }

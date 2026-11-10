@@ -3,7 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:HeePOS.Infrastructure">
     <DockPanel>
-        <Button DockPanel.Dock="Top" Content="Utang &amp; Retur Pemasok" Command="{Binding FinanceCommand}" HorizontalAlignment="Right" Margin="0,0,0,10" />
+        <WrapPanel DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="0,0,0,10">
+            <Button Content="Saran Belanja Ulang" Command="{Binding ReorderCommand}" Margin="0,0,8,0" />
+            <Button Content="Utang &amp; Retur Pemasok" Command="{Binding FinanceCommand}" />
+        </WrapPanel>
     <TabControl>
         <!-- SUPPLIER -->
         <TabItem Header="Pemasok">

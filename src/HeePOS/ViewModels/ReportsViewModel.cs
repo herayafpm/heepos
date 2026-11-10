@@ -30,6 +30,14 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         OperatorReportCommand = new RelayCommand(()=>ShowBusiness(true));
         ExpenseReportCommand = new RelayCommand(()=>ShowBusiness(false));
         AddExpenseCommand = new RelayCommand(AddExpense);
+        ExpenseHistoryCommand = new RelayCommand(() => {
+            try { OperationsDialogs.Expenses(System.Windows.Application.Current.MainWindow, _dialogs, FromDate, ToDate); }
+            catch (Exception ex) { _dialogs.Error(ex.Message, "Riwayat biaya"); }
+        });
+        StockLossReportCommand = new RelayCommand(() => {
+            try { OperationsDialogs.LossHistory(System.Windows.Application.Current.MainWindow, _dialogs, FromDate, ToDate); }
+            catch (Exception ex) { _dialogs.Error(ex.Message, "Kerugian stok"); }
+        });
         PurchaseReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Purchases));
         MemberReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Members));
         StockReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Stock));
@@ -56,6 +64,8 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     public RelayCommand OperatorReportCommand { get; }
     public RelayCommand ExpenseReportCommand { get; }
     public RelayCommand AddExpenseCommand { get; }
+    public RelayCommand ExpenseHistoryCommand { get; }
+    public RelayCommand StockLossReportCommand { get; }
     private void ShowBusiness(bool operators)
     {
         try {

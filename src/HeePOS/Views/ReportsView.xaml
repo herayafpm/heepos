@@ -33,6 +33,8 @@
                 <Button Content="Per Kasir Bersih" Command="{Binding OperatorReportCommand}" />
                 <Button Content="Biaya Operasional" Command="{Binding ExpenseReportCommand}" />
                 <Button Content="Catat Biaya" Command="{Binding AddExpenseCommand}" />
+                <Button Content="Riwayat / Batalkan Biaya" Command="{Binding ExpenseHistoryCommand}" />
+                <Button Content="Kerugian Stok" Command="{Binding StockLossReportCommand}" />
                 <Button Content="Pembelian" Command="{Binding PurchaseReportCommand}" Margin="0,0,6,0" />
                 <Button Content="Member" Command="{Binding MemberReportCommand}" Margin="0,0,6,0" />
                 <Button Content="Stok Saat Ini" Command="{Binding StockReportCommand}" Margin="0,0,6,0" />

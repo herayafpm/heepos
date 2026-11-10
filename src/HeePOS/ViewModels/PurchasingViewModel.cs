@@ -40,6 +40,15 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
             catch(Exception ex) { _dialogs.Error(ex.Message, "Utang & Retur Pemasok"); }
         });
         RefreshCommand = new RelayCommand(Refresh);
+        ReorderCommand = new RelayCommand(() => {
+            try {
+                var order = OperationsDialogs.Reorder(System.Windows.Application.Current.MainWindow, _dialogs);
+                if (order is null) return;
+                OrderFrom = DateTime.Today.AddDays(-90); OrderTo = DateTime.Today; OrderStatus = "Draf";
+                RefreshOrders(); SelectedOrder = Orders.FirstOrDefault(o => o.Id == order.Id);
+                _dialogs.Info($"Draf {order.Number} disimpan. Buka tab Purchase Order untuk memeriksa harga dan jumlah sebelum dipesan.", "Belanja ulang");
+            } catch (Exception ex) { _dialogs.Error(ex.Message, "Saran belanja ulang"); }
+        });
         NewSupplierCommand = new RelayCommand(NewSupplier);
         EditSupplierCommand = new RelayCommand(EditSupplier, () => SelectedSupplier is not null);
         ToggleSupplierCommand = new RelayCommand(ToggleSupplier, () => SelectedSupplier is not null);
@@ -61,6 +70,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     public ObservableCollection<PurchaseOrderItem> SelectedOrderItems { get; } = new();
 
     public RelayCommand FinanceCommand { get; }
+    public RelayCommand ReorderCommand { get; }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand NewSupplierCommand { get; }
     public RelayCommand EditSupplierCommand { get; }

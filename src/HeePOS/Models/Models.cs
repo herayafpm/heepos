@@ -337,6 +337,8 @@ public sealed class CashMovement
         "refund" => "Refund Tunai",
         "supplier-payment" => "Bayar Pemasok",
         "supplier-refund" => "Refund Pemasok",
+        "operating-expense" => "Biaya Operasional",
+        "expense-cancel" => "Pembatalan Biaya",
         _ => Type
     };
 }

@@ -2,6 +2,8 @@
 
 Source pengembangan 10 November 2026, skema 10. Belum dikemas ke installer 1.2.5 (skema 7). Uji otomatis, runtime, migrasi dan perangkat ditunda sesuai permintaan pengguna. Kompilasi bukan bukti kelulusan pengujian tersebut.
 
+**Pembaruan skema 11:** pembatalan biaya, kerugian stok dan hasil setelah keduanya dijelaskan pada [panduan operasional](OPERATIONS-FEATURES.md). Keterangan keterbatasan pembatalan pada dokumen ini merupakan status skema 10.
+
 ## Refund pemasok tertunda
 
 Pembelian > Utang & Retur Pemasok > Retur barang menyediakan metode **Belum diterima** sebagai default. Retur tetap mengurangi stok batch asal dan memotong utang lebih dahulu; kelebihan menjadi saldo **Menunggu refund** tanpa menambah kas. Pilihan Tunai/Transfer tetap tersedia bila refund langsung diterima.

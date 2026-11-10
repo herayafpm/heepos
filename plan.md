@@ -2,6 +2,18 @@
 
 Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.5 / skema 7.
 
+## Pembatalan biaya, kerugian stok dan saran belanja - skema 11
+
+- [x] Riwayat biaya per periode/halaman, rincian dan pembatalan sekali dengan alasan; koreksi kas shift aktif untuk tunai serta referensi transfer, audit atomik.
+- [x] Laporan biaya berdasarkan kejadian: pembalik pada tanggal pembatalan, tanpa mengubah periode pengeluaran asli.
+- [x] Kerugian Rusak/Hilang/Kedaluwarsa per batch dalam satuan dasar, snapshot nilai harga beli rata-rata, stok/batch/pergerakan/audit atomik dan validasi snapshot saat commit.
+- [x] Riwayat kerugian per periode/halaman serta laporan semua catatan/cetak/PDF; hasil setelah biaya turut mengurangi kerugian stok tercatat.
+- [x] Saran stok minimum dengan target 1-10 kali minimum, sisa PO semua pemasok termasuk draf, pilihan/qty/pemasok dan pembuatan draf PO dengan validasi ulang atomik.
+- [x] Migrasi skema 11 pada sumber bersama aplikasi/helper restore; panduan docs/OPERATIONS-FEATURES.md.
+- [x] Build Release aplikasi/helper restore: 0 warning, 0 error.
+- [ ] Uji otomatis, runtime/migrasi/restore, interaksi dan perangkat ditunda sesuai arahan pengguna. Database toko aktif tidak dipakai.
+- [ ] Installer baru belum dibuat; installer 1.2.5 tetap skema 7.
+
 ## Refund tertunda, persetujuan dan biaya operasional - skema 10
 
 - [x] Refund pemasok tertunda, penerimaan parsial tunai/transfer, saldo terbuka, rincian dan ringkasan.
