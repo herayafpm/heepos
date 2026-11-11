@@ -41,8 +41,10 @@ internal static partial class Program
             check.ExecuteScalar()?.ToString() == "preserved", "migrasi member");
         check.CommandText = "SELECT COUNT(*) FROM member_sale_reversals";
         Check("Ledger pembalikan tersedia setelah migrasi", Convert.ToInt64(check.ExecuteScalar()) == 0, "ledger awal");
-        Check("Migrasi membuat backup database lama", Directory.GetFiles(AppPaths.DataDirectory,
-            "pos-sebelum-update-*.db").Length > 0, "backup migrasi");
+        var migrationBackup = Directory.GetFiles(AppPaths.DataDirectory, "pos-sebelum-update-*.db")
+            .OrderByDescending(path => path).FirstOrDefault();
+        Check("Migrasi membuat backup database lama terenkripsi", migrationBackup is not null &&
+            BackupCrypto.IsEncrypted(migrationBackup), migrationBackup ?? "backup migrasi");
     }
 
     private static void TestBatchMigration(string temp)

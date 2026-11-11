@@ -1,1 +1,1 @@
-1d3e129cc4b4f509e7b6e52b9cf8059abaff8f22cf56aaa5a0621df7ba56d0d8  installer\output\HeePOS-Setup-1.2.7.exe
+b7d3151062a69737e9a8eb9b72c7bfba5faa3d24d7d7ae224505d2bf0407425b  installer\output\HeePOS-Setup-1.2.7.exe

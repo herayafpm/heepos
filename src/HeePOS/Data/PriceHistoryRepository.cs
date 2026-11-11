@@ -1,4 +1,5 @@
 using HeePOS.Models;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -6,6 +7,7 @@ public sealed class PriceHistoryRepository
 {
     public List<ProductPriceHistory> GetPage(long productId, int offset = 0, int limit = 100)
     {
+        OperatorSession.RequireOwner();
         if (offset < 0 || limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(limit));
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();

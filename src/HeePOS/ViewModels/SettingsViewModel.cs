@@ -73,6 +73,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         SaveReceiptCommand = new RelayCommand(SaveReceipt);
         ChooseBackupFolderCommand = new RelayCommand(ChooseBackupFolder);
         BackupNowCommand = new RelayCommand(BackupNow);
+        EncryptLegacyBackupsCommand = new RelayCommand(EncryptLegacyBackups);
         ExportBackupKeyCommand = new RelayCommand(ExportBackupKey);
         SaveBackupSettingsCommand = new RelayCommand(SaveBackupConfiguration);
         RestoreCommand = new RelayCommand(Restore);
@@ -109,6 +110,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand SaveReceiptCommand { get; }
     public RelayCommand ChooseBackupFolderCommand { get; }
     public RelayCommand BackupNowCommand { get; }
+    public RelayCommand EncryptLegacyBackupsCommand { get; }
     public RelayCommand ExportBackupKeyCommand { get; }
     public RelayCommand SaveBackupSettingsCommand { get; }
     public RelayCommand RestoreCommand { get; }
@@ -465,6 +467,22 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         info += "Aplikasi akan ditutup. Buka kembali untuk memakai data hasil pemulihan.";
         _dialogs.Info(info, "Pemulihan Berhasil");
         Application.Current.Shutdown();
+    }
+
+    private void EncryptLegacyBackups()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.Confirm("Enkripsi backup lama dan backup pra-migrasi yang masih plaintext? " +
+                "Setiap file divalidasi sebelum dan sesudah diganti; file tidak valid tidak diubah.",
+                "Enkripsi Backup Lama"))
+            return;
+        try
+        {
+            var result = _backup.EncryptLegacyBackups();
+            _dialogs.Info(result.Message, "Enkripsi Backup Lama");
+            UpdateBackupUsage();
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Enkripsi Backup Lama"); }
     }
 
     private void ExportBackupKey()

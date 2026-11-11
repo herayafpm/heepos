@@ -48,7 +48,8 @@ Restore juga dapat dilakukan dari aplikasi yang sudah terpasang melalui
 buka kembali untuk memakai data hasil pemulihan. Data lama tetap dicadangkan ke `sebelum-restore-*`.
 
 Saat aplikasi pertama kali dibuka setelah upgrade dan database masih memakai skema lama, migrasi
-dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YYYYMMDD-HHMMSS.db`.
+dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YYYYMMDD-HHMMSS.db`
+(terenkripsi; sertakan `backup.key` bila memulihkannya di komputer lain).
 
 ### Instalasi senyap (unattended)
 

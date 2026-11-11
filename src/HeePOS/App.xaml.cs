@@ -10,7 +10,6 @@ namespace HeePOS;
 
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = @"Local\HeePOS.SingleInstance";
     private static SingleInstanceGuard? _instanceGuard;
 
     internal static bool IsApplicationProcess =>
@@ -39,7 +38,8 @@ public partial class App : Application
 
         try
         {
-            _instanceGuard = SingleInstanceGuard.TryAcquire(SingleInstanceMutexName);
+            _instanceGuard = SingleInstanceGuard.TryAcquire(
+                SingleInstanceGuard.NameForDataDirectory(AppPaths.DataDirectory));
         }
         catch (Exception ex)
         {

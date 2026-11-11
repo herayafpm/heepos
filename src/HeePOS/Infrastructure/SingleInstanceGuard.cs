@@ -1,3 +1,7 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 
 namespace HeePOS.Infrastructure;
@@ -15,6 +19,21 @@ public sealed class SingleInstanceGuard : IDisposable
     {
         _mutex = mutex;
         _owned = true;
+    }
+
+    /// <summary>
+    /// One guard per data directory, so a QA instance using HEEPOS_DATA does not
+    /// block the store instance (and vice versa).
+    /// </summary>
+    public static string NameForDataDirectory(string dataDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+            throw new ArgumentException("Folder data tidak boleh kosong.", nameof(dataDirectory));
+        var normalized = Path.GetFullPath(dataDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .ToUpperInvariant();
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..16];
+        return $@"Local\HeePOS.SingleInstance.{hash}";
     }
 
     public static SingleInstanceGuard? TryAcquire(string name)

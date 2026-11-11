@@ -44,6 +44,11 @@ public sealed class AuthorizationTests
             Assert.Throws<InvalidOperationException>(() => new CashDrawerRepository().AddMovement(1, "in", 1_000, "Ditolak"));
             Assert.Throws<InvalidOperationException>(() =>
                 HeePOS.Services.LoyaltyRules.Save(new SettingsRepository(), 10_000, 100));
+            Assert.Throws<InvalidOperationException>(() => new ReportRepository().GetSummary(DateTime.Today, DateTime.Today));
+            Assert.Throws<InvalidOperationException>(() => new SupplierFinanceRepository().GetInvoices());
+            Assert.Throws<InvalidOperationException>(() => new PriceHistoryRepository().GetPage(1));
+            Assert.Throws<InvalidOperationException>(() =>
+                new OperationalReportRepository().Load(OperationalReportKind.Stock, DateTime.Today, DateTime.Today));
 
             OperatorSession.Logout();
             Assert.True(OperatorSession.Login("owner", "password123"));
@@ -63,6 +68,10 @@ public sealed class AuthorizationTests
             settings.StoreName = "Toko Diizinkan";
             Assert.Equal("Toko Diizinkan", settings.StoreName);
             HeePOS.Services.LoyaltyRules.Save(settings, 10_000, 100);
+            Assert.NotNull(new ReportRepository().GetSummary(DateTime.Today, DateTime.Today));
+            Assert.Empty(new SupplierFinanceRepository().GetInvoices());
+            Assert.NotNull(new PriceHistoryRepository().GetPage(allowed.Id));
+            Assert.NotNull(new OperationalReportRepository().Load(OperationalReportKind.Stock, DateTime.Today, DateTime.Today));
         }
         finally
         {

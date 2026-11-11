@@ -17,5 +17,8 @@ installer/build-stage/
 # Hasil unit test dan coverage.
 tests/TestResults/
 
+# State lokal Command Code.
+.commandcode/
+
 # Artefak uji QRIS berisi data merchant - jangan di-commit.
 qris-uji-*

@@ -2,16 +2,17 @@
 
 Tanggal: 11 November 2026.
 
-Kandidat uji, bukan rilis produksi. Perubahan utama: otorisasi repository,
-verifikasi total penjualan, guard satu instance, enkripsi backup AES-256-GCM,
+Kandidat uji, bukan rilis produksi. Perubahan utama: otorisasi repository
+(tulis dan baca), verifikasi total penjualan, guard satu instance per folder data,
+enkripsi backup AES-256-GCM termasuk backup pra-migrasi dan backup lama,
 penanganan `backup.key` pada restore aplikasi/installer, unit test xUnit +
 coverage, dan pipeline code signing Authenticode.
 
 ## Paket
 
 - `installer/output/HeePOS-Setup-1.2.7.exe`
-- Ukuran: 76.020.216 byte (72,5 MiB)
-- SHA256: `1d3e129cc4b4f509e7b6e52b9cf8059abaff8f22cf56aaa5a0621df7ba56d0d8`
+- Ukuran: 76.017.575 byte (72,5 MiB)
+- SHA256: `b7d3151062a69737e9a8eb9b72c7bfba5faa3d24d7d7ae224505d2bf0407425b`
 - Self-contained Windows x64, installer per pengguna (tanpa hak administrator).
 - Versi aplikasi, helper restore, dan installer: 1.2.7.0.
 - Skema database: 11.
@@ -21,8 +22,8 @@ coverage, dan pipeline code signing Authenticode.
 ## Verifikasi lokal
 
 - Locked restore dan build Release: 0 warning, 0 error.
-- `tests/HeePOS.Tests`: 47 unit test lulus; coverage Cobertura dihasilkan oleh coverlet
-  (line 9,66%, branch 7,70% untuk seluruh aplikasi termasuk UI WPF).
+- `tests/HeePOS.Tests`: 50 unit test lulus; coverage Cobertura dihasilkan oleh coverlet
+  (line 11,02%, branch 8,51% untuk seluruh aplikasi termasuk UI WPF).
 - Smoke suite: 578 pemeriksaan lulus.
 - Matriks restore sintetis skema 2–11: 95 pemeriksaan lulus.
 - Helper `PosRestoreTool` diuji langsung dengan argumen kelima `backup.key`:
@@ -40,8 +41,7 @@ Pipeline `tools/SignArtifact.ps1` mendukung `signtool.exe` dan fallback
 - Pipeline diuji end-to-end dengan sertifikat uji self-signed pada aplikasi,
   `PosRestoreTool.exe`, dan installer. Ketiganya memiliki tanda tangan tertanam
   (status kepercayaan `UnknownError` karena sertifikat uji tidak dipercaya).
-- Artefak uji bertanda tangan: `installer/output/HeePOS-Setup-1.2.7-test-signed.exe`
-  (SHA256 `b8f1e8a451b26e4a519c757f29273939e492874c77250abf7bee55da5a5f3b7b`).
+  Sertifikat uji sudah dihapus dan artefak uji tidak disertakan.
 - Paket standar `HeePOS-Setup-1.2.7.exe` sengaja dibangun tanpa sertifikat,
   sehingga Authenticode masih `NotSigned`. Untuk produksi, set
   `HEEPOS_SIGN_PFX` (+ password) atau `HEEPOS_SIGN_CERT_SHA1` lalu bangun ulang.
@@ -54,6 +54,10 @@ Pipeline `tools/SignArtifact.ps1` mendukung `signtool.exe` dan fallback
 - Aplikasi menyediakan **Pengaturan → Backup → Ekspor Kunci Backup**.
 - Installer menyediakan halaman **Kunci Backup**; mode senyap memakai `/RESTOREKEY`.
 - Backup `.db` lama yang belum terenkripsi tetap dapat dipulihkan tanpa kunci.
+- **Enkripsi Backup Lama** di Pengaturan → Backup mengenkripsi backup plaintext lama
+  dan backup pra-migrasi; file divalidasi sebelum dan sesudah penggantian.
+- Pembacaan laporan penjualan, laporan operasional, riwayat harga, dan keuangan
+  pemasok memerlukan sesi pemilik di lapisan repository.
 
 ## Keterbatasan
 
@@ -63,7 +67,9 @@ Pipeline `tools/SignArtifact.ps1` mendukung `signtool.exe` dan fallback
 - Instalasi/upgrade/restore/uninstall pada VM bersih, printer/scanner fisik,
   QRIS dua bank, simulasi listrik mati hardware, dan volume >100.000 transaksi
   belum dijalankan.
-- Backup pra-migrasi `pos-sebelum-update-*.db` masih ditulis tanpa enkripsi.
+- ACL khusus untuk `backup.key` belum diterapkan; file mengikuti izin folder data
+  per pengguna dan atribut Hidden. Kunci hilang berarti backup terenkripsi tidak
+  dapat dibuka.
 
 ## Reproduksi
 

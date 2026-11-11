@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.7 / skema 11**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.7.exe` berukuran 76.020.216 byte dengan SHA256 `1d3e129cc4b4f509e7b6e52b9cf8059abaff8f22cf56aaa5a0621df7ba56d0d8`; memuat validasi otorisasi repository, verifikasi total penjualan, guard satu instance, enkripsi backup AES-256-GCM, penanganan `backup.key` di installer, dan pipeline code signing. Build Release 0 warning/error; 47 unit test, 578 smoke, dan 95 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.7.md](docs/RELEASE-1.2.7.md).
+Kandidat installer terbaru: **1.2.7 / skema 11**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.7.exe` berukuran 76.017.575 byte dengan SHA256 `b7d3151062a69737e9a8eb9b72c7bfba5faa3d24d7d7ae224505d2bf0407425b`; memuat validasi otorisasi repository, verifikasi total penjualan, guard satu instance, enkripsi backup AES-256-GCM, penanganan `backup.key` di installer, dan pipeline code signing. Build Release 0 warning/error; 50 unit test, 578 smoke, dan 95 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.7.md](docs/RELEASE-1.2.7.md).
 
-**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **47 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **50 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -304,7 +304,9 @@ diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 
 - Backup otomatis memakai interval 15–1440 menit (default 24 jam), diperiksa setiap menit
   selama aplikasi terbuka, saat mulai, dan saat keluar. Simpan interval melalui
   **Simpan Pengaturan Backup**; tindakan ini tidak memaksa snapshot manual.
-- Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**.
+- Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**. Gunakan
+  **Enkripsi Backup Lama** untuk mengenkripsi backup plaintext yang dibuat versi sebelumnya.
+  **Ekspor Kunci Backup** menyimpan salinan `backup.key` untuk restore di komputer lain.
 - Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
 - Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal dihitung dari snapshot sukses terakhir; backup manual memperbarui jadwal dan kegagalan tidak menunda percobaan berikutnya. Interval, durasi backup, aplikasi yang tidak berjalan, dan kegagalan dapat memperpanjang jeda perlindungan data.
 - Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
@@ -320,6 +322,7 @@ diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 
   `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.
 - **Migrasi skema:** saat aplikasi baru membuka database versi lama, migrasi dijalankan otomatis
   dan database lama dicadangkan menjadi `pos-sebelum-update-YYYYMMDD-HHMMSS.db` di folder data.
+  Backup pra-migrasi terenkripsi; untuk memulihkannya di komputer lain sertakan `backup.key`.
   Backup dengan skema lebih baru daripada aplikasi ditolak agar data tidak rusak.
 
 ## Catatan penting: Smart App Control
@@ -340,20 +343,23 @@ adalah keputusan keamanan yang perlu disadari.
 
 ## Keamanan operasional
 
-- **Satu instance:** aplikasi memakai named mutex `Local\HeePOS.SingleInstance`. Membuka HeePOS
-  kedua pada sesi Windows yang sama menampilkan pesan dan langsung ditutup, sehingga satu database
-  tidak dipakai dua proses aplikasi sekaligus.
+- **Satu instance:** aplikasi memakai named mutex per folder data (`Local\HeePOS.SingleInstance.<hash>`).
+  Membuka HeePOS kedua pada folder data yang sama menampilkan pesan dan langsung ditutup; instance
+  QA/dev dengan `HEEPOS_DATA` berbeda tidak saling memblokir.
 - **Otorisasi di repository:** tindakan pemilik (produk, stok, kategori, pemasok, PO, opname,
   member, keuangan pemasok, kas masuk/keluar, dan pengaturan yang diaudit) divalidasi ulang di
-  lapisan data, bukan hanya disembunyikan di UI. Sesi yang tidak aktif, akun nonaktif, atau kasir
-  yang mencoba tindakan pemilik ditolak sebelum transaksi database berubah.
+  lapisan data, bukan hanya disembunyikan di UI. Pembacaan laporan penjualan, laporan operasional,
+  riwayat harga, dan keuangan pemasok juga memerlukan sesi pemilik. Sesi yang tidak aktif, akun
+  nonaktif, atau kasir yang mencoba tindakan pemilik ditolak sebelum transaksi database berubah.
 - **Verifikasi total:** repository menghitung ulang subtotal, diskon, pajak, dan total dari rincian
   barang. Nilai total yang tidak konsisten ditolak, termasuk bila pemanggil melewati UI.
-- **Enkripsi backup:** snapshot baru ditulis sebagai kontainer AES-256-GCM bertanda
-  `HEEPOS-BACKUP-1`. File `.db` lama tanpa enkripsi tetap dapat divalidasi dan dipulihkan. Kunci
-  256-bit dibuat otomatis di `%LOCALAPPDATA%\HeePOS\backup.key`; salin file itu bersama backup saat
-  memulihkan di komputer lain. Tanpa kunci, backup terenkripsi tidak dapat dibuka. Enkripsi dapat
-  dimatikan dengan pengaturan `backup.encrypt=false` untuk kompatibilitas.
+- **Enkripsi backup:** snapshot baru dan backup pra-migrasi ditulis sebagai kontainer AES-256-GCM
+  bertanda `HEEPOS-BACKUP-1`. File `.db` lama tanpa enkripsi tetap dapat divalidasi dan dipulihkan.
+  **Pengaturan → Backup → Enkripsi Backup Lama** mengenkripsi backup plaintext lama; setiap file
+  divalidasi sebelum/sesudah penggantian dan file tidak valid tidak diubah. Kunci 256-bit dibuat
+  otomatis di `%LOCALAPPDATA%\HeePOS\backup.key`; salin file itu bersama backup saat memulihkan di
+  komputer lain. Tanpa kunci, backup terenkripsi tidak dapat dibuka. Enkripsi dapat dimatikan
+  dengan pengaturan `backup.encrypt=false` untuk kompatibilitas.
 - **Code signing:** `tools/SignArtifact.ps1` menandatangani aplikasi, mesin restore, dan installer
   dengan Authenticode (memakai `signtool.exe` bila tersedia, atau fallback
   `Set-AuthenticodeSignature`). Isi salah satu konfigurasi berikut sebelum membangun:

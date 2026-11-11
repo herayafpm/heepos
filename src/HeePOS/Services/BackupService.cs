@@ -14,6 +14,14 @@ public sealed class BackupResult
     public string Message { get; init; } = "";
 }
 
+public sealed class BackupEncryptionResult
+{
+    public int Encrypted { get; init; }
+    public int Skipped { get; init; }
+    public int Failed { get; init; }
+    public string Message { get; init; } = "";
+}
+
 public sealed class BackupService
 {
     public const long MaxQuotaGb = long.MaxValue / (1024L * 1024L * 1024L);
@@ -51,6 +59,86 @@ public sealed class BackupService
     public BackupResult BackupNow()
     {
         lock (BackupLock) return CreateBackup();
+    }
+
+    /// <summary>
+    /// Encrypt plaintext backups left by older versions, including pre-migration
+    /// snapshots in the data folder. Each file is validated before and after the
+    /// in-place replacement; invalid files are left untouched.
+    /// </summary>
+    public BackupEncryptionResult EncryptLegacyBackups()
+    {
+        lock (BackupLock)
+        {
+            try
+            {
+                var options = _settings.GetSnapshot(refresh: true);
+                string Read(string key, string fallback = "") => options.TryGetValue(key, out var value) ? value : fallback;
+                var folder = Read("backup.folder", AppPaths.DefaultBackupFolder);
+                var targets = new List<string>();
+                if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                    targets.AddRange(Directory.GetFiles(folder, "pos-*.db")
+                        .Where(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0 && BackupDate(f).HasValue));
+                if (Directory.Exists(AppPaths.DataDirectory))
+                    targets.AddRange(Directory.GetFiles(AppPaths.DataDirectory, "pos-sebelum-update-*.db")
+                        .Where(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0));
+
+                var encrypted = 0;
+                var skipped = 0;
+                var failed = 0;
+                foreach (var file in targets.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f))
+                {
+                    if (BackupCrypto.IsEncrypted(file)) { skipped++; continue; }
+                    if (!new RestoreService().Validate(file).IsValid)
+                    {
+                        failed++;
+                        AppLog.Warning("backup", "Backup lama tidak valid; tidak dienkripsi: " + file);
+                        continue;
+                    }
+
+                    var temp = file + ".partial-" + Guid.NewGuid().ToString("N") + ".enc";
+                    try
+                    {
+                        BackupCrypto.EncryptFile(file, temp);
+                        var validation = new RestoreService().Validate(temp);
+                        if (!validation.IsValid)
+                            throw new InvalidOperationException("Hasil enkripsi tidak valid: " + validation.Message);
+                        ReplaceFile(temp, file);
+                        encrypted++;
+                    }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        AppLog.Error("backup", "Gagal mengenkripsi backup lama: " + file, ex);
+                        try { if (File.Exists(temp)) File.Delete(temp); }
+                        catch (Exception cleanup) { AppLog.Warning("backup", "File enkripsi sementara gagal dihapus: " + cleanup.Message); }
+                    }
+                }
+
+                var message = $"{encrypted:N0} backup dienkripsi, {skipped:N0} sudah terenkripsi, " +
+                    $"{failed:N0} tidak valid/gagal. Backup yang gagal tidak diubah.";
+                if (encrypted > 0) Audit("backup.encrypted", message);
+                return new BackupEncryptionResult
+                {
+                    Encrypted = encrypted, Skipped = skipped, Failed = failed, Message = message
+                };
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("backup", "Enkripsi backup lama gagal", ex);
+                return new BackupEncryptionResult
+                {
+                    Failed = 1, Message = "Enkripsi backup lama gagal: " + ex.Message
+                };
+            }
+        }
+    }
+
+    private static void ReplaceFile(string source, string destination)
+    {
+        try { File.Replace(source, destination, null); }
+        catch (PlatformNotSupportedException) { File.Move(source, destination, overwrite: true); }
+        catch (IOException) { File.Move(source, destination, overwrite: true); }
     }
 
     private BackupResult CreateBackup()

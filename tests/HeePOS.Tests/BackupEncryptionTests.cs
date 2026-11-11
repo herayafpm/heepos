@@ -44,6 +44,34 @@ public sealed class BackupEncryptionTests
     }
 
     [Fact]
+    public void Reencrypts_plaintext_backups_and_is_idempotent()
+    {
+        var settings = new SettingsRepository();
+        var folder = Path.Combine(TestBootstrap.DataDirectory, "legacy-" + Guid.NewGuid().ToString("N"));
+        settings.SetMany([
+            ("backup.folder", folder),
+            ("backup.quota_gb", 1),
+            ("backup.retention_enabled", false),
+            ("backup.encrypt", false),
+            ("backup.last_date", "")
+        ]);
+        var service = new BackupService(settings);
+        Assert.True(service.BackupNow().Success);
+        var file = Assert.Single(Directory.GetFiles(folder, "pos-*.db"));
+        Assert.False(BackupCrypto.IsEncrypted(file));
+
+        var first = service.EncryptLegacyBackups();
+        Assert.Equal(1, first.Encrypted);
+        Assert.Equal(0, first.Failed);
+        Assert.True(BackupCrypto.IsEncrypted(file));
+        Assert.True(new RestoreService().Validate(file).IsValid);
+
+        var second = service.EncryptLegacyBackups();
+        Assert.Equal(0, second.Encrypted);
+        Assert.Equal(1, second.Skipped);
+    }
+
+    [Fact]
     public void Encryption_can_be_disabled_for_legacy_compatibility()
     {
         var settings = new SettingsRepository();

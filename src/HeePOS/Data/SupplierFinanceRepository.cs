@@ -20,6 +20,7 @@ public sealed class SupplierFinanceRepository
 
     public List<SupplierInvoice> GetInvoices(string query = "", bool unpaidOnly = false, int offset = 0)
     {
+        OperatorSession.RequireOwner();
         using var conn = Db.Open(); using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT * FROM ({InvoiceSelect})
@@ -33,6 +34,7 @@ public sealed class SupplierFinanceRepository
 
     public SupplierInvoice GetInvoice(long id)
     {
+        OperatorSession.RequireOwner();
         using var conn = Db.Open(); return GetInvoice(conn, null, id);
     }
     private static SupplierInvoice GetInvoice(SqliteConnection conn, SqliteTransaction? tx, long id)
@@ -91,6 +93,7 @@ public sealed class SupplierFinanceRepository
 
     public List<SupplierReturnLine> GetReturnLines(long invoiceId)
     {
+        OperatorSession.RequireOwner();
         using var conn=Db.Open(); using var tx=conn.BeginTransaction(deferred:true);
         var lines=GetReturnLines(conn,tx,invoiceId); tx.Commit(); return lines;
     }
@@ -193,6 +196,7 @@ public sealed class SupplierFinanceRepository
 
     public string GetStatement(long invoiceId)
     {
+        OperatorSession.RequireOwner();
         using var conn=Db.Open(); using var tx=conn.BeginTransaction(deferred:true);
         var i=GetInvoice(conn,tx,invoiceId); var text=new StringBuilder();
         text.AppendLine($"{i.Number} · {i.SupplierName}\nFaktur pemasok: {i.SupplierReference}\nPO: {i.PurchaseOrderNumber}\nTanggal: {i.InvoiceDate:dd/MM/yyyy} · Jatuh tempo: {i.DueDate:dd/MM/yyyy}\n{i.Note}\n");
@@ -219,6 +223,7 @@ public sealed class SupplierFinanceRepository
 
     public string GetDebtSummary()
     {
+        OperatorSession.RequireOwner();
         using var conn=Db.Open(); using var tx=conn.BeginTransaction(deferred:true);
         using var cmd=conn.CreateCommand(); cmd.Transaction=tx;
         cmd.CommandText=$"SELECT * FROM ({InvoiceSelect}) WHERE total-returned-paid+refunded<>0 ORDER BY supplier_name,due_date,id";

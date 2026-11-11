@@ -1,5 +1,6 @@
 using System.IO;
 using Microsoft.Data.Sqlite;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -84,8 +85,26 @@ public static partial class Db
     {
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var path = Path.Combine(AppPaths.DataDirectory, $"pos-sebelum-update-{stamp}.db");
-        using var destination = new SqliteConnection($"Data Source={path};Pooling=False");
-        destination.Open();
-        source.BackupDatabase(destination);
+        if (File.Exists(path))
+            path = Path.Combine(AppPaths.DataDirectory, $"pos-sebelum-update-{stamp}-{Guid.NewGuid():N}.db");
+        var staging = path + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var destination = new SqliteConnection($"Data Source={staging};Pooling=False"))
+            {
+                destination.Open();
+                source.BackupDatabase(destination);
+            }
+            try { BackupCrypto.EncryptFile(staging, path); }
+            catch
+            {
+                if (File.Exists(path)) File.Delete(path);
+                throw;
+            }
+        }
+        finally
+        {
+            if (File.Exists(staging)) File.Delete(staging);
+        }
     }
 }

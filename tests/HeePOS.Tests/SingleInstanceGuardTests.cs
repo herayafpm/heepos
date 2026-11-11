@@ -33,4 +33,20 @@ public sealed class SingleInstanceGuardTests
         using var second = SingleInstanceGuard.TryAcquire(name);
         Assert.NotNull(second);
     }
+
+    [Fact]
+    public void Mutex_name_is_stable_per_data_directory()
+    {
+        var first = SingleInstanceGuard.NameForDataDirectory(@"C:\Data\HeePOS");
+        var same = SingleInstanceGuard.NameForDataDirectory(@"C:\Data\HeePOS\");
+        var other = SingleInstanceGuard.NameForDataDirectory(@"C:\Data\HeePOS-QA");
+
+        Assert.StartsWith(@"Local\HeePOS.SingleInstance.", first);
+        Assert.Equal(first, same);
+        Assert.NotEqual(first, other);
+    }
+
+    [Fact]
+    public void Data_directory_cannot_be_empty()
+        => Assert.Throws<ArgumentException>(() => SingleInstanceGuard.NameForDataDirectory(" "));
 }
