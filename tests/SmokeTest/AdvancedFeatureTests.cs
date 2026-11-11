@@ -1,4 +1,5 @@
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using HeePOS.ViewModels;
@@ -35,7 +36,35 @@ internal static partial class Program
         TestUpdateSettingsPersistence(settings);
         TestOpnameBoundedLoad(settings);
         TestRoleBasedNavigation();
+        TestStructuredLogs();
         TestOperatorAccounts(settings);
+    }
+
+    private static void TestStructuredLogs()
+    {
+        var products = new ProductRepository();
+        var sales = new SaleRepository();
+        var product = new Product { Barcode = "LOG-STRUCTURED", Name = "Log terstruktur",
+            Stock = 4, SellPrice = 1_000, CostPrice = 500 };
+        products.Save(product);
+        Sale Make() => new()
+        {
+            Subtotal = 1_000, Total = 1_000, PaidAmount = 1_000, PaymentMethod = "QRIS",
+            Items = { new SaleItem { ProductId = product.Id, Name = product.Name, Qty = 1,
+                UnitPrice = 1_000, UnitCost = 500, LineTotal = 1_000 } }
+        };
+
+        var sold = sales.CreateSale(Make());
+        sales.CreateReturn(sold.Id, new Dictionary<long, long> { [sold.Items[0].Id] = 1 }, true, "Log retur");
+        var voided = sales.CreateSale(Make());
+        sales.VoidSale(voided.Id, "Log void");
+        new BusinessReportRepository().AddExpense("Log uji", 1_000, "Transfer", "LOG-TRF", "Log biaya");
+
+        var log = File.Exists(AppLog.CurrentFile) ? File.ReadAllText(AppLog.CurrentFile) : "";
+        Check("Log penjualan terstruktur", log.Contains($"[sale] completed number={sold.Number}"), $"sale log ({log.Length} chars)");
+        Check("Log retur terstruktur", log.Contains($"[sale] return number={sold.Number}"), "return log");
+        Check("Log void terstruktur", log.Contains($"[sale] void number={voided.Number}"), "void log");
+        Check("Log biaya terstruktur", log.Contains("[expense] create category=Log uji"), "expense log");
     }
 
     private static void TestOpnameBoundedLoad(SettingsRepository settings)

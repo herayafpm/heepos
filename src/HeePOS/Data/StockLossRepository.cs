@@ -1,4 +1,5 @@
 using System.Text;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using Microsoft.Data.Sqlite;
@@ -57,6 +58,7 @@ public sealed class StockLossRepository
             $"{kind} · batch #{expectedBatch.Id} · {reason}", tx);
         AuditLog.Write(c, tx, "stock.loss", $"LOSS-{id} · {p.Name} · batch #{expectedBatch.Id} · {qty:N0} {p.Unit} · {kind} · {total:N0} · {reason}");
         tx.Commit();
+        AppLog.Info("stock.loss", $"id=LOSS-{id} product={p.Id} qty={qty} kind={kind} total={total} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
     }
 
     public List<StockLoss> GetAll(DateTime from, DateTime to, int offset = 0)

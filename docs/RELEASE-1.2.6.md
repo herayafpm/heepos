@@ -39,7 +39,7 @@ Paket ini dibangun dari seluruh source pada commit `82acd42`.
 ## Verifikasi lokal source terbaru
 
 - Locked restore dan build Release dengan warning sebagai error: 0 warning/error.
-- Smoke STA FromMemory: **574 pemeriksaan lulus**.
+- Smoke STA FromMemory: **578 pemeriksaan lulus**.
 - Matriks restore sintetis skema 2–11: **95 pemeriksaan, 0 gagal**.
 - Render WPF kasir/laporan pada 760×420, 1024×768, dan 1366×768: **6 pemeriksaan lulus**.
 - Simulasi proses mati pada publish paket: **6 pemeriksaan lulus**; bukan pengujian

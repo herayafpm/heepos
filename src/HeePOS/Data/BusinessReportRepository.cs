@@ -1,4 +1,5 @@
 using System.Text;
+using HeePOS.Infrastructure;
 using HeePOS.Services;
 namespace HeePOS.Data;
 
@@ -20,6 +21,7 @@ public sealed class BusinessReportRepository
         q.CommandText="INSERT INTO operating_expenses(category,amount,method,reference,note,created_at,shift_id) VALUES($c,$a,$m,$r,$n,$t,$s)";
         q.AddParam("$c",category.Trim());q.AddParam("$a",amount);q.AddParam("$m",method);q.AddParam("$r",reference.Trim());q.AddParam("$n",note.Trim());q.AddParam("$t",now);q.AddParam("$s",shift);q.ExecuteNonQuery();
         AuditLog.Write(c,tx,"expense.create",$"{category} · {amount:N0} · {method} · {note}");tx.Commit();
+        AppLog.Info("expense", $"create category={category.Trim()} amount={amount} method={method} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
     }
     public string Load(DateTime from,DateTime to,bool operators,CancellationToken cancellation=default)
     {

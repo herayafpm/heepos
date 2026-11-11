@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 
 namespace HeePOS.Data;
@@ -307,6 +308,7 @@ public sealed class PurchaseOrderRepository
 
         AuditLog.Write(conn, tx, "po.receive", $"{po.Number} · {deliveries.Sum(i => i.Qty):N0} barang · {(complete ? "lengkap" : "parsial")}");
         tx.Commit();
+        AppLog.Info("purchase", $"receive po={po.Number} lines={deliveries.Count} qty={deliveries.Sum(i => i.Qty)} complete={complete}");
 
     }
 

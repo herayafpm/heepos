@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -71,5 +72,6 @@ public sealed class ExpenseRepository
         q.ExecuteNonQuery();
         AuditLog.Write(c, tx, "expense.cancel", $"Biaya #{expenseId} · {amount:N0} · {method} · {reference} · {reason}");
         tx.Commit();
+        AppLog.Info("expense", $"cancel id={expenseId} amount={amount} method={method} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
     }
 }

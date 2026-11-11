@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -199,6 +200,7 @@ public sealed class SaleRepository
 
         AuditLog.Write(conn, tx, "sale.completed", $"{sale.Number}, total {sale.Total:N0}, {sale.PaymentMethod}");
         tx.Commit();
+        AppLog.Info("sale", $"completed number={sale.Number} total={sale.Total} method={sale.PaymentMethod} items={sale.Items.Count} operator={sale.OperatorName}");
         sale.Id = saleId;
         foreach (var entry in itemIds) entry.Item.Id = entry.Id;
         return sale;
@@ -342,7 +344,7 @@ public sealed class SaleRepository
 
         AuditLog.Write(conn, tx, "sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");
         tx.Commit();
-
+        AppLog.Info("sale", $"void number={sale.Number} total={sale.Total} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
     }
 
     public SaleReturn CreateReturn(long saleId, Dictionary<long, long> quantitiesBySaleItemId,
@@ -490,6 +492,7 @@ public sealed class SaleRepository
         AuditLog.Write(conn, tx, "sale.return", $"{sale.Number}, refund {refund:N0}, " +
             (restock ? "barang kembali ke stok" : "barang tidak kembali ke stok"));
         tx.Commit();
+        AppLog.Info("sale", $"return number={sale.Number} refund={saleReturn.RefundAmount} cash={saleReturn.CashRefund} restock={restock} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
 
         return saleReturn;
     }

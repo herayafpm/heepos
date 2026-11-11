@@ -11,7 +11,8 @@
 - Saran belanja melewati baris yang sudah tidak memenuhi kriteria stok minimum, bukan menggagalkan seluruh daftar. Validasi snapshot saat membuat draf PO tetap ketat.
 - Kegagalan pada dialog editor produk/stok, PO/penerimaan, kategori, member, pemasok, dan PIN/authenticator kini dicatat ke `AppLog`.
 - Aksi sidebar Ganti Operator, Kelola Akun, Label Harga, dan Harga Grosir memakai command; label operator mengikuti sesi.
-- Smoke suite mendapat 87 pemeriksaan tambahan: perilaku skema 8–11 (keranjang, satuan, harga, utang/retur/refund pemasok, biaya, kerugian stok, saran belanja, akun operator), persistensi pengaturan pembaruan, batas daftar keranjang, opname bertahap, navigasi per peran, pencarian PO via SQL, serta command sidebar. Total 574 pemeriksaan lulus.
+- Log aplikasi mencatat event terstruktur penjualan, retur, void, biaya, kerugian stok, penerimaan PO, pembayaran/retur/refund pemasok, dan draf saran belanja. Kegagalan audit keamanan/backup juga dicatat tanpa menggagalkan operasi.
+- Smoke suite mendapat 91 pemeriksaan tambahan: perilaku skema 8–11 (keranjang, satuan, harga, utang/retur/refund pemasok, biaya, kerugian stok, saran belanja, akun operator), persistensi pengaturan pembaruan, batas daftar keranjang, opname bertahap, navigasi per peran, pencarian PO via SQL, command sidebar, serta structured log. Total 578 pemeriksaan lulus.
 
 ## [1.2.6] - 10 November 2026
 

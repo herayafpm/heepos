@@ -1,4 +1,5 @@
 using System.Text;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using Microsoft.Data.Sqlite;
@@ -83,6 +84,7 @@ public sealed class SupplierFinanceRepository
         cmd.AddParam("$id",invoiceId); cmd.AddParam("$amount",amount); cmd.AddParam("$method",method); cmd.AddParam("$ref",reference.Trim());
         cmd.AddParam("$now",Db.Iso(DateTime.Now)); cmd.AddParam("$shift",shift); cmd.ExecuteNonQuery();
         AuditLog.Write(conn,tx,"supplier.payment",$"{invoice.Number} · {amount:N0} · {method}"); tx.Commit();
+        AppLog.Info("supplier", $"payment invoice={invoice.Number} amount={amount} method={method}");
     }
 
     public List<SupplierReturnLine> GetReturnLines(long invoiceId)
@@ -158,6 +160,7 @@ public sealed class SupplierFinanceRepository
             line.AddParam("$ret",returnId); line.AddParam("$receipt",item.Row.ReceiptItemId); line.AddParam("$count",item.Qty); line.AddParam("$amount",item.Amount); line.ExecuteNonQuery();
         }
         AuditLog.Write(conn,tx,"supplier.return",$"{number} · {invoice.Number} · {total:N0} · refund {refund:N0}"); tx.Commit();
+        AppLog.Info("supplier", $"return invoice={invoice.Number} number={number} total={total} refund={refund} method={refundMethod}");
     }
 
     private static long? CashMovement(SqliteConnection conn, SqliteTransaction tx, string method, long amount, string note)
@@ -182,6 +185,7 @@ public sealed class SupplierFinanceRepository
         q.AddParam("$id",invoiceId); q.AddParam("$a",amount); q.AddParam("$m",method); q.AddParam("$r",reference.Trim());
         q.AddParam("$now",Db.Iso(DateTime.Now)); q.AddParam("$s",shift); q.ExecuteNonQuery();
         AuditLog.Write(c,tx,"supplier.refund.receive",$"{invoice.Number} · {amount:N0} · {method}"); tx.Commit();
+        AppLog.Info("supplier", $"refund invoice={invoice.Number} amount={amount} method={method}");
     }
 
     public string GetStatement(long invoiceId)

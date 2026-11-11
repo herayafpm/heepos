@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 
 namespace HeePOS.Services;
 
@@ -298,9 +299,9 @@ public sealed class AuthService
         {
             _settings.AddAudit(action, detail);
         }
-        catch
+        catch (Exception ex)
         {
-            // Audit tidak boleh menggagalkan verifikasi keamanan.
+            AppLog.Error("audit", $"Gagal menulis audit keamanan: {action}", ex);
         }
     }
 }

@@ -213,9 +213,9 @@ public sealed class BackupService
         {
             _settings.AddAudit(action, detail);
         }
-        catch
+        catch (Exception ex)
         {
-            // Audit tidak boleh menggagalkan backup.
+            AppLog.Error("audit", $"Gagal menulis audit backup: {action}", ex);
         }
     }
 

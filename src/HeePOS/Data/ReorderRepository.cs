@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using Microsoft.Data.Sqlite;
@@ -87,6 +88,7 @@ public sealed class ReorderRepository
                     throw new InvalidOperationException($"Stok, harga, produk atau PO {request.Snapshot.Name} berubah. Muat ulang saran belanja sebelum menyimpan.");
             AuditLog.Write(c, tx, "po.reorder", $"{requests.Count} produk · pemasok #{supplierId} · target {multiplier} × stok minimum");
         });
+        AppLog.Info("reorder", $"draft po={po.Number} items={requests.Count} supplier={supplierId} multiplier={multiplier}");
         return po;
     }
 }

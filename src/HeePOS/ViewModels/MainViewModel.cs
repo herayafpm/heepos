@@ -279,9 +279,9 @@ public sealed class MainViewModel : ObservableObject
             _backupScheduler.Stop();
             _backupScheduler.RunOnExit();
         }
-        catch
+        catch (Exception ex)
         {
-            // Jangan menghalangi penutupan aplikasi jika backup terakhir gagal.
+            AppLog.Error("backup", "Backup saat keluar gagal", ex);
         }
     }
 
