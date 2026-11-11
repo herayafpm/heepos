@@ -1,11 +1,11 @@
 # Checklist HeePOS 1.2.8 / skema 12
 
-Status: validasi otomatis lokal lulus; validasi eksternal belum.
+Status: validasi otomatis dan simulasi VM lokal lulus; validasi perangkat/eksternal belum.
 
 ## Sudah lulus lokal
 
 - [x] Locked restore, build Release, 0 warning/0 error.
-- [x] 61 unit test xUnit + coverage.
+- [x] 67 unit test xUnit + coverage (line 24,42% / branch 16,56%).
 - [x] 578 smoke dengan database SQLCipher.
 - [x] 102 matriks restore skema 2–12.
 - [x] Migrasi database plaintext ke SQLCipher, rekey lintas kunci, backup berlapis.
@@ -14,16 +14,22 @@ Status: validasi otomatis lokal lulus; validasi eksternal belum.
 - [x] ACL `backup.key` dibatasi ke pengguna aktif saat dibuat/disalin.
 - [x] Installer 1.2.8 dikompilasi; `SHA256SUMS.txt` cocok.
 - [x] `e_sqlcipher.dll` dan PdfSharp ada di publish/helper.
+- [x] VM Windows 10 Pro 19045 bersih: install 1.2.7, upgrade 1.2.8, SQLCipher, snapshot, dan uninstall.
+- [x] Install/uninstall per-user non-elevated di host tanpa UAC.
+- [x] `PosRestoreTool.exe` self-contained: kunci benar/salah/hilang, rekey, dan restore di atas database lama.
+- [x] Installer `/RESTOREFILE` + `/RESTOREKEY`: kunci benar berhasil, kunci salah ditolak tanpa instalasi.
+- [x] 6 simulasi listrik mati software dan runner smoke STA FromMemory lulus.
 
 ## Belum dijalankan
 
 - [ ] Re-run CI GitHub setelah budget Actions tersedia.
 - [ ] Build dengan sertifikat Authenticode produksi; uji SmartScreen/SAC.
-- [ ] Install bersih, upgrade dari 1.2.7, uninstall, dan data lama dipertahankan.
-- [ ] Buka database plaintext lama di komputer uji; pastikan `pos-sebelum-enkripsi-*` dan data utuh.
-- [ ] Restore backup 1.2.8 dari komputer lain dengan `backup.key`; pastikan rekey dan data utuh.
-- [ ] Uji kunci salah/hilang: database harus menolak dibuka dengan pesan jelas.
+- [ ] Restore dari paket installer di VM Windows bersih (host sudah diuji).
+- [ ] Buka database plaintext lama dari toko nyata; pastikan `pos-sebelum-enkripsi-*` dan data utuh.
+- [ ] Restore backup dari komputer lain secara fisik dengan `backup.key`; pastikan rekey dan data utuh.
+- [x] Uji kunci salah/hilang: database harus menolak dibuka dengan pesan jelas.
 - [ ] Uji barcode timbangan dengan printer timbangan nyata (mode harga dan berat).
+- [ ] Uji halaman Backup Key wizard klik-through pada mesin bersih.
 - [ ] Uji Simpan PDF untuk laporan, PO, opname, X/Z, dan struk; buka hasil di PDF viewer.
 - [ ] Uji impor Excel dengan kolom PLU dan PLU ganda.
 - [ ] Verifikasi ACL `backup.key` pada akun Windows nyata.
@@ -38,4 +44,4 @@ Status: validasi otomatis lokal lulus; validasi eksternal belum.
 - Paket standar `HeePOS-Setup-1.2.8.exe` saat ini `NotSigned`.
 - `backup.key` membuka database utama dan backup; cadangkan terpisah dari folder data.
   ACL membatasi file ke pengguna aktif; rotasi/escrow belum tersedia.
-- PDF berbasis gambar (bukan teks yang dapat dipilih).
+- Laporan teks memakai PDF teks yang dapat dipilih; struk tetap PDF berbasis gambar.
