@@ -8,9 +8,10 @@ public static class RestoreCommand
     // Separate process entry point: do not initialize the live database or WPF.
     public static int Run(string[] args)
     {
-        if (args.Length != 4 || args[0] is not ("validate" or "restore") ||
+        if (args.Length is not (4 or 5) || args[0] is not ("validate" or "restore") ||
             args.Skip(1).Any(path => !Path.IsPathFullyQualified(path))) return 2;
         Environment.SetEnvironmentVariable("HEEPOS_DATA", args[2]);
+        var keyPath = args.Length == 5 ? args[4] : null;
         try
         {
             var service = new RestoreService();
@@ -18,13 +19,13 @@ public static class RestoreCommand
             string message;
             if (args[0] == "validate")
             {
-                var result = service.Validate(args[1]);
+                var result = service.Validate(args[1], keyPath);
                 success = result.IsValid;
                 message = result.Message;
             }
             else
             {
-                var result = service.Restore(args[1]);
+                var result = service.Restore(args[1], keyPath: keyPath);
                 success = result.Success;
                 message = result.Message + Environment.NewLine + "Cadangan data lama: " + result.BackupFolder;
             }

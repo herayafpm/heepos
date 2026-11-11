@@ -37,6 +37,13 @@ public sealed class AuthorizationTests
                 Name = "Pemasok Ditolak"
             }));
             Assert.Throws<InvalidOperationException>(() => new SettingsRepository().StoreName = "Toko Ditolak");
+            Assert.Throws<InvalidOperationException>(() => new MemberRepository().Save(new Member
+            {
+                Name = "Member Ditolak"
+            }));
+            Assert.Throws<InvalidOperationException>(() => new CashDrawerRepository().AddMovement(1, "in", 1_000, "Ditolak"));
+            Assert.Throws<InvalidOperationException>(() =>
+                HeePOS.Services.LoyaltyRules.Save(new SettingsRepository(), 10_000, 100));
 
             OperatorSession.Logout();
             Assert.True(OperatorSession.Login("owner", "password123"));
@@ -48,6 +55,14 @@ public sealed class AuthorizationTests
             };
             new ProductRepository().Save(allowed);
             Assert.True(allowed.Id > 0);
+            var member = new Member { Name = "Member Diizinkan" };
+            new MemberRepository().Save(member);
+            Assert.True(member.Id > 0);
+            new SupplierRepository().Save(new Supplier { Name = "Pemasok Diizinkan" });
+            var settings = new SettingsRepository();
+            settings.StoreName = "Toko Diizinkan";
+            Assert.Equal("Toko Diizinkan", settings.StoreName);
+            HeePOS.Services.LoyaltyRules.Save(settings, 10_000, 100);
         }
         finally
         {

@@ -25,6 +25,32 @@ public static class BackupCrypto
 
     public static bool HasKey => File.Exists(KeyPath);
 
+    public static bool IsValidKeyFile(string path)
+    {
+        try { return File.Exists(path) && new FileInfo(path).Length == KeySize; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Keep a supplied key for later restores when this PC has none yet.</summary>
+    public static void ImportKeyIfMissing(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || File.Exists(KeyPath)) return;
+        var key = ReadKey(path);
+        Directory.CreateDirectory(AppPaths.DataDirectory);
+        try
+        {
+            using var stream = new FileStream(KeyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            stream.Write(key);
+            try { File.SetAttributes(KeyPath, File.GetAttributes(KeyPath) | FileAttributes.Hidden); }
+            catch (Exception) { /* hidden is cosmetic */ }
+        }
+        catch (IOException) when (File.Exists(KeyPath))
+        {
+            // Another process created the key first.
+        }
+    }
+
     public static bool IsEncrypted(string path)
     {
         try
@@ -63,10 +89,15 @@ public static class BackupCrypto
     }
 
     public static void DecryptToFile(string sourcePath, string destinationPath)
+        => DecryptToFile(sourcePath, destinationPath, null);
+
+    public static void DecryptToFile(string sourcePath, string destinationPath, string? keyPath)
     {
-        if (!HasKey)
-            throw new InvalidOperationException(
-                "Kunci backup tidak ditemukan. Salin file backup.key dari komputer asal ke folder data HeePOS.");
+        var keyFile = string.IsNullOrWhiteSpace(keyPath) ? KeyPath : keyPath;
+        if (!File.Exists(keyFile))
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(keyPath)
+                ? "Kunci backup tidak ditemukan. Salin file backup.key dari komputer asal ke folder data HeePOS."
+                : "File kunci backup tidak ditemukan: " + keyFile);
         var payload = File.ReadAllBytes(sourcePath);
         if (payload.Length < Magic.Length + NonceSize + TagSize || !payload.AsSpan(0, Magic.Length).SequenceEqual(Magic))
             throw new InvalidDataException("File bukan backup terenkripsi HeePOS.");
@@ -79,7 +110,7 @@ public static class BackupCrypto
         var ciphertext = payload.AsSpan(offset);
         var plaintext = new byte[ciphertext.Length];
 
-        using (var gcm = new AesGcm(ReadKey(KeyPath), TagSize))
+        using (var gcm = new AesGcm(ReadKey(keyFile), TagSize))
             gcm.Decrypt(nonce, ciphertext, tag, plaintext);
 
         File.WriteAllBytes(destinationPath, plaintext);

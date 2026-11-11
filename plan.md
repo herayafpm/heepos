@@ -1,6 +1,6 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
+Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.7 / skema 11.
 
 ## Penguatan otorisasi, instance tunggal, enkripsi backup, tes dan signing
 
@@ -10,8 +10,11 @@ Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 - [x] Snapshot backup AES-256-GCM (`backup.key`) dengan fallback backup lama; restore aplikasi/helper mendukung kontainer terenkripsi.
 - [x] Pipeline Authenticode `tools/SignArtifact.ps1` untuk aplikasi, mesin restore dan installer.
 - [x] Proyek unit test xUnit + coverlet (`tests/HeePOS.Tests`, `tests/RunUnitTests.ps1`) dan langkah CI coverage.
-- [ ] Build/test lokal dan CI belum dijalankan pada sesi ini (SDK .NET tidak tersedia di host).
-- [ ] Sertifikat code signing produksi dan pengujian SmartScreen/SAC tetap terbuka.
+- [x] Restore aplikasi/installer menerima `backup.key` eksplisit; aplikasi dapat mengekspor kunci dan menyimpan kunci sumber bila belum ada.
+- [x] Build Release 0 warning/error; 47 unit test, 578 smoke, dan 95 matriks restore lulus.
+- [x] Installer 1.2.7 dibangun (76.020.216 byte, SHA256 `1d3e129c…`); app/helper/installer 1.2.7.0, skema 11. Detail: `docs/RELEASE-1.2.7.md`.
+- [x] Pipeline signing diuji end-to-end dengan sertifikat uji self-signed pada app/helper/installer; artefak uji disimpan terpisah.
+- [ ] Sertifikat code signing produksi, SmartScreen/SAC, VM bersih dan perangkat toko tetap terbuka.
 
 ## Performa, saran belanja dan dokumentasi
 

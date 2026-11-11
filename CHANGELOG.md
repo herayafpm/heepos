@@ -1,7 +1,12 @@
 # Riwayat Perubahan
 
-## [Belum dirilis] — setelah 1.2.6
+## [1.2.7] - 11 November 2026
 
+Kandidat uji skema 11. Perubahan keamanan: validasi otorisasi repository, verifikasi total penjualan, instance tunggal, enkripsi backup, dan pipeline code signing. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan.
+
+- Backup terenkripsi kini dapat dipulihkan dengan file `backup.key` dari komputer asal melalui aplikasi, halaman restore installer, atau argumen kelima `PosRestoreTool` (`validate`/`restore`). Jika folder data belum memiliki kunci, kunci yang dipilih disimpan untuk pemulihan berikutnya.
+- Pengaturan → Backup menyediakan **Ekspor Kunci Backup** dan restore meminta kunci bila backup terenkripsi berasal dari PC lain.
+- Pipeline signing memakai `signtool.exe` bila tersedia dan fallback `Set-AuthenticodeSignature`; status kepercayaan sertifikat dilaporkan tanpa menggagalkan build.
 - Repository kini menjadi batas otorisasi: perubahan produk, stok, kategori, pemasok, PO, opname, member, keuangan pemasok, kas masuk/keluar, dan pengaturan yang diaudit memvalidasi sesi pemilik aktif di dalam transaksi database. Kasir atau sesi yang tidak berlaku ditolak sebelum data berubah.
 - Total penjualan diverifikasi ulang di repository dari rincian barang, diskon, member, dan pajak; subtotal/total/pajak yang tidak konsisten ditolak.
 - Aplikasi memakai named mutex satu instance per sesi Windows; instance kedua menampilkan pesan dan berhenti.

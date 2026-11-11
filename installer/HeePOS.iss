@@ -3,7 +3,7 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.2.6"
+#define MyAppVersion "1.2.7"
 #endif
 #ifndef MyPublishDir
 #define MyPublishDir "..\publish"
@@ -90,6 +90,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Jalankan {#MyAppName}"; Flags: 
 [Code]
 var
   RestorePage: TInputFileWizardPage;
+  KeyPage: TInputFileWizardPage;
   RestoreError: String;
   RestoreEngineExtracted: Boolean;
 
@@ -99,7 +100,7 @@ begin
   RaiseException(Message);
 end;
 
-function RunRestoreEngine(const Operation, SourceFile: String): Boolean;
+function RunRestoreEngine(const Operation, SourceFile, KeyFile: String): Boolean;
 var
   ExitCode: Integer;
   ReportFile: String;
@@ -115,6 +116,8 @@ begin
   DeleteFile(ReportFile);
   Parameters := Operation + ' "' + SourceFile + '" "' +
     ExpandConstant('{localappdata}\HeePOS') + '" "' + ReportFile + '"';
+  if KeyFile <> '' then
+    Parameters := Parameters + ' "' + KeyFile + '"';
   ExitCode := -1;
   Result := Exec(ExpandConstant('{tmp}\RestoreEngine\PosRestoreTool.exe'),
     Parameters, ExpandConstant('{tmp}\RestoreEngine'), SW_HIDE, ewWaitUntilTerminated, ExitCode);
@@ -139,27 +142,41 @@ begin
     Result := Trim(ExpandConstant('{param:RESTOREFILE|}'));
 end;
 
+function GetRestoreKey: String;
+begin
+  Result := '';
+  if KeyPage <> nil then
+    Result := Trim(KeyPage.Values[0]);
+
+  if Result = '' then
+    Result := Trim(ExpandConstant('{param:RESTOREKEY|}'));
+end;
+
 procedure DoRestore;
 var
   SourceFile: String;
+  KeyFile: String;
 begin
   RestoreError := '';
   SourceFile := GetRestoreFile;
+  KeyFile := GetRestoreKey;
   if SourceFile = '' then Exit;
-  if not RunRestoreEngine('restore', SourceFile) then
+  if not RunRestoreEngine('restore', SourceFile, KeyFile) then
     FailRestore(RestoreError);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   SourceFile: String;
+  KeyFile: String;
 begin
   Result := '';
   RestoreError := '';
   SourceFile := GetRestoreFile;
+  KeyFile := GetRestoreKey;
   if SourceFile = '' then Exit;
   try
-    if not RunRestoreEngine('validate', SourceFile) then Result := RestoreError;
+    if not RunRestoreEngine('validate', SourceFile, KeyFile) then Result := RestoreError;
   except
     Result := 'Validasi backup gagal: ' + GetExceptionMessage;
   end;
@@ -172,41 +189,72 @@ begin
     'Pulihkan data toko dari backup?',
     'Pilih file backup .db jika ingin memulihkan transaksi dari pemasangan sebelumnya. ' +
     'Kosongkan jika ingin memakai data yang ada atau memulai baru.' + #13#10 + #13#10 +
+    'Backup terenkripsi dari komputer lain juga memerlukan file backup.key pada halaman berikutnya.' + #13#10 +
     'Data yang ada akan dicadangkan otomatis sebelum dipulihkan.' + #13#10 +
     'Lokasi data: ' + ExpandConstant('{localappdata}\HeePOS'));
 
   RestorePage.Add('File backup:',
     'Backup HeePOS (*.db)|*.db|Semua file (*.*)|*.*', '.db');
+
+  KeyPage := CreateInputFilePage(RestorePage.ID,
+    'Kunci Backup',
+    'Pilih kunci backup bila backup berasal dari komputer lain',
+    'Backup baru dienkripsi AES-256-GCM. Untuk backup terenkripsi dari komputer asal, ' +
+    'pilih file backup.key dari komputer tersebut. Kosongkan bila backup tidak terenkripsi ' +
+    'atau kunci sudah tersedia di folder data HeePOS.');
+  KeyPage.Add('File kunci (opsional):',
+    'Kunci backup|backup.key|Semua file (*.*)|*.*', 'backup.key');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   FileName: String;
+  KeyFile: String;
 begin
   Result := True;
-  if (RestorePage = nil) or (CurPageID <> RestorePage.ID) then Exit;
+  if RestorePage = nil then Exit;
 
-  FileName := GetRestoreFile;
-  if FileName = '' then Exit;
-
-  if not FileExists(FileName) then
+  if CurPageID = RestorePage.ID then
   begin
-    if not WizardSilent then MsgBox('File backup tidak ditemukan.', mbError, MB_OK);
-    Result := False;
-    Exit;
-  end;
+    FileName := GetRestoreFile;
+    if FileName = '' then Exit;
 
-  RestoreError := '';
-  if not RunRestoreEngine('validate', FileName) then
+    if not FileExists(FileName) then
+    begin
+      if not WizardSilent then MsgBox('File backup tidak ditemukan.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
+    KeyFile := GetRestoreKey;
+    if (KeyFile <> '') and (not FileExists(KeyFile)) then
+    begin
+      if not WizardSilent then MsgBox('File kunci backup tidak ditemukan.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
+    RestoreError := '';
+    if not RunRestoreEngine('validate', FileName, KeyFile) then
+    begin
+      if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
+    if not WizardSilent then
+      if MsgBox('Data toko yang ada akan dicadangkan, lalu diganti dengan data dari file backup. Lanjutkan?',
+          mbConfirmation, MB_YESNO) <> IDYES then Result := False;
+  end
+  else if (KeyPage <> nil) and (CurPageID = KeyPage.ID) then
   begin
-    if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
-    Result := False;
-    Exit;
+    KeyFile := GetRestoreKey;
+    if (KeyFile <> '') and (not FileExists(KeyFile)) then
+    begin
+      if not WizardSilent then MsgBox('File kunci backup tidak ditemukan.', mbError, MB_OK);
+      Result := False;
+    end;
   end;
-
-  if not WizardSilent then
-    if MsgBox('Data toko yang ada akan dicadangkan, lalu diganti dengan data dari file backup. Lanjutkan?',
-        mbConfirmation, MB_YESNO) <> IDYES then Result := False;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -26,9 +26,13 @@ Karakteristik:
 ### Restore data saat instalasi
 
 Pada halaman **Pulihkan Data**, pilih file backup `.db` jika ingin memulihkan transaksi.
+Jika backup dibuat versi 1.2.7 atau lebih baru, isinya terenkripsi AES-256-GCM; pada halaman
+**Kunci Backup** berikutnya pilih file `backup.key` dari komputer asal. Kunci yang dipilih
+disimpan ke folder data bila folder tersebut belum memiliki kunci.
 
 - Kosongkan kolom file untuk memakai data yang ada atau memulai dari awal.
 - File backup biasanya bernama `pos-YYYYMMDD-HHMMSS.db` dan dibuat oleh menu **Backup** di aplikasi.
+- Backup `.db` lama yang belum terenkripsi tetap dapat dipulihkan tanpa kunci.
 - Sebelum restore, data yang ada dicadangkan otomatis ke:
 
   ```
@@ -49,32 +53,35 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 ### Instalasi senyap (unattended)
 
 ```powershell
-.\HeePOS-Setup-1.2.5.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
-  /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
+.\HeePOS-Setup-1.2.7.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+  /RESTOREFILE="D:\Backup\pos-20261106-120000.db" `
+  /RESTOREKEY="D:\Backup\backup.key"
 ```
 
 - Hapus `/RESTOREFILE` jika tidak ingin restore.
+- `/RESTOREKEY` hanya diperlukan untuk backup terenkripsi dari komputer lain.
 - `/DIR` opsional; default-nya folder per pengguna.
 - Pesan berhasil/gagal restore tidak ditampilkan dalam mode senyap; periksa log setup di `%TEMP%\Setup Log*.txt` dan `restore-info.txt`.
 - Jika restore gagal di mode senyap, setup dibatalkan dan data lama tidak diganti (kecuali proses sudah sampai penggantian file; cadangan tersedia).
 
 ### Pembaruan otomatis dari aplikasi
 
-Aplikasi versi 1.2.5 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
+Aplikasi versi 1.2.7 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
 
 1. Letakkan installer versi baru dan `update.json` di folder sumber.
 2. Buka **Pengaturan → Tentang**, pilih folder, lalu **Periksa Pembaruan**.
 3. Klik **Pasang Pembaruan**; aplikasi menutup, installer berjalan senyap, lalu aplikasi dibuka kembali.
 
 `update.json` berisi `version`, `file`, `sha256`, dan opsional `notes`; `update.json.sig` wajib.
-Manifest/signature/checksum yang tidak cocok ditolak. Data toko tidak dihapus. Installer tetap belum ditandatangani dengan Authenticode, sehingga Smart App Control
-dapat memblokir proses pembaruan pada PC yang kebijakannya aktif.
+Manifest/signature/checksum yang tidak cocok ditolak. Data toko tidak dihapus. Pipeline Authenticode
+tersedia melalui `tools/SignArtifact.ps1`; paket tanpa sertifikat tetap belum ditandatangani,
+sehingga Smart App Control dapat memblokir proses pembaruan pada PC yang kebijakannya aktif.
 
 ### Upgrade dan uninstall
 
 - **Upgrade:** jalankan installer versi baru. Jika memilih restore, data lama tetap dicadangkan lebih dulu.
 - **Uninstall:** data di `%LOCALAPPDATA%\HeePOS` **tidak dihapus**. Hapus manual hanya jika benar-benar ingin menghapus semua transaksi.
-- **Pindah komputer:** salin file backup `.db`, jalankan installer di komputer baru, lalu pilih file tersebut pada halaman **Pulihkan Data**.
+- **Pindah komputer:** salin file backup `.db` beserta `backup.key`, jalankan installer di komputer baru, lalu pilih keduanya pada halaman **Pulihkan Data** dan **Kunci Backup**.
 
 ## Membangun installer
 

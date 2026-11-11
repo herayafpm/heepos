@@ -26,7 +26,7 @@ public sealed class RestoreResult
 /// <summary>Validasi dan pemulihan database dari file backup saat aplikasi berjalan.</summary>
 public sealed class RestoreService
 {
-    public RestoreValidation Validate(string path)
+    public RestoreValidation Validate(string path, string? keyPath = null)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             return new RestoreValidation { IsValid = false, Message = "File backup tidak ditemukan." };
@@ -36,7 +36,7 @@ public sealed class RestoreService
         try
         {
             if (BackupCrypto.IsEncrypted(path))
-                BackupCrypto.DecryptToFile(path, tempPath);
+                BackupCrypto.DecryptToFile(path, tempPath, keyPath);
             else
                 File.Copy(path, tempPath, true);
             return ValidateCore(tempPath);
@@ -156,7 +156,7 @@ public sealed class RestoreService
         }
     }
 
-    public RestoreResult Restore(string path, bool stopDatabaseAccess = false)
+    public RestoreResult Restore(string path, bool stopDatabaseAccess = false, string? keyPath = null)
     {
         var dataDir = AppPaths.DataDirectory;
         var tempFile = Path.Combine(dataDir, "restore-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -166,7 +166,7 @@ public sealed class RestoreService
         {
             Directory.CreateDirectory(dataDir);
             if (BackupCrypto.IsEncrypted(path))
-                BackupCrypto.DecryptToFile(path, tempFile);
+                BackupCrypto.DecryptToFile(path, tempFile, keyPath);
             else
                 File.Copy(path, tempFile, false);
             File.SetAttributes(tempFile, FileAttributes.Normal);
@@ -217,6 +217,8 @@ public sealed class RestoreService
             // Replacement is the commit point. Housekeeping failures must never roll back
             // a successfully installed database or report that the restore failed.
             if (stopDatabaseAccess) DatabaseAccess.RequireRestart();
+            try { BackupCrypto.ImportKeyIfMissing(keyPath); }
+            catch (Exception ex) { AppLog.Warning("restore", "Kunci backup tidak dapat disimpan: " + ex.Message); }
             try
             {
                 File.WriteAllText(Path.Combine(dataDir, "restore-info.txt"),

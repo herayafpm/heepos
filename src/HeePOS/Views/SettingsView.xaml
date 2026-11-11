@@ -282,15 +282,18 @@
                                 </StackPanel>
                                 <WrapPanel Margin="0,14,0,0">
                                     <Button Content="Simpan Pengaturan Backup" Command="{Binding SaveBackupSettingsCommand}" Margin="0,0,8,8" />
-                                    <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,0,8" />
+                                    <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Ekspor Kunci Backup" Command="{Binding ExportBackupKeyCommand}" Margin="0,0,0,8" />
                                 </WrapPanel>
+                                <TextBlock Text="Backup baru dienkripsi AES-256-GCM. Simpan file backup.key hasil ekspor di tempat aman; file itu diperlukan untuk memulihkan backup di komputer lain."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
 
                         <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
                             <StackPanel>
                                 <TextBlock Text="PULIHKAN DATA" Style="{StaticResource SectionTitleText}" />
-                                <TextBlock Text="Pilih file backup .db. Data saat ini akan dicadangkan otomatis sebelum diganti, lalu aplikasi ditutup."
+                                <TextBlock Text="Pilih file backup .db. Backup terenkripsi dari komputer lain memerlukan file backup.key. Data saat ini akan dicadangkan otomatis sebelum diganti, lalu aplikasi ditutup."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
                                 <Button Content="Pulihkan dari Backup" Style="{StaticResource DangerButton}"
                                         HorizontalAlignment="Left" Command="{Binding RestoreCommand}" />

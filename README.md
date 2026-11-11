@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun ulang dari commit `6b04685` dan verifikasi paket (20 pemeriksaan) lulus. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
+Kandidat installer terbaru: **1.2.7 / skema 11**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.7.exe` berukuran 76.020.216 byte dengan SHA256 `1d3e129cc4b4f509e7b6e52b9cf8059abaff8f22cf56aaa5a0621df7ba56d0d8`; memuat validasi otorisasi repository, verifikasi total penjualan, guard satu instance, enkripsi backup AES-256-GCM, penanganan `backup.key` di installer, dan pipeline code signing. Build Release 0 warning/error; 47 unit test, 578 smoke, dan 95 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.7.md](docs/RELEASE-1.2.7.md).
 
-**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **578 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **47 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -93,7 +93,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.6.exe
+installer\output\HeePOS-Setup-1.2.7.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -126,7 +126,7 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.6** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.7** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
@@ -291,7 +291,7 @@ oleh kasir.
 
 ## Backup dan data
 
-Kandidat **1.2.6** memakai **skema 11**. Skema 11 membatasi satu
+Kandidat **1.2.7** memakai **skema 11**. Skema 11 membatasi satu
 shift terbuka dan menolak migrasi jika data lama memiliki beberapa shift terbuka;
 rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
 Setiap mutasi stok mencatat batch;
@@ -313,8 +313,9 @@ diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.6.exe`, pilih file backup `.db` pada
-  halaman **Pulihkan Data**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.7.exe`, pilih file backup `.db` pada
+  halaman **Pulihkan Data**. Untuk backup terenkripsi dari komputer lain, pilih juga `backup.key`
+  pada halaman **Kunci Backup**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
   `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.
 - **Migrasi skema:** saat aplikasi baru membuka database versi lama, migrasi dijalankan otomatis
@@ -354,7 +355,8 @@ adalah keputusan keamanan yang perlu disadari.
   memulihkan di komputer lain. Tanpa kunci, backup terenkripsi tidak dapat dibuka. Enkripsi dapat
   dimatikan dengan pengaturan `backup.encrypt=false` untuk kompatibilitas.
 - **Code signing:** `tools/SignArtifact.ps1` menandatangani aplikasi, mesin restore, dan installer
-  dengan Authenticode. Isi salah satu konfigurasi berikut sebelum membangun:
+  dengan Authenticode (memakai `signtool.exe` bila tersedia, atau fallback
+  `Set-AuthenticodeSignature`). Isi salah satu konfigurasi berikut sebelum membangun:
   `HEEPOS_SIGN_PFX` + `HEEPOS_SIGN_PFX_PASSWORD`, atau `HEEPOS_SIGN_CERT_SHA1` (thumbprint di
   certificate store). Opsional: `HEEPOS_SIGNTOOL`, `HEEPOS_SIGN_STORE`, `HEEPOS_SIGN_MACHINE=true`,
   `HEEPOS_SIGN_TIMESTAMP` (isi `none` untuk melewati timestamp), dan `HEEPOS_SIGN_VERIFY=true`.

@@ -29,6 +29,18 @@ public sealed class BackupEncryptionTests
         Assert.True(BackupCrypto.IsEncrypted(file));
         var validation = new RestoreService().Validate(file);
         Assert.True(validation.IsValid, validation.Message);
+
+        var explicitKey = Path.Combine(TestBootstrap.DataDirectory, "explicit-" + Guid.NewGuid().ToString("N") + ".key");
+        File.Copy(BackupCrypto.KeyPath, explicitKey, true);
+        try
+        {
+            Assert.True(BackupCrypto.IsValidKeyFile(explicitKey));
+            Assert.True(new RestoreService().Validate(file, explicitKey).IsValid);
+        }
+        finally
+        {
+            File.Delete(explicitKey);
+        }
     }
 
     [Fact]

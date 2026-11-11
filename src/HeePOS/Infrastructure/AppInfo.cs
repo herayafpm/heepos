@@ -4,8 +4,8 @@ namespace HeePOS.Infrastructure;
 
 public static class AppInfo
 {
-    public const string Version = "1.2.6";
-    public const string ReleaseDate = "10 November 2026";
+    public const string Version = "1.2.7";
+    public const string ReleaseDate = "11 November 2026";
     public const string ProductName = "HeePOS";
 
     public static string VersionLabel => $"{ProductName} {Version}";

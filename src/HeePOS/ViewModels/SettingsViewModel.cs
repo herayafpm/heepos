@@ -73,6 +73,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         SaveReceiptCommand = new RelayCommand(SaveReceipt);
         ChooseBackupFolderCommand = new RelayCommand(ChooseBackupFolder);
         BackupNowCommand = new RelayCommand(BackupNow);
+        ExportBackupKeyCommand = new RelayCommand(ExportBackupKey);
         SaveBackupSettingsCommand = new RelayCommand(SaveBackupConfiguration);
         RestoreCommand = new RelayCommand(Restore);
         SavePaymentsCommand = new RelayCommand(SavePayments);
@@ -108,6 +109,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand SaveReceiptCommand { get; }
     public RelayCommand ChooseBackupFolderCommand { get; }
     public RelayCommand BackupNowCommand { get; }
+    public RelayCommand ExportBackupKeyCommand { get; }
     public RelayCommand SaveBackupSettingsCommand { get; }
     public RelayCommand RestoreCommand { get; }
     public RelayCommand SavePaymentsCommand { get; }
@@ -395,7 +397,43 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             "Pulihkan Data dari Backup");
         if (path is null) return;
 
-        var validation = _restore.Validate(path);
+        string? keyPath = null;
+        if (BackupCrypto.IsEncrypted(path) && !BackupCrypto.HasKey)
+        {
+            keyPath = _dialogs.PickFile(
+                "Kunci backup (backup.key)|backup.key|Semua file (*.*)|*.*",
+                "Pilih Kunci Backup");
+            if (keyPath is null)
+            {
+                _dialogs.Info("Backup ini terenkripsi. Pilih file backup.key dari komputer asal, " +
+                    "atau salin file tersebut ke folder data HeePOS.", "Kunci Backup Diperlukan");
+                return;
+            }
+        }
+        if (keyPath is not null && !BackupCrypto.IsValidKeyFile(keyPath))
+        {
+            _dialogs.Error("File kunci backup tidak valid. Pilih file backup.key yang benar.", "Kunci Backup");
+            return;
+        }
+
+        var validation = _restore.Validate(path, keyPath);
+        if (!validation.IsValid && BackupCrypto.IsEncrypted(path) && BackupCrypto.HasKey)
+        {
+            // The local key belongs to this PC; let the operator pick the source key.
+            var chosen = _dialogs.PickFile(
+                "Kunci backup (backup.key)|backup.key|Semua file (*.*)|*.*",
+                "Pilih Kunci Backup Asal");
+            if (chosen is not null)
+            {
+                if (!BackupCrypto.IsValidKeyFile(chosen))
+                {
+                    _dialogs.Error("File kunci backup tidak valid. Pilih file backup.key yang benar.", "Kunci Backup");
+                    return;
+                }
+                keyPath = chosen;
+                validation = _restore.Validate(path, keyPath);
+            }
+        }
         if (!validation.IsValid)
         {
             _dialogs.Error(validation.Message, "Backup Tidak Valid");
@@ -414,7 +452,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
         if (!_dialogs.Confirm(message, "Pulihkan Data")) return;
 
-        var result = _restore.Restore(path, stopDatabaseAccess: true);
+        var result = _restore.Restore(path, stopDatabaseAccess: true, keyPath);
         if (!result.Success)
         {
             _dialogs.Error(result.Message, "Pemulihan Gagal");
@@ -427,6 +465,35 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         info += "Aplikasi akan ditutup. Buka kembali untuk memakai data hasil pemulihan.";
         _dialogs.Info(info, "Pemulihan Berhasil");
         Application.Current.Shutdown();
+    }
+
+    private void ExportBackupKey()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            if (!BackupCrypto.HasKey)
+            {
+                _dialogs.Info("Kunci backup belum dibuat. Lakukan backup pertama terlebih dahulu.",
+                    "Ekspor Kunci Backup");
+                return;
+            }
+            var target = _dialogs.SaveFile(
+                "Kunci backup (backup.key)|backup.key|Semua file (*.*)|*.*",
+                "backup.key", "Ekspor Kunci Backup");
+            if (target is null) return;
+            if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(BackupCrypto.KeyPath),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                _dialogs.Info("Pilih lokasi lain agar kunci asli tidak tertimpa.", "Ekspor Kunci Backup");
+                return;
+            }
+            File.Copy(BackupCrypto.KeyPath, target, true);
+            _dialogs.Info("Kunci backup disimpan. Jaga kerahasiaan file ini karena bersama backup " +
+                "file ini diperlukan untuk memulihkan data di komputer lain.",
+                "Ekspor Kunci Backup");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Ekspor Kunci Backup"); }
     }
 
     private void SaveBackupConfiguration()
