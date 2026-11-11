@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 
 namespace HeePOS.Services;
 
@@ -53,6 +55,7 @@ public static class BackupCrypto
             stream.Write(key);
             try { File.SetAttributes(KeyPath, File.GetAttributes(KeyPath) | FileAttributes.Hidden); }
             catch (Exception) { /* hidden is cosmetic */ }
+            ProtectKeyFile(KeyPath);
         }
         catch (IOException) when (File.Exists(KeyPath))
         {
@@ -148,6 +151,33 @@ public static class BackupCrypto
             }
         }
         return ReadKey(path);
+    }
+
+    private static void ProtectKeyFile(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            var user = $"{Environment.UserDomainName}\\{Environment.UserName}";
+            var start = new ProcessStartInfo("icacls")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            start.ArgumentList.Add(path);
+            start.ArgumentList.Add("/inheritance:r");
+            start.ArgumentList.Add("/grant:r");
+            start.ArgumentList.Add($"{user}:(R,W)");
+            using var process = Process.Start(start);
+            if (process is null || !process.WaitForExit(3000) || process.ExitCode != 0)
+                AppLog.Warning("security", "Izin ACL backup.key tidak dapat diperketat secara otomatis.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("security", "Pemeriksaan ACL backup.key gagal: " + ex.Message);
+        }
     }
 
     private static byte[] ReadKey(string path)

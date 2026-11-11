@@ -39,6 +39,7 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
             LoadPage();
         }, () => _hasNext);
         PrintCommand = new RelayCommand(Print, () => SelectedSale is not null);
+        SavePdfCommand = new RelayCommand(SavePdf, () => SelectedSale is not null);
         VoidCommand = new RelayCommand(Void, () => SelectedSale is { Status: "Completed" });
         ReturnCommand = new RelayCommand(Return, () => SelectedSale is { Status: "Completed" });
         TodayCommand = new RelayCommand(() => { FromDate = DateTime.Today; ToDate = DateTime.Today; Refresh(); });
@@ -54,6 +55,7 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
     public RelayCommand NextPageCommand { get; }
     public string PageLabel => $"Halaman {_pageIndex + 1}";
     public RelayCommand PrintCommand { get; }
+    public RelayCommand SavePdfCommand { get; }
     public RelayCommand VoidCommand { get; }
     public RelayCommand ReturnCommand { get; }
     public RelayCommand TodayCommand { get; }
@@ -134,6 +136,12 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
     {
         if (SelectedSale is null) return;
         _receipt.Print(SelectedSale, reprint: true);
+    }
+
+    private void SavePdf()
+    {
+        if (SelectedSale is null) return;
+        _dialogs.SaveReceiptPdf(SelectedSale, $"Struk-{SelectedSale.Number}.pdf", reprint: true);
     }
 
     private void Void()

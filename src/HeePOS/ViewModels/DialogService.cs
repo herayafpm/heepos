@@ -31,6 +31,30 @@ public sealed class DialogService
 
     public bool PrintReport(string title, string body) => _receipt.PrintReport(title, body);
 
+    public void SaveReportPdf(string title, string body, string defaultName)
+    {
+        var path = SaveFile("PDF (*.pdf)|*.pdf", defaultName, "Simpan PDF");
+        if (path is null) return;
+        try
+        {
+            _receipt.SaveReportPdf(title, body, path);
+            Info("PDF disimpan:\n" + path, "Simpan PDF");
+        }
+        catch (Exception ex) { Error(ex.Message, "Simpan PDF"); }
+    }
+
+    public void SaveReceiptPdf(Sale sale, string defaultName, bool reprint = false)
+    {
+        var path = SaveFile("PDF (*.pdf)|*.pdf", defaultName, "Simpan Struk PDF");
+        if (path is null) return;
+        try
+        {
+            _receipt.SaveReceiptPdf(sale, path, reprint);
+            Info("PDF disimpan:\n" + path, "Simpan Struk PDF");
+        }
+        catch (Exception ex) { Error(ex.Message, "Simpan Struk PDF"); }
+    }
+
     public bool RequireOwner()
     {
         if (!OperatorSession.IsOwner) { Error("Masuk sebagai pemilik untuk tindakan ini."); return false; }

@@ -64,7 +64,7 @@ public sealed class ScaleBarcodeTests
         var product = new Product
         {
             Barcode = "SCALE-TEST-" + Guid.NewGuid().ToString("N"),
-            ScalePlu = "000123",
+            ScalePlu = "777777",
             Name = "Daging timbang",
             Unit = "gram",
             Stock = 5_000,
@@ -79,7 +79,7 @@ public sealed class ScaleBarcodeTests
             var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
             var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
                 new MemberRepository(), new CashDrawerRepository());
-            cashier.ScanText = Ean13("2" + "000123" + "01250");
+            cashier.ScanText = Ean13("2" + "777777" + "01250");
             cashier.SubmitScan();
 
             var item = Assert.Single(cashier.Items);

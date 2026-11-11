@@ -6,8 +6,10 @@ Kandidat uji skema 12. Database utama kini dienkripsi SQLCipher dengan kunci `ba
 
 - Database utama dienkripsi SQLCipher 4 (AES-256). Database plaintext lama dimigrasikan otomatis dengan backup `pos-sebelum-enkripsi-*.db`; restore lintas komputer melakukan rekey ke kunci lokal. Tanpa `backup.key`, database tidak dapat dibuka.
 - Skema 12 menambah PLU timbangan unik per produk. Barcode EAN-13 prefix + PLU + 5 digit nilai + check digit dapat berisi harga atau berat gram; mode, prefix, dan aktif/nonaktif diatur di Pengaturan → Toko.
-- Ekspor PDF langsung untuk laporan penjualan, dokumen laporan, PO/opname/preview tanpa dialog printer Windows, memakai PDFsharp 6.1.1.
-- 61 unit test xUnit, 578 smoke, dan 102 matriks restore skema 2–12 lulus; build Release 0 warning/error.
+- Ekspor PDF langsung untuk laporan penjualan, dokumen laporan, PO, opname, X/Z kas, dan struk tanpa dialog printer Windows, memakai PDFsharp 6.1.1.
+- Impor Excel menerima kolom `PLU` untuk barcode timbangan; PLU ganda dalam file dilewati dengan pesan.
+- Izin `backup.key` diperketat saat dibuat/disalin: pewarisan ACL dimatikan dan hanya pengguna aktif yang diberi akses baca/tulis.
+- 62 unit test xUnit, 578 smoke, dan 102 matriks restore skema 2–12 lulus; build Release 0 warning/error.
 - Paket installer 1.2.8 dibangun dan diverifikasi; Authenticode mengikuti konfigurasi sertifikat.
 
 ## [1.2.7] - 11 November 2026

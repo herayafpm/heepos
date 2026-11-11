@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.8 / skema 12**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.8.exe` berukuran 76.451.008 byte dengan SHA256 `12dab0df7797eca8a17ced5c58f53b68abedea45b9397d499567b68386335562`; memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 61 unit test, 578 smoke, dan 102 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
+Kandidat installer terbaru: **1.2.8 / skema 12**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.8.exe` berukuran 76.457.541 byte dengan SHA256 `439aec6f5434a73fd77d823aff27318efbdb4a42a1a0a7e6787d8e3e3597604c`; memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 62 unit test, 578 smoke, dan 102 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
 
-**Skema 12** menambahkan PLU timbangan di atas fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Database utama dienkripsi SQLCipher; backup memakai AES-256-GCM. Uji otomatis lulus: **61 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–12, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **102 pemeriksaan matriks restore skema 2–12**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 12** menambahkan PLU timbangan di atas fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Database utama dienkripsi SQLCipher; backup memakai AES-256-GCM. Uji otomatis lulus: **62 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–12, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **102 pemeriksaan matriks restore skema 2–12**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -12,7 +12,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 ## Fitur
 
 - **Kasir**: scan barcode, cari nama barang, ubah jumlah, diskon per barang dan per transaksi, pajak opsional (termasuk/eksklusif), pembayaran tunai, QRIS, dan transfer bank dengan konfirmasi manual.
-- **Barcode timbangan**: EAN-13 prefix + PLU + 5 digit nilai + check digit, mode harga atau berat gram, prefix dan aktif/nonaktif diatur di Pengaturan → Toko.
+- **Barcode timbangan**: EAN-13 prefix + PLU + 5 digit nilai + check digit, mode harga atau berat gram, prefix dan aktif/nonaktif diatur di Pengaturan → Toko; PLU dapat diisi di editor produk atau kolom `PLU` pada impor Excel.
 - **Produk**: tambah/ubah/nonaktifkan produk, barcode, kategori, satuan, harga beli/jual, stok minimum, opsi pelacakan kedaluwarsa.
 - **Stok**: stok masuk dengan pemasok dan tanggal kedaluwarsa opsional, koreksi stok fisik, riwayat pergerakan, daftar batch mendekati kedaluwarsa.
 - **Pembelian**: data pemasok dan purchase order, status PO, penerimaan barang, penambahan stok, dan pembaruan harga rata-rata.
@@ -21,7 +21,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Pembayaran terpisah**: satu transaksi dapat dibayar dengan kombinasi tunai, QRIS, dan transfer.
 - **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas. Penjualan yang memuat tunai wajib memakai shift terbuka dan langsung tercatat ke drawer; QRIS/transfer tetap dapat dibayar tanpa shift.
 - **Riwayat**: cari transaksi, cetak ulang struk, retur sebagian dengan pilihan barang kembali ke stok, dan pembatalan transaksi.
-- **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer.
+- **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer. Tombol PDF juga tersedia untuk PO, opname, X/Z kas, dan struk.
 - **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.
 - **Struk**: profil 58 mm, 80 mm, kertas kustom, dan A4.
 - **Backup**: interval otomatis 15–1440 menit (default 24 jam), dicek setiap menit saat aplikasi terbuka serta saat mulai/keluar, dengan batas kuota dan peringatan.
@@ -360,6 +360,7 @@ adalah keputusan keamanan yang perlu disadari.
   `backup.key`. Database plaintext lama dienkripsi otomatis saat pertama dibuka, dengan
   cadangan `pos-sebelum-enkripsi-*`; restore dari komputer lain melakukan rekey ke kunci lokal.
   **Kehilangan `backup.key` berarti database dan backup terenkripsi tidak dapat dibuka.**
+  Saat dibuat/disalin, izin file kunci dibatasi ke pengguna aktif dan pewarisan ACL dimatikan.
 - **Enkripsi backup:** snapshot baru dan backup pra-migrasi ditulis sebagai kontainer AES-256-GCM
   bertanda `HEEPOS-BACKUP-1`. File `.db` lama tanpa enkripsi tetap dapat divalidasi dan dipulihkan.
   **Pengaturan → Backup → Enkripsi Backup Lama** mengenkripsi backup plaintext lama; setiap file

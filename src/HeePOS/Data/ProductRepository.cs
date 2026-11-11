@@ -215,11 +215,12 @@ public sealed class ProductRepository
         using var insert = conn.CreateCommand();
         insert.Transaction = tx;
         insert.CommandText = """
-            INSERT INTO products(barcode, name, category, unit, cost_price, sell_price, stock, min_stock,
+            INSERT INTO products(barcode, scale_plu, name, category, unit, cost_price, sell_price, stock, min_stock,
                 track_expiry, is_active, created_at, updated_at)
-            VALUES($barcode, $name, $category, $unit, $cost, $sell, $stock, $min, $track, 1, $created, $updated)
+            VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, 1, $created, $updated)
             """;
         var iBarcode = insert.Parameters.Add("$barcode", SqliteType.Text);
+        var iScalePlu = insert.Parameters.Add("$scalePlu", SqliteType.Text);
         var iName = insert.Parameters.Add("$name", SqliteType.Text);
         var iCategory = insert.Parameters.Add("$category", SqliteType.Text);
         var iUnit = insert.Parameters.Add("$unit", SqliteType.Text);
@@ -234,12 +235,13 @@ public sealed class ProductRepository
         using var update = conn.CreateCommand();
         update.Transaction = tx;
         update.CommandText = """
-            UPDATE products SET barcode = $barcode, name = $name, category = $category, unit = $unit,
-                cost_price = $cost, sell_price = $sell, min_stock = $min, track_expiry = $track,
-                updated_at = $updated
+            UPDATE products SET barcode = $barcode, scale_plu = $scalePlu, name = $name,
+                category = $category, unit = $unit, cost_price = $cost, sell_price = $sell,
+                min_stock = $min, track_expiry = $track, updated_at = $updated
             WHERE id = $id
             """;
         var uBarcode = update.Parameters.Add("$barcode", SqliteType.Text);
+        var uScalePlu = update.Parameters.Add("$scalePlu", SqliteType.Text);
         var uName = update.Parameters.Add("$name", SqliteType.Text);
         var uCategory = update.Parameters.Add("$category", SqliteType.Text);
         var uUnit = update.Parameters.Add("$unit", SqliteType.Text);
@@ -284,6 +286,7 @@ public sealed class ProductRepository
             if (product.Id == 0)
             {
                 iBarcode.Value = barcode;
+                iScalePlu.Value = (product.ScalePlu ?? "").Trim();
                 iName.Value = name;
                 iCategory.Value = category;
                 iUnit.Value = unit;
@@ -311,6 +314,7 @@ public sealed class ProductRepository
             else
             {
                 uBarcode.Value = barcode;
+                uScalePlu.Value = (product.ScalePlu ?? "").Trim();
                 uName.Value = name;
                 uCategory.Value = category;
                 uUnit.Value = unit;

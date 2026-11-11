@@ -1438,6 +1438,7 @@ internal static partial class Program
         using (var book = new XLWorkbook(path))
         {
             var sheet = book.Worksheet(1); sheet.Cell(2, 1).Value = "CANCEL-EXCEL-NEW";
+            sheet.Cell(2, 10).Value = "999999";
             book.SaveAs(path);
         }
         using var parseCancellation = new CancellationTokenSource();

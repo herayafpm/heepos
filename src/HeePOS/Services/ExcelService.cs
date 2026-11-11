@@ -28,7 +28,7 @@ public sealed class ExcelService
         string[] headers =
         {
             "Barcode", "Nama", "Kategori", "Satuan", "HargaBeli", "HargaJual",
-            "Stok", "StokMinimum", "LacakKadaluwarsa"
+            "Stok", "StokMinimum", "LacakKadaluwarsa", "PLU"
         };
         for (var i = 0; i < headers.Length; i++)
         {
@@ -47,6 +47,7 @@ public sealed class ExcelService
         sheet.Cell(2, 7).Value = 20;
         sheet.Cell(2, 8).Value = 5;
         sheet.Cell(2, 9).Value = "Tidak";
+        sheet.Cell(2, 10).Value = "000123";
 
         sheet.Cell(4, 1).Value = "# Catatan:";
         sheet.Cell(4, 1).Style.Font.Bold = true;
@@ -90,8 +91,10 @@ public sealed class ExcelService
         var stockCol = Col("stok");
         var minCol = Col("stokminimum");
         var expiryCol = Col("lacakkadaluwarsa");
+        var pluCol = Col("plu");
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPlu = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 1;
 
         // Muat sekali agar impor ribuan baris tidak melakukan satu query per baris.
@@ -152,6 +155,19 @@ public sealed class ExcelService
             var stock = TryWhole(sheet, row, stockCol, out var s) ? s : 0;
             var minStock = TryWhole(sheet, row, minCol, out var m) ? m : 0;
             var trackExpiry = expiryCol > 0 && IsYes(sheet.Cell(row, expiryCol).GetString());
+            var scalePlu = pluCol > 0 ? sheet.Cell(row, pluCol).GetString().Trim() : "";
+            if (scalePlu.Length > 0 && (scalePlu.Length > 20 || !scalePlu.All(char.IsDigit)))
+            {
+                result.Errors.Add($"Baris {row}: PLU timbangan harus 1-20 digit angka.");
+                result.Skipped++;
+                continue;
+            }
+            if (scalePlu.Length > 0 && !seenPlu.Add(scalePlu))
+            {
+                result.Errors.Add($"Baris {row}: PLU timbangan {scalePlu} ganda di file.");
+                result.Skipped++;
+                continue;
+            }
 
             if (existingByBarcode.TryGetValue(barcode, out var existing))
             {
@@ -164,6 +180,7 @@ public sealed class ExcelService
                 existing.SellPrice = sellPrice;
                 existing.MinStock = minStock;
                 existing.TrackExpiry = trackExpiry;
+                if (pluCol > 0) existing.ScalePlu = scalePlu;
                 toSave.Add(existing);
                 result.Updated++;
             }
@@ -181,7 +198,8 @@ public sealed class ExcelService
                     SellPrice = sellPrice,
                     Stock = Math.Max(0, stock),
                     MinStock = Math.Max(0, minStock),
-                    TrackExpiry = trackExpiry
+                    TrackExpiry = trackExpiry,
+                    ScalePlu = scalePlu
                 };
                 existingByBarcode[barcode] = product;
                 toSave.Add(product);

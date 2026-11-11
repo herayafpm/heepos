@@ -31,6 +31,7 @@ public sealed class StockOpnameViewModel : ObservableObject, IRefreshable
         DetailCommand = new RelayCommand(ShowDetail, () => Selected is not null);
         ResumeCommand = new RelayCommand(Resume, () => Selected is { Status: "Draft" });
         PrintCommand = new RelayCommand(Print, () => Selected is not null);
+        SavePdfCommand = new RelayCommand(SavePdf, () => Selected is not null);
         PreviousCommand = new RelayCommand(() => { _page--; LoadPage(); }, () => _page > 0);
         NextCommand = new RelayCommand(() => { _page++; LoadPage(); }, () => _hasNext);
         Refresh();
@@ -42,6 +43,7 @@ public sealed class StockOpnameViewModel : ObservableObject, IRefreshable
     public RelayCommand DetailCommand { get; }
     public RelayCommand ResumeCommand { get; }
     public RelayCommand PrintCommand { get; }
+    public RelayCommand SavePdfCommand { get; }
     public RelayCommand PreviousCommand { get; }
     public RelayCommand NextCommand { get; }
     public string FilterStatus { get => _filterStatus; set { if (Set(ref _filterStatus, value)) Refresh(); } }
@@ -109,6 +111,19 @@ public sealed class StockOpnameViewModel : ObservableObject, IRefreshable
             if (detail is not null) _receipt.PrintReport("STOK OPNAME", InventoryDocuments.StockOpname(detail));
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Cetak Opname"); }
+    }
+
+    private void SavePdf()
+    {
+        if (Selected is null) return;
+        try
+        {
+            var detail = _opnames.GetById(Selected.Id)
+                ?? throw new InvalidOperationException("Opname tidak ditemukan.");
+            _dialogs.SaveReportPdf("STOK OPNAME", InventoryDocuments.StockOpname(detail),
+                $"SO-{detail.Number}.pdf");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Simpan PDF Opname"); }
     }
 
     private void ShowDetail()

@@ -27,6 +27,8 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         CashOutCommand = new RelayCommand(() => AddMovement("out"), () => CurrentShift is not null);
         PrintXCommand = new RelayCommand(() => PrintShift(false), () => CurrentShift is not null);
         PrintZCommand = new RelayCommand(() => PrintShift(true), () => SelectedShift is { IsOpen: false });
+        SavePdfXCommand = new RelayCommand(() => SaveShiftPdf(false), () => CurrentShift is not null);
+        SavePdfZCommand = new RelayCommand(() => SaveShiftPdf(true), () => SelectedShift is { IsOpen: false });
         RefreshCommand = new RelayCommand(Refresh);
 
         Refresh();
@@ -37,6 +39,8 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
 
     public RelayCommand PrintXCommand { get; }
     public RelayCommand PrintZCommand { get; }
+    public RelayCommand SavePdfXCommand { get; }
+    public RelayCommand SavePdfZCommand { get; }
     public CashShift? SelectedShift
     {
         get => _selectedShift;
@@ -51,6 +55,20 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         {
             var report = _cash.GetReport(shift.Id, final);
             _dialogs.PrintReport(final ? "LAPORAN Z" : "LAPORAN X", InventoryDocuments.CashShift(report));
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Laporan Shift"); }
+    }
+
+    private void SaveShiftPdf(bool final)
+    {
+        var shift = final ? SelectedShift : CurrentShift;
+        if (shift is null) return;
+        try
+        {
+            var report = _cash.GetReport(shift.Id, final);
+            _dialogs.SaveReportPdf(final ? "LAPORAN Z" : "LAPORAN X",
+                InventoryDocuments.CashShift(report),
+                $"{(final ? "Z" : "X")}-{shift.OpenedAt:yyyyMMdd-HHmmss}.pdf");
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Laporan Shift"); }
     }

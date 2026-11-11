@@ -31,6 +31,7 @@
                     <Button Content="Kas Masuk" Command="{Binding CashInCommand}" Margin="0,0,6,6" />
                     <Button Content="Kas Keluar" Command="{Binding CashOutCommand}" Margin="0,0,6,6" />
                     <Button Content="Cetak X" Command="{Binding PrintXCommand}" Margin="0,0,6,6" />
+                    <Button Content="PDF X" Command="{Binding SavePdfXCommand}" Margin="0,0,6,6" />
                     <Button Content="Tutup Kas" Style="{StaticResource DangerButton}"
                             Command="{Binding CloseShiftCommand}" Margin="0,0,6,6" />
                 </WrapPanel>
@@ -72,7 +73,8 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="RIWAYAT SHIFT · 30 HARI TERAKHIR" Style="{StaticResource SectionTitleText}" />
-                        <Button Content="Cetak Z shift terpilih" Command="{Binding PrintZCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                        <Button Content="Cetak Z shift terpilih" Command="{Binding PrintZCommand}" HorizontalAlignment="Left" Margin="0,0,6,8" />
+                        <Button Content="PDF Z shift terpilih" Command="{Binding SavePdfZCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
                     </StackPanel>
                     <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedShift}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               IsReadOnly="True" BorderThickness="0" RowHeight="40">

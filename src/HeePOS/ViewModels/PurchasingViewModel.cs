@@ -54,6 +54,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         ToggleSupplierCommand = new RelayCommand(ToggleSupplier, () => SelectedSupplier is not null);
         NewOrderCommand = new RelayCommand(NewOrder);
         PrintOrderCommand = new RelayCommand(PrintOrder, () => SelectedOrder is not null);
+        SavePdfOrderCommand = new RelayCommand(SavePdfOrder, () => SelectedOrder is not null);
         EditOrderCommand = new RelayCommand(EditOrder, () => SelectedOrder is { Status: "Draft" });
         MarkOrderedCommand = new RelayCommand(() => ChangeStatus("Ordered"),
             () => SelectedOrder is { Status: "Draft" });
@@ -77,6 +78,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     public RelayCommand ToggleSupplierCommand { get; }
     public RelayCommand NewOrderCommand { get; }
     public RelayCommand PrintOrderCommand { get; }
+    public RelayCommand SavePdfOrderCommand { get; }
     public RelayCommand EditOrderCommand { get; }
     public RelayCommand MarkOrderedCommand { get; }
     public RelayCommand ReceiveOrderCommand { get; }
@@ -203,6 +205,19 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
             _receipt.PrintReport("PURCHASE ORDER", InventoryDocuments.PurchaseOrder(order));
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Cetak PO"); }
+    }
+
+    private void SavePdfOrder()
+    {
+        if (SelectedOrder is null) return;
+        try
+        {
+            var order = _orders.GetById(SelectedOrder.Id)
+                ?? throw new InvalidOperationException("PO tidak ditemukan.");
+            _dialogs.SaveReportPdf("PURCHASE ORDER", InventoryDocuments.PurchaseOrder(order),
+                $"PO-{order.Number}.pdf");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Simpan PDF PO"); }
     }
 
     private void EditSupplier()

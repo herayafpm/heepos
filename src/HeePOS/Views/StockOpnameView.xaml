@@ -48,6 +48,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Lanjutkan Draf" Command="{Binding ResumeCommand}" Margin="0,0,6,0" />
                 <Button Content="Cetak" Command="{Binding PrintCommand}" Margin="0,0,6,0" />
+                <Button Content="PDF" Command="{Binding SavePdfCommand}" Margin="0,0,6,0" />
                 <Button Content="Muat Ulang" Command="{Binding RefreshCommand}" Margin="0,0,6,0" />
                 <Button Content="Lihat Detail" Command="{Binding DetailCommand}" />
             </StackPanel>
