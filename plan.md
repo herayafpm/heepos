@@ -12,7 +12,7 @@ Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 - [x] Dokumentasi drift diperbaiki (README skema 11, refund tertunda, label CI) dan catatan rilis/checklist 1.2.6 ditambahkan.
 - [x] Structured log penjualan/retur/void/biaya/kerugian/PO/pemasok/saran belanja; kegagalan audit keamanan/backup dicatat ke `AppLog`.
 - [x] Build Release 0 warning/error; 578 smoke + 95 matriks restore + 6 layout + 6 simulasi proses mati lulus.
-- [x] Installer 1.2.6 dibangun ulang dari commit `82acd42`; verifikasi paket 20 pemeriksaan lulus. Authenticode tetap NotSigned.
+- [x] Installer 1.2.6 dibangun ulang dari commit `6b04685`; verifikasi paket 20 pemeriksaan lulus. Authenticode tetap NotSigned.
 
 ## Observabilitas, otorisasi, navigasi dan setting
 
