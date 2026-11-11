@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media.Imaging;
+using HeePOS.Infrastructure;
 using HeePOS.Services;
 
 namespace HeePOS.Views;
@@ -82,6 +83,7 @@ public partial class PinSetupWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("auth.pin", "Gagal mengaktifkan PIN/authenticator", ex);
             Step2Error.Text = ex.Message;
         }
     }

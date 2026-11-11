@@ -1,5 +1,6 @@
 using System.Windows;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using HeePOS.ViewModels;
@@ -50,6 +51,7 @@ public partial class StockAdjustDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("stock.adjust", "Gagal menyimpan koreksi stok", ex);
             ErrorText.Text = ex.Message;
             ErrorPanel.Visibility = Visibility.Visible;
         }

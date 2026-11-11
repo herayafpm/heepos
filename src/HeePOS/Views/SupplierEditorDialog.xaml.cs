@@ -1,5 +1,6 @@
 using System.Windows;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 
 namespace HeePOS.Views;
@@ -39,6 +40,7 @@ public partial class SupplierEditorDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("supplier.editor", "Gagal menyimpan pemasok", ex);
             ErrorText.Text = ex.Message;
             ErrorPanel.Visibility = Visibility.Visible;
         }

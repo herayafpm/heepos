@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 
 namespace HeePOS.Views;
@@ -50,6 +51,7 @@ public partial class CategoryManagerDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("category.add", "Gagal menambah kategori", ex);
             StatusText.Text = ex.Message;
         }
     }
@@ -78,6 +80,7 @@ public partial class CategoryManagerDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("category.rename", "Gagal mengubah kategori", ex);
             StatusText.Text = ex.Message;
         }
     }
@@ -104,6 +107,7 @@ public partial class CategoryManagerDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("category.delete", "Gagal menghapus kategori", ex);
             StatusText.Text = ex.Message;
         }
     }

@@ -1,5 +1,6 @@
 using System.Windows;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -101,6 +102,7 @@ public partial class ProductEditorDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("product.editor", "Gagal menyimpan produk", ex);
             ShowError(ex.Message);
         }
     }

@@ -81,6 +81,12 @@ internal static partial class Program
             Check("Halaman pemilik ditolak dengan pesan",
                 ReferenceEquals(cashier.SelectedNav, current) && cashier.StatusMessage.Contains("pemilik"),
                 cashier.StatusMessage);
+            Check("Label operator mengikuti sesi",
+                cashier.OperatorLabel.Contains("Nav Kasir") && cashier.OperatorLabel.Contains("Kasir"),
+                cashier.OperatorLabel);
+            Check("Aksi sidebar tersedia sebagai command",
+                cashier.SwitchOperatorCommand is not null && cashier.ManageAccountsCommand is not null &&
+                cashier.PriceLabelsCommand is not null && cashier.PricingRulesCommand is not null);
             Check("Shell aplikasi tidak dibuka oleh host tes", !HeePOS.App.IsApplicationProcess);
         }
         finally

@@ -1,4 +1,5 @@
 using System.Windows;
+using HeePOS.Infrastructure;
 using HeePOS.Services;
 
 namespace HeePOS.Views;
@@ -19,6 +20,7 @@ public partial class SupportResetWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("auth.support", "Gagal membuat permintaan bantuan", ex);
             ErrorText.Text = ex.Message;
         }
     }
@@ -43,7 +45,11 @@ public partial class SupportResetWindow : Window
             if (!result.Success) { ErrorText.Text = result.Message; return; }
             DialogResult = true;
         }
-        catch (Exception ex) { ErrorText.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            AppLog.Error("auth.support", "Gagal memverifikasi token bantuan", ex);
+            ErrorText.Text = ex.Message;
+        }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

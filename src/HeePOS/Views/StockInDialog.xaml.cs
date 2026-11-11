@@ -1,5 +1,6 @@
 using System.Windows;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -40,6 +41,7 @@ public partial class StockInDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("stock.in", "Gagal menyimpan stok masuk", ex);
             ErrorText.Text = ex.Message;
             ErrorPanel.Visibility = Visibility.Visible;
         }

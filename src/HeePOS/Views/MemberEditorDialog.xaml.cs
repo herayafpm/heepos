@@ -1,5 +1,6 @@
 using System.Windows;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -48,6 +49,7 @@ public partial class MemberEditorDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("member.editor", "Gagal menyimpan member", ex);
             ErrorText.Text = ex.Message;
             ErrorPanel.Visibility = Visibility.Visible;
         }

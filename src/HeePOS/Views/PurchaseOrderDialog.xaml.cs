@@ -283,6 +283,7 @@ public partial class PurchaseOrderDialog : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("po.save", $"Gagal menyimpan PO {_existing?.Number}", ex);
             ErrorText.Text = ex.Message;
         }
     }

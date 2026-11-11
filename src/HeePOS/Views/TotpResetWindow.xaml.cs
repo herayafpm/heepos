@@ -1,4 +1,5 @@
 using System.Windows;
+using HeePOS.Infrastructure;
 using HeePOS.Services;
 
 namespace HeePOS.Views;
@@ -35,6 +36,7 @@ public partial class TotpResetWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("auth.pin", "Gagal mereset PIN dengan authenticator", ex);
             ErrorText.Text = ex.Message;
         }
     }

@@ -59,6 +59,10 @@ public sealed class MainViewModel : ObservableObject
 
         Auth = auth;
         BackupNowCommand = new RelayCommand(BackupNow);
+        SwitchOperatorCommand = new RelayCommand(SwitchOperator);
+        ManageAccountsCommand = new RelayCommand(ManageAccounts);
+        PriceLabelsCommand = new RelayCommand(ShowPriceLabels);
+        PricingRulesCommand = new RelayCommand(ShowPricingRules);
 
         NavItems = new ObservableCollection<NavItem>
         {
@@ -76,6 +80,7 @@ public sealed class MainViewModel : ObservableObject
 
         _storeName = _settings.StoreName;
         RefreshAccess();
+        RefreshOperator();
 
         _backupScheduler = new BackupScheduler(_backup, _settings);
         _backupScheduler.BackupCompleted += result =>
@@ -129,6 +134,68 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<NavItem> NavItems { get; }
     public ObservableCollection<NavItem> VisibleNavItems { get; } = new();
     public RelayCommand BackupNowCommand { get; }
+    public RelayCommand SwitchOperatorCommand { get; }
+    public RelayCommand ManageAccountsCommand { get; }
+    public RelayCommand PriceLabelsCommand { get; }
+    public RelayCommand PricingRulesCommand { get; }
+
+    private static System.Windows.Window? Owner => System.Windows.Application.Current?.MainWindow;
+
+    public string OperatorLabel => OperatorSession.Current is { } op ? $"{op.Name} · {op.Role}" : "Pemilik lokal";
+
+    public void RefreshOperator() => OnPropertyChanged(nameof(OperatorLabel));
+
+    private bool RequireEmptyCart(string action)
+    {
+        if (Cashier.Items.Count == 0) return true;
+        System.Windows.MessageBox.Show(Owner!, $"Simpan atau selesaikan keranjang sebelum {action}.",
+            "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        return false;
+    }
+
+    private bool RequireOwnerAccess()
+    {
+        if (!OperatorSession.IsOwner)
+        {
+            System.Windows.MessageBox.Show(Owner!, "Masuk sebagai pemilik terlebih dahulu.",
+                "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+            return false;
+        }
+        if (!Auth.PinEnabled) return true;
+        return new Views.PinDialog(Auth) { Owner = Owner }.ShowDialog() == true;
+    }
+
+    private void SwitchOperator()
+    {
+        if (!RequireEmptyCart("berganti operator")) return;
+        if (!OperatorSession.Configured)
+        {
+            System.Windows.MessageBox.Show(Owner!, "Buat akun pemilik melalui Kelola Akun terlebih dahulu.",
+                "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+            return;
+        }
+        OperatorSession.Logout();
+        if (!Views.RetailDialogs.Login(Owner!)) { Owner?.Close(); return; }
+        RefreshAccess();
+        SelectedNav = NavItems.FirstOrDefault(n => n.Title == "Kasir");
+        RefreshOperator();
+    }
+
+    private void ManageAccounts()
+    {
+        if (!RequireEmptyCart("mengelola akun")) return;
+        if (!RequireOwnerAccess()) return;
+        Views.RetailDialogs.Accounts(Owner!);
+        if (OperatorSession.Configured) SwitchOperator();
+    }
+
+    private void ShowPriceLabels() => Views.RetailDialogs.Labels(Owner!);
+
+    private void ShowPricingRules()
+    {
+        if (!RequireOwnerAccess()) return;
+        Views.RetailDialogs.Pricing(Owner!);
+    }
 
     public void RefreshAccess()
     {

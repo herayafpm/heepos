@@ -52,11 +52,11 @@
                 </ListBox>
 
                 <StackPanel Grid.Row="2" Margin="4,12,4,0">
-                    <TextBlock x:Name="OperatorLabel" Foreground="White" TextWrapping="Wrap" Margin="8,0,0,6" />
-                    <Button Content="Ganti Operator" Click="SwitchOperator_Click" />
-                    <Button Content="Kelola Akun" Click="Accounts_Click" />
-                    <Button Content="Label Harga / Barcode" Click="Labels_Click" />
-                    <Button Content="Harga Grosir / Promo" Click="Pricing_Click" />
+                    <TextBlock Text="{Binding OperatorLabel}" Foreground="White" TextWrapping="Wrap" Margin="8,0,0,6" />
+                    <Button Content="Ganti Operator" Command="{Binding SwitchOperatorCommand}" />
+                    <Button Content="Kelola Akun" Command="{Binding ManageAccountsCommand}" />
+                    <Button Content="Label Harga / Barcode" Command="{Binding PriceLabelsCommand}" />
+                    <Button Content="Harga Grosir / Promo" Command="{Binding PricingRulesCommand}" />
                     <Button Content="Backup Sekarang" Style="{StaticResource GhostButton}"
                             Foreground="{StaticResource SidebarTextBrush}" HorizontalAlignment="Left"
                             Command="{Binding BackupNowCommand}" />

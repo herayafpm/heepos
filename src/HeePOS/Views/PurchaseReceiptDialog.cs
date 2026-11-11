@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -79,7 +80,11 @@ public sealed class PurchaseReceiptDialog : Window
                 orders.Receive(order.Id, receipt, invoiceRef.Text, due.SelectedDate ?? throw new InvalidOperationException("Isi jatuh tempo."));
                 DialogResult = true;
             }
-            catch (Exception ex) { error.Text = ex.Message; }
+            catch (Exception ex)
+            {
+                AppLog.Error("po.receive", $"Gagal menyimpan penerimaan {order.Number}", ex);
+                error.Text = ex.Message;
+            }
         };
     }
 }
