@@ -68,6 +68,9 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
 - VM Windows 10 Pro 19045 bersih: install 1.2.7, upgrade 1.2.8, enkripsi SQLCipher,
   snapshot pra-migrasi, `backup.key` 32 byte, dan uninstall lulus
   (detail: `docs/VM-TEST-1.2.8.md`).
+- `PosRestoreTool.exe` self-contained: validasi kunci benar/salah/hilang, restore ke
+  target kosong, restore dengan kunci lokal berbeda (rekey), dan penolakan tanpa
+  meninggalkan database target lulus (detail: `docs/RESTORE-TEST-1.2.8.md`).
 - Helper `PosRestoreTool` 1.2.8.0 dan aplikasi 1.2.8.0 memuat `e_sqlcipher.dll`.
 - Pipeline signing diuji dengan sertifikat uji self-signed; paket standar `NotSigned`.
 - Manifest pembaruan `update.json`/`update.json.sig` tidak dibuat karena kunci privat
