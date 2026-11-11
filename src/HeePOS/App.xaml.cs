@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using HeePOS.Data;
@@ -9,6 +10,9 @@ namespace HeePOS;
 
 public partial class App : Application
 {
+    internal static bool IsApplicationProcess =>
+        string.Equals(Assembly.GetEntryAssembly()?.GetName().Name, "HeePOS", StringComparison.OrdinalIgnoreCase);
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -24,6 +28,12 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandledException;
 
         AppLog.Info("app", $"Mulai {AppInfo.FullVersionLabel}");
+        if (!IsApplicationProcess)
+        {
+            AppLog.Info("app", "Hosted startup; shell aplikasi tidak dibuka.");
+            return;
+        }
+
         try
         {
             Db.Initialize();

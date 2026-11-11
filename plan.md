@@ -2,6 +2,21 @@
 
 Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 
+## Observabilitas, otorisasi, navigasi dan setting
+
+- [x] Aksi dialog dan error UI menulis ke `AppLog`; error dari `TradingDialog`, Supplier Finance, cetak laporan, aturan poin dan `DialogService.Error` tercatat.
+- [x] Instalasi tanpa akun meminta pembuatan Pemilik pertama. Host tes/layout tidak membuka shell aplikasi. PBKDF2 PIN 210.000 iterasi; hash lama tetap terbaca.
+- [x] Menu difilter per peran dan pilihan terlarang diberi pesan; label operator diperbaiki.
+- [x] Folder sumber dan pemeriksaan pembaruan otomatis disimpan saat diubah.
+- [x] Build Release 0 warning/error; 564 smoke + 95 matriks restore lulus.
+- [ ] Structured log penjualan/retur/void dan audit auth best-effort masih terbuka.
+
+## Penguatan uji skema 8–11 dan kebijakan shift
+
+- [x] Smoke suite mencakup perilaku keranjang tersimpan, satuan tambahan, aturan harga, utang/retur/refund pemasok, biaya operasional dan pembatalan, kerugian stok per batch, saran belanja, serta akun operator/kunci login/persetujuan. Total 562 pemeriksaan lulus.
+- [x] Penjualan yang memuat tunai wajib shift terbuka dan mencatat kas ke shift tersebut; transaksi tunai tanpa shift ditolak tanpa mutasi stok/batch. QRIS/transfer tetap dapat tanpa shift.
+- [ ] Uji interaksi operator, perangkat fisik, VM bersih dan Authenticode tetap terbuka.
+
 ## Pembatalan biaya, kerugian stok dan saran belanja - skema 11
 
 - [x] Riwayat biaya per periode/halaman, rincian dan pembatalan sekali dengan alasan; koreksi kas shift aktif untuk tunai serta referensi transfer, audit atomik.
@@ -225,8 +240,8 @@ Folder publish manual lama bukan otomatis bahan paket kandidat terakhir.
 
 ## Pekerjaan kode berikutnya
 
-- [ ] Observabilitas, identitas operator dan ketahanan log; audit kategori/settings
-  konfigurasi telah selesai, sebagian audit operasional/auth masih bersifat best-effort.
+- [ ] Observabilitas lanjutan: structured log penjualan/retur/void dan audit auth
+  best-effort; funnel error dialog/UI sudah tercatat di `AppLog`.
 - [ ] Model perlindungan database/backup lokal dan akses file.
 - [ ] Pilih interval operasional menurut toleransi kehilangan data toko. Source sudah
   menyediakan 15-1440 menit, default 24 jam. Kegagalan dan durasi backup memperpanjang jeda.

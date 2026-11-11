@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using HeePOS.ViewModels;
@@ -46,7 +47,15 @@ public sealed class SupplierFinanceWindow : Window
         _unpaid.Checked+=(_,_)=>Guard(()=>{_page=0;Load();}); _unpaid.Unchecked+=(_,_)=>Guard(()=>{_page=0;Load();});
         Guard(Load);
     }
-    private void Guard(Action action) { try { action(); } catch(Exception ex) { MessageBox.Show(this,ex.Message,Title,MessageBoxButton.OK,MessageBoxImage.Warning); } }
+    private void Guard(Action action)
+    {
+        try { action(); }
+        catch (Exception ex)
+        {
+            AppLog.Error("supplier-finance", Title, ex);
+            MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
     private void AddButton(Panel panel,string label,Action action)
     {
         var button=new Button {Content=label,Margin=new Thickness(0,0,8,6)}; button.Click+=(_,_)=>Guard(action); panel.Children.Add(button);

@@ -2,7 +2,7 @@
 
 Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun dari source skema 11 dan verifikasi paket (20 pemeriksaan) lulus. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
 
-**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **487 pemeriksaan smoke** dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **564 pemeriksaan smoke** (termasuk perilaku skema 8–11) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -18,7 +18,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Stok opname**: input stok fisik, selisih otomatis, penyesuaian stok, dan riwayat sesi opname.
 - **Member**: pelanggan dengan kode otomatis, poin belanja (1 poin per Rp10.000), penukaran poin (1 poin = Rp100), dan total belanja.
 - **Pembayaran terpisah**: satu transaksi dapat dibayar dengan kombinasi tunai, QRIS, dan transfer.
-- **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas.
+- **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas. Penjualan yang memuat tunai wajib memakai shift terbuka dan langsung tercatat ke drawer; QRIS/transfer tetap dapat dibayar tanpa shift.
 - **Riwayat**: cari transaksi, cetak ulang struk, retur sebagian dengan pilihan barang kembali ke stok, dan pembatalan transaksi.
 - **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak.
 - **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.
@@ -30,6 +30,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Audit aktivitas**: riwayat perubahan produk/harga, stok, retur, pembatalan, backup, pemulihan, pengaturan, dan keamanan.
 - **Retensi backup**: backup lama otomatis dihapus setelah melewati batas hari yang dipilih.
 - **Pemeliharaan data**: pemeriksaan integritas database dan log aplikasi harian dari Pengaturan → Data.
+- **Akun operator**: akun Pemilik wajib dibuat saat aplikasi pertama dibuka; akun Kasir dapat ditambahkan dengan pembatasan halaman dan tindakan.
 - **Keamanan PIN**: setelah 5 kali PIN salah, PIN dikunci sementara dan percobaan dicatat.
 - **Struk**: logo toko opsional dan tanda SALINAN pada cetak ulang dari Riwayat.
 - **Pembaruan aplikasi**: pemeriksaan versi dari folder lokal/USB/network share, verifikasi checksum, pemasangan senyap, dan pembukaan ulang otomatis. Halaman Tentang menampilkan versi dan changelog.
@@ -158,19 +159,24 @@ Catatan:
 Jika baru memindahkan data dari komputer lain, jalankan installer dan pilih file backup `.db` pada
 halaman **Pulihkan Data** sebelum membuka aplikasi.
 
-1. Buka **Pengaturan → Identitas Toko**, isi nama, alamat, dan telepon.
-2. Atur **Pajak** jika diperlukan (nonaktif secara default).
-3. Pilih **Ukuran kertas** struk. Printer dipilih saat pencetakan pertama.
-4. Isi **Rekening transfer** dan aktifkan metode pembayaran yang dipakai.
-5. Unggah **QRIS** dan lakukan uji nominal kecil dengan aplikasi bank/e-wallet sebelum dipakai.
-6. Atur **Folder Backup** dan batas ruangnya.
-7. Opsional: aktifkan **PIN + Authenticator**.
-8. Tambahkan produk satu per satu, atau gunakan **Template Excel** lalu **Impor Excel**.
-9. Catat stok awal lewat menu **Stok** (stok masuk) agar biaya dan batch tercatat.
-10. Tambahkan **pemasok** dan buat **Purchase Order** dari menu Pembelian jika barang dipasok rutin.
-11. Buka **Kas** sebelum mulai menerima tunai, lalu tutup saat pergantian shift.
-12. Daftarkan **Member** jika toko memakai poin pelanggan.
-13. Gunakan **Opname** secara berkala untuk mencocokkan stok fisik dengan sistem.
+Saat aplikasi pertama dibuka tanpa akun operator, aplikasi meminta pembuatan akun **Pemilik**
+(username, nama, dan kata sandi minimal 8 karakter). Akun **Kasir** dapat ditambahkan kemudian
+melalui **Kelola Akun**. Setelah akun tersedia, setiap pembukaan aplikasi meminta login operator.
+
+1. Buat **akun Pemilik** saat diminta, lalu masuk.
+2. Buka **Pengaturan → Identitas Toko**, isi nama, alamat, dan telepon.
+3. Atur **Pajak** jika diperlukan (nonaktif secara default).
+4. Pilih **Ukuran kertas** struk. Printer dipilih saat pencetakan pertama.
+5. Isi **Rekening transfer** dan aktifkan metode pembayaran yang dipakai.
+6. Unggah **QRIS** dan lakukan uji nominal kecil dengan aplikasi bank/e-wallet sebelum dipakai.
+7. Atur **Folder Backup** dan batas ruangnya.
+8. Opsional: aktifkan **PIN + Authenticator**.
+9. Tambahkan produk satu per satu, atau gunakan **Template Excel** lalu **Impor Excel**.
+10. Catat stok awal lewat menu **Stok** (stok masuk) agar biaya dan batch tercatat.
+11. Tambahkan **pemasok** dan buat **Purchase Order** dari menu Pembelian jika barang dipasok rutin.
+12. Buka **Kas** sebelum mulai menerima tunai, lalu tutup saat pergantian shift.
+13. Daftarkan **Member** jika toko memakai poin pelanggan.
+14. Gunakan **Opname** secara berkala untuk mencocokkan stok fisik dengan sistem.
 
 ### Format Excel
 
@@ -201,6 +207,11 @@ sedangkan Enter scanner tetap langsung diproses. Gunakan Muat Ulang/Cari untuk
 memuat perubahan data baru; navigasi halaman tidak mengunci snapshot database.
 
 ## PIN, authenticator, dan bantuan reset
+
+Akun operator terpisah dari PIN. Akun Pemilik wajib dibuat saat aplikasi pertama dibuka; setelah
+itu setiap pembukaan aplikasi meminta login operator. PIN tetap opsional dan berfungsi sebagai
+konfirmasi tambahan untuk tindakan sensitif. Halaman yang tidak diizinkan untuk kasir tidak
+ditampilkan pada navigasi.
 
 Pada kandidat 1.2.2, lima percobaan TOTP gagal mengunci verifikasi
 selama dua menit. Batas ini tersimpan di database dan tetap berlaku setelah dialog

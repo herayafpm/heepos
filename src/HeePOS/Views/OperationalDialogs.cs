@@ -2,6 +2,7 @@ using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -17,7 +18,15 @@ public sealed class TextReportWindow : Window
         var heading = new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0,0,0,12) };
         DockPanel.SetDock(heading, Dock.Top); panel.Children.Add(heading);
         var button = new Button { Content = "Cetak / PDF", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,12) };
-        button.Click += (_,_) => { try { print(); } catch(Exception ex) { MessageBox.Show(this, ex.Message, "Cetak laporan"); } };
+        button.Click += (_,_) =>
+        {
+            try { print(); }
+            catch (Exception ex)
+            {
+                AppLog.Error("report.print", title, ex);
+                MessageBox.Show(this, ex.Message, "Cetak laporan");
+            }
+        };
         DockPanel.SetDock(button, Dock.Top); panel.Children.Add(button);
         panel.Children.Add(new TextBox { Text = body, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -74,7 +83,10 @@ public sealed class LoyaltyRulesWindow : Window
         save.Click += (_,_) => { try {
             if (!Money.TryParse(earn.Text, out var a) || !Money.TryParse(redeem.Text, out var b)) throw new InvalidOperationException("Isi nominal bulat positif.");
             LoyaltyRules.Save(settings, a, b); DialogResult = true;
-        } catch(Exception ex) { error.Text = ex.Message; } };
+        } catch(Exception ex) {
+            AppLog.Error("loyalty.rules", "Gagal menyimpan aturan poin", ex);
+            error.Text = ex.Message;
+        } };
         Content = panel;
     }
 }

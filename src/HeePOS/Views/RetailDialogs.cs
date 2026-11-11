@@ -11,6 +11,25 @@ namespace HeePOS.Views;
 
 internal static class RetailDialogs
 {
+    internal static bool FirstOwner(Window owner)
+    {
+        var d = new TradingDialog("Buat akun pemilik", 480, 540) { Owner = owner };
+        d.Hint("Belum ada akun operator. Buat akun Pemilik pertama untuk mengunci akses tindakan sensitif. Kasir dapat ditambahkan setelahnya melalui Kelola Akun.");
+        var username = d.Field("Username", new TextBox { MaxLength = 50 });
+        var name = d.Field("Nama pemilik", new TextBox { MaxLength = 100 });
+        var password = d.Field("Kata sandi (minimal 8 karakter)", new PasswordBox());
+        var confirm = d.Field("Ulangi kata sandi", new PasswordBox());
+        d.Action("Buat akun", () =>
+        {
+            if (password.Password != confirm.Password)
+                throw new InvalidOperationException("Kata sandi dan ulangi kata sandi tidak sama.");
+            OperatorSession.Save(new OperatorAccount(0, username.Text, name.Text, "Pemilik", true), password.Password);
+            if (!OperatorSession.Login(username.Text, password.Password))
+                throw new InvalidOperationException("Akun dibuat tetapi login gagal. Tutup aplikasi lalu masuk kembali.");
+            d.DialogResult = true;
+        });
+        return d.ShowDialog() == true;
+    }
     internal static bool Login(Window owner)
     {
         var d=new TradingDialog("Masuk operator",460,380){Owner=owner};

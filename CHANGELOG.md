@@ -1,5 +1,14 @@
 # Riwayat Perubahan
 
+## [Belum dirilis] — setelah 1.2.6
+
+- Penjualan yang memuat pembayaran tunai kini wajib memiliki shift kas terbuka. Repository memakai shift yang sedang terbuka, menolak transaksi tunai tanpa shift tanpa mengubah stok/batch, dan mencatat kas bersih ke drawer. QRIS/transfer tetap dapat dibayar tanpa shift. Pesan kegagalan tampil pada dialog transaksi.
+- Error pada aksi dialog dan pesan kegagalan UI kini dicatat ke `AppLog`, sehingga kegagalan di layar fitur baru dapat didiagnosis dari log aplikasi.
+- Instalasi tanpa akun operator meminta pembuatan akun Pemilik saat pertama dibuka; halaman dan tindakan pemilik tidak lagi berjalan tanpa batas pada instalasi baru. Biaya PBKDF2 PIN disamakan dengan akun operator (210.000 iterasi); hash PIN lama tetap diverifikasi memakai iterasi tersimpan.
+- Navigasi menyembunyikan halaman yang tidak boleh diakses kasir dan menampilkan pesan bila pilihan ditolak. Label operator memakai pemisah yang benar.
+- Folder sumber dan pemeriksaan pembaruan otomatis langsung disimpan saat diubah, tidak hanya saat "Periksa Pembaruan".
+- Smoke suite mendapat 77 pemeriksaan perilaku untuk skema 8–11: keranjang tersimpan dan konsumsi atomik, satuan tambahan dan retur, aturan harga promo/member/satuan, tagihan/utang pemasok, retur dan refund tertunda, biaya operasional beserta pembatalan, kerugian stok per batch, saran belanja menjadi draf PO, akun operator/kunci login/persetujuan, serta persistensi pengaturan pembaruan. Total 564 pemeriksaan lulus.
+
 ## [1.2.6] - 10 November 2026
 
 Kandidat paket dengan source skema 11 (sebelumnya installer 1.2.5 masih skema 7). Belum dinyatakan siap produksi; uji perangkat/VM tetap diperlukan.

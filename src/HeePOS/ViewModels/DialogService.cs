@@ -1,5 +1,6 @@
 using System.Windows;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 using HeePOS.Views;
@@ -64,7 +65,10 @@ public sealed class DialogService
         => MessageBox.Show(Owner!, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
     public void Error(string message, string title = "Terjadi Kesalahan")
-        => MessageBox.Show(Owner!, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+    {
+        AppLog.Warning("ui.error", title + ": " + message.ReplaceLineEndings(" "));
+        MessageBox.Show(Owner!, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
 
     public DiscountInput? AskDiscount(string title, string subject)
     {

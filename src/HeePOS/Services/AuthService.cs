@@ -6,7 +6,7 @@ namespace HeePOS.Services;
 
 public sealed class AuthService
 {
-    private const int Pbkdf2Iterations = 120_000;
+    private const int Pbkdf2Iterations = 210_000;
     private const int MaxPinAttempts = 5;
     private const int MaxTotpAttempts = 5;
     private static readonly TimeSpan TotpLockDuration = TimeSpan.FromMinutes(2);

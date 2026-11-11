@@ -73,7 +73,7 @@ public sealed class MainViewModel : ObservableObject
         };
 
         _storeName = _settings.StoreName;
-        SelectedNav = NavItems[0];
+        RefreshAccess();
 
         _backupScheduler = new BackupScheduler(_backup, _settings);
         _backupScheduler.BackupCompleted += result =>
@@ -123,14 +123,42 @@ public sealed class MainViewModel : ObservableObject
     public AuthService Auth { get; }
 
     public ObservableCollection<NavItem> NavItems { get; }
+    public ObservableCollection<NavItem> VisibleNavItems { get; } = new();
     public RelayCommand BackupNowCommand { get; }
+
+    public void RefreshAccess()
+    {
+        var current = _selectedNav;
+        var allowed = OperatorSession.IsOwner
+            ? NavItems
+            : NavItems.Where(n => n.Title is "Kasir" or "Riwayat" or "Kas");
+        VisibleNavItems.Clear();
+        foreach (var item in allowed) VisibleNavItems.Add(item);
+
+        if (current is not null && VisibleNavItems.Contains(current))
+        {
+            if (ReferenceEquals(_selectedNav, current))
+                OnPropertyChanged(nameof(SelectedNav));
+            else
+                SelectedNav = current;
+        }
+        else
+        {
+            SelectedNav = VisibleNavItems.FirstOrDefault();
+        }
+    }
 
     public NavItem? SelectedNav
     {
         get => _selectedNav;
         set
         {
-            if (!OperatorSession.IsOwner && value?.Title is not ("Kasir" or "Riwayat" or "Kas")) return;
+            if (value is not null && !VisibleNavItems.Contains(value))
+            {
+                StatusMessage = "Halaman ini hanya tersedia untuk pemilik.";
+                OnPropertyChanged(nameof(SelectedNav));
+                return;
+            }
             if (!Set(ref _selectedNav, value)) return;
             if (value?.ViewModel is IRefreshable refreshable) refreshable.Refresh();
             if (value?.ViewModel == Cashier) Cashier.Refresh();

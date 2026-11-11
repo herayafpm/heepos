@@ -52,6 +52,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private string _databaseCheckStatus = "";
     private string _updateSource = "";
     private bool _updateAutoCheck = true;
+    private bool _loadingUpdateSettings;
     private string _updateStatus = "";
     private bool _updateAvailable;
     private string _updateNewVersion = "";
@@ -168,8 +169,24 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     public string DatabaseCheckStatus { get => _databaseCheckStatus; set => Set(ref _databaseCheckStatus, value); }
 
-    public string UpdateSource { get => _updateSource; set => Set(ref _updateSource, value); }
-    public bool UpdateAutoCheck { get => _updateAutoCheck; set => Set(ref _updateAutoCheck, value); }
+    public string UpdateSource
+    {
+        get => _updateSource;
+        set
+        {
+            if (!Set(ref _updateSource, value) || _loadingUpdateSettings) return;
+            PersistUpdateSettings();
+        }
+    }
+    public bool UpdateAutoCheck
+    {
+        get => _updateAutoCheck;
+        set
+        {
+            if (!Set(ref _updateAutoCheck, value) || _loadingUpdateSettings) return;
+            PersistUpdateSettings();
+        }
+    }
     public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
     public string UpdateNotes { get => _updateNotes; set => Set(ref _updateNotes, value); }
     public string UpdateNewVersion { get => _updateNewVersion; set => Set(ref _updateNewVersion, value); }
@@ -265,8 +282,16 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         }
 
         PinEnabled = _auth.PinEnabled;
-        UpdateSource = _settings.UpdateSourceFolder;
-        UpdateAutoCheck = _settings.UpdateAutoCheck;
+        _loadingUpdateSettings = true;
+        try
+        {
+            UpdateSource = _settings.UpdateSourceFolder;
+            UpdateAutoCheck = _settings.UpdateAutoCheck;
+        }
+        finally
+        {
+            _loadingUpdateSettings = false;
+        }
         OnPropertyChanged(nameof(SecurityStatus));
         OnPropertyChanged(nameof(InstallId));
         OnPropertyChanged(nameof(SupportConfigured));
@@ -704,21 +729,30 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         };
         if (dialog.ShowDialog() != true) return;
 
-        _settings.UpdateSourceFolder = dialog.FolderName;
         UpdateSource = dialog.FolderName;
         Status = "Folder pembaruan disimpan.";
     }
 
-    private void SaveUpdateSettings()
+    private void PersistUpdateSettings()
     {
-        _settings.SetMany([("update.source", UpdateSource.Trim()), ("update.auto_check", UpdateAutoCheck)],
-            "Pengaturan pembaruan diperbarui");
+        var source = UpdateSource.Trim();
+        if (source == _settings.UpdateSourceFolder && UpdateAutoCheck == _settings.UpdateAutoCheck) return;
+        try
+        {
+            _settings.SetMany([("update.source", source), ("update.auto_check", UpdateAutoCheck)],
+                "Pengaturan pembaruan diperbarui");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("settings.update", "Gagal menyimpan pengaturan pembaruan", ex);
+            Status = "Gagal menyimpan pengaturan pembaruan: " + ex.Message;
+        }
     }
 
     private void CheckUpdate()
     {
         if (!_dialogs.RequireOwner()) return;
-        SaveUpdateSettings();
+        PersistUpdateSettings();
 
         var result = _update.Check(UpdateSource);
         _lastUpdate = result;

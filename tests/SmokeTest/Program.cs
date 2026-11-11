@@ -68,6 +68,7 @@ internal static partial class Program
             RunInventoryAndSalesTests(settings, temp);
             RunSecurityAndHistoryTests(settings);
             RunBackupAndRestoreTests(settings, temp);
+            TestAdvancedFeatures(settings);
             RunReportingAndMaintenanceTests(settings, temp);
         }
         catch (Exception ex)
@@ -240,10 +241,10 @@ internal static partial class Program
             TaxIncluded = true,
             TaxAmount = 0,
             Total = 8000,
-            PaidAmount = 10000,
-            ChangeAmount = 2000,
-            PaymentMethod = "Tunai",
-            PaymentDetail = "Tunai",
+            PaidAmount = 8000,
+            ChangeAmount = 0,
+            PaymentMethod = "QRIS",
+            PaymentDetail = "QRIS",
             Items =
             {
                 new SaleItem
@@ -657,7 +658,7 @@ internal static partial class Program
         Check("Total belanja setelah penukaran", afterRedeem.TotalSpend == 13_000,
             afterRedeem.TotalSpend.ToString());
 
-        Check("Kas tunai masuk ke drawer", cash.GetExpectedCash(shift.Id) == 105_000,
+        Check("Kas tunai masuk ke drawer", cash.GetExpectedCash(shift.Id) == 106_000,
             cash.GetExpectedCash(shift.Id).ToString());
 
         var payments = new ReportRepository().GetPayments(DateTime.Today, DateTime.Today);
@@ -665,7 +666,7 @@ internal static partial class Program
             payments.Any(p => p.Method == "Tunai") && payments.Any(p => p.Method == "QRIS"),
             string.Join(",", payments.Select(p => p.Method)));
 
-        var closed = cash.Close(shift.Id, 105_000, "Tutup uji");
+        var closed = cash.Close(shift.Id, 106_000, "Tutup uji");
         Check("Shift ditutup tanpa selisih", closed.Difference == 0, closed.Difference?.ToString() ?? "null");
 
         var shift2 = cash.Open(100_000, "Pemilik", "Uji kas");
@@ -814,7 +815,8 @@ internal static partial class Program
         {
             MemberId = member.Id, MemberName = member.Name, PointsEarned = earned,
             PointsRedeemed = redeemed, Subtotal = qty * 10_000, Total = qty * 10_000,
-            PaidAmount = qty * 10_000, Items = { new SaleItem { ProductId = product.Id,
+            PaidAmount = qty * 10_000, PaymentMethod = "QRIS",
+            Items = { new SaleItem { ProductId = product.Id,
                 Qty = qty, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = qty * 10_000 } }
         };
         var sale = sales.CreateSale(Make(3, 5, 3));
@@ -861,6 +863,8 @@ internal static partial class Program
             SellPrice = 12_000, CostPrice = 5_000 };
         products.Save(product);
         var sales = new SaleRepository();
+        var cash = new CashDrawerRepository();
+        var shift = cash.Open(100_000, "Uji", "Laporan retur");
         var sale = sales.CreateSale(new Sale { Subtotal = 22_000, ItemDiscountTotal = 2_000,
             TransactionDiscount = 2_000, MemberDiscount = 1_000, TaxAmount = 1_900, Total = 20_900,
             Items = { new SaleItem { ProductId = product.Id, Name = product.Name, Qty = 2,
@@ -909,6 +913,7 @@ internal static partial class Program
         using var workbook = new XLWorkbook(file);
         Check("Excel memakai nilai setelah retur yang sama dengan layar", workbook.Worksheet("Ringkasan").Cell(10, 2).GetValue<long>() == 0 &&
             workbook.Worksheet("Ringkasan").Cell(11, 2).GetValue<long>() == -5_000, file);
+        cash.Close(shift.Id, cash.GetExpectedCash(shift.Id), "Selesai");
     }
 
     private static void TestBatchLedger()
@@ -930,7 +935,7 @@ internal static partial class Program
         }
         var sales = new SaleRepository();
         Sale Sell(long qty) => sales.CreateSale(new Sale { Subtotal = qty * 10_000, Total = qty * 10_000,
-            PaidAmount = qty * 10_000, Items = { new SaleItem { ProductId = product.Id, Name = product.Name,
+            PaidAmount = qty * 10_000, PaymentMethod = "QRIS", Items = { new SaleItem { ProductId = product.Id, Name = product.Name,
                 Qty = qty, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = qty * 10_000 } } });
         Balanced("stok awal/masuk");
         var sale = Sell(4);
@@ -967,7 +972,7 @@ internal static partial class Program
         var partialRejected = false;
         try
         {
-            sales.CreateSale(new Sale { Total = 20_000, PaidAmount = 20_000, Items = {
+            sales.CreateSale(new Sale { Total = 20_000, PaidAmount = 20_000, PaymentMethod = "QRIS", Items = {
                 new SaleItem { ProductId = product.Id, Qty = 1, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 10_000 },
                 new SaleItem { ProductId = product.Id, Qty = rollbackStock + 1, UnitPrice = 10_000, UnitCost = 4_000,
                     LineTotal = (rollbackStock + 1) * 10_000 } } });
@@ -993,7 +998,7 @@ internal static partial class Program
         var products = new ProductRepository(); var sales = new SaleRepository();
         var p = new Product { Barcode = "STALE-CHECKOUT", Name = "Checkout", Stock = 5, SellPrice = 10_000, CostPrice = 4_000 };
         products.Save(p);
-        Sale Make() => new() { Subtotal = 10_000, Total = 10_000, PaidAmount = 10_000,
+        Sale Make() => new() { Subtotal = 10_000, Total = 10_000, PaidAmount = 10_000, PaymentMethod = "QRIS",
             Items = { new SaleItem { ProductId = p.Id, Qty = 1, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 10_000 } } };
         foreach (var kind in new[] { "harga", "biaya", "nonaktif" })
         {
@@ -1473,7 +1478,7 @@ internal static partial class Program
             Check("Urutan invoice numerik melewati empat digit", sales.NextNumber(conn, tx) == prefix + "10003", "numeric invoice order");
             tx.Commit();
         }
-        Sale MakeSale() => new() { Subtotal = 10, Total = 10, PaidAmount = 10, PaymentMethod = "Tunai",
+        Sale MakeSale() => new() { Subtotal = 10, Total = 10, PaidAmount = 10, PaymentMethod = "QRIS",
             Items = { new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name,
                 Qty = 1, UnitPrice = 10, UnitCost = 5, LineTotal = 10 } } };
         var first = sales.CreateSale(MakeSale()); var second = sales.CreateSale(MakeSale());
@@ -2047,6 +2052,7 @@ internal static partial class Program
         var sabun = Add("8991002100066", "Sabun Mandi", "Perawatan", "pcs", 4000, 6000, 3, 6);
 
         products.StockIn(susu.Id, 12, 15200, "CV Sumber Susu", DateTime.Today.AddMonths(4), "Batch baru");
+        new CashDrawerRepository().Open(500_000, "Pemilik", "Shift demo");
 
         Sale CreateSale(string method, params (Product Product, long Qty)[] lines)
         {

@@ -34,7 +34,7 @@
                 </StackPanel>
 
                 <ListBox Grid.Row="1" Style="{StaticResource NavListBox}"
-                         ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}">
+                         ItemsSource="{Binding VisibleNavItems}" SelectedItem="{Binding SelectedNav}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">

@@ -36,6 +36,15 @@ public sealed class SaleRepository
         if (!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"discount-checkout") && (sale.TransactionDiscount > 0 || sale.Items.Any(i => i.DiscountAmount > 0)))
             throw new InvalidOperationException("Diskon manual hanya dapat diberikan pemilik.");
 
+        if (sale.ShiftId.HasValue)
+            CashDrawerRepository.EnsureOpenShift(conn, tx, sale.ShiftId.Value);
+        var cashToDrawer = checked(sale.Payments.Where(p => p.Method == "Tunai").Sum(p => p.Amount) - sale.ChangeAmount);
+        if (cashToDrawer > 0 && !sale.ShiftId.HasValue)
+        {
+            sale.ShiftId = CashDrawerRepository.GetOpenShiftId(conn, tx)
+                ?? throw new InvalidOperationException("Buka shift kas di menu Kas sebelum menerima pembayaran tunai.");
+        }
+
         if (sale.HeldCartId.HasValue)
             HeldCartRepository.Consume(conn, tx, sale.HeldCartId.Value, sale.HeldCartRevision);
 
@@ -182,12 +191,9 @@ public sealed class SaleRepository
                 sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now), validateRedemption: true, reference: sale.Number, kind: "Penjualan");
         }
 
-        if (sale.ShiftId.HasValue)
+        if (cashToDrawer > 0)
         {
-            CashDrawerRepository.EnsureOpenShift(conn, tx, sale.ShiftId.Value);
-            var cash = sale.Payments.Where(p => p.Method == "Tunai").Sum(p => p.Amount);
-            var cashToDrawer = cash - sale.ChangeAmount;
-            CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId.Value, "sale",
+            CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId!.Value, "sale",
                 cashToDrawer, sale.Number, Db.Iso(DateTime.Now));
         }
 

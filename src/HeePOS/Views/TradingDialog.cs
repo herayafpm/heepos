@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 
 namespace HeePOS.Views;
@@ -33,7 +34,15 @@ internal sealed class TradingDialog : Window
     internal void Action(string label, Action action)
     {
         var button = new Button { Content = label, Margin = new Thickness(6,12,0,0) };
-        button.Click += (_,_) => { try { _error.Text = ""; action(); } catch(Exception ex) { _error.Text = ex.Message; } };
+        button.Click += (_,_) =>
+        {
+            try { _error.Text = ""; action(); }
+            catch (Exception ex)
+            {
+                AppLog.Error("dialog", $"Aksi gagal: {Title}", ex);
+                _error.Text = ex.Message;
+            }
+        };
         Actions.Children.Add(button);
     }
     internal static string? AskText(string title, string label, string initial = "")
