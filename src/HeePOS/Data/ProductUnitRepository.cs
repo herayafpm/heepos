@@ -1,4 +1,5 @@
 using HeePOS.Models;
+using HeePOS.Services;
 using Microsoft.Data.Sqlite;
 
 namespace HeePOS.Data;
@@ -29,6 +30,7 @@ public sealed class ProductUnitRepository
             string.IsNullOrWhiteSpace(unit.Name) || unit.Name.Trim().Length > 40 || unit.Barcode.Trim().Length > 100)
             throw new InvalidOperationException("Isi nama satuan (maksimal 40 karakter), konversi 1–1.000.000.000 dan harga tidak negatif.");
         using var conn = Db.Open(); using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         var product = ProductRepository.GetForUpdate(conn, tx, unit.ProductId)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
         if (string.Equals(product.Unit, unit.Name.Trim(), StringComparison.OrdinalIgnoreCase))

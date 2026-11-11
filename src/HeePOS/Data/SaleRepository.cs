@@ -23,6 +23,8 @@ public sealed class SaleRepository
                 i.LineTotal != checked(i.UnitPrice * i.Qty - i.DiscountAmount)))
             throw new InvalidOperationException("Jumlah, harga, atau diskon barang tidak valid.");
 
+        SaleTotals.Verify(sale);
+
         if (sale.Payments.Count == 0)
             sale.Payments.Add(new SalePayment { Method = sale.PaymentMethod, Amount = sale.PaidAmount,
                 Detail = sale.PaymentDetail });

@@ -151,8 +151,9 @@ Catatan:
 - `sha256` dan `update.json.sig` wajib; checksum/signature yang tidak cocok ditolak.
 - Versi baru harus lebih tinggi daripada versi terpasang (misalnya `1.2.0` menjadi `1.2.2`).
 - Pemeriksaan otomatis saat aplikasi dibuka dapat dimatikan di tab Tentang.
-- Installer dan aplikasi belum ditandatangani. Jika **Smart App Control** aktif, Windows dapat
-  memblokir installer pembaruan; lihat bagian Smart App Control di bawah.
+- Paket bawaan belum ditandatangani. Pipeline Authenticode tersedia di `tools/SignArtifact.ps1`
+  (lihat **Keamanan operasional**). Jika **Smart App Control** aktif, Windows dapat memblokir
+  installer pembaruan yang belum ditandatangani; lihat bagian Smart App Control di bawah.
 
 ## Langkah pertama
 
@@ -322,8 +323,10 @@ diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 
 
 ## Catatan penting: Smart App Control
 
-Aplikasi ini belum ditandatangani secara digital. Jika Windows di komputer toko mengaktifkan
-**Smart App Control**, aplikasi dapat diblokir saat dijalankan. Pilihannya:
+Paket bawaan belum ditandatangani secara digital. Build dapat ditandatangani Authenticode melalui
+`tools/SignArtifact.ps1` dengan sertifikat yang dikonfigurasi (lihat **Keamanan operasional**).
+Jika Windows di komputer toko mengaktifkan **Smart App Control**, aplikasi yang belum ditandatangani
+dapat diblokir saat dijalankan. Pilihannya:
 
 - gunakan komputer yang Smart App Control-nya tidak aktif, atau
 - tanda tangani aplikasi dengan sertifikat code signing yang dipercaya, atau
@@ -333,6 +336,29 @@ Menonaktifkan Smart App Control bukan tindakan yang disarankan dan dapat memerlu
 Pada pengujian, installer dan aplikasi berhasil dipasang serta dibuka di PC dengan **SAC nonaktif**.
 Perlu diketahui, SAC yang sudah dimatikan tidak dapat diaktifkan kembali tanpa reset Windows; ini
 adalah keputusan keamanan yang perlu disadari.
+
+## Keamanan operasional
+
+- **Satu instance:** aplikasi memakai named mutex `Local\HeePOS.SingleInstance`. Membuka HeePOS
+  kedua pada sesi Windows yang sama menampilkan pesan dan langsung ditutup, sehingga satu database
+  tidak dipakai dua proses aplikasi sekaligus.
+- **Otorisasi di repository:** tindakan pemilik (produk, stok, kategori, pemasok, PO, opname,
+  member, keuangan pemasok, kas masuk/keluar, dan pengaturan yang diaudit) divalidasi ulang di
+  lapisan data, bukan hanya disembunyikan di UI. Sesi yang tidak aktif, akun nonaktif, atau kasir
+  yang mencoba tindakan pemilik ditolak sebelum transaksi database berubah.
+- **Verifikasi total:** repository menghitung ulang subtotal, diskon, pajak, dan total dari rincian
+  barang. Nilai total yang tidak konsisten ditolak, termasuk bila pemanggil melewati UI.
+- **Enkripsi backup:** snapshot baru ditulis sebagai kontainer AES-256-GCM bertanda
+  `HEEPOS-BACKUP-1`. File `.db` lama tanpa enkripsi tetap dapat divalidasi dan dipulihkan. Kunci
+  256-bit dibuat otomatis di `%LOCALAPPDATA%\HeePOS\backup.key`; salin file itu bersama backup saat
+  memulihkan di komputer lain. Tanpa kunci, backup terenkripsi tidak dapat dibuka. Enkripsi dapat
+  dimatikan dengan pengaturan `backup.encrypt=false` untuk kompatibilitas.
+- **Code signing:** `tools/SignArtifact.ps1` menandatangani aplikasi, mesin restore, dan installer
+  dengan Authenticode. Isi salah satu konfigurasi berikut sebelum membangun:
+  `HEEPOS_SIGN_PFX` + `HEEPOS_SIGN_PFX_PASSWORD`, atau `HEEPOS_SIGN_CERT_SHA1` (thumbprint di
+  certificate store). Opsional: `HEEPOS_SIGNTOOL`, `HEEPOS_SIGN_STORE`, `HEEPOS_SIGN_MACHINE=true`,
+  `HEEPOS_SIGN_TIMESTAMP` (isi `none` untuk melewati timestamp), dan `HEEPOS_SIGN_VERIFY=true`.
+  Tanpa sertifikat, build tetap berjalan dengan peringatan bahwa signing dilewati.
 
 ## Status pengujian
 
@@ -387,7 +413,7 @@ pembaruan dan checksum.
 - Printer thermal 58/80 mm dan A4 fisik (driver, ukuran kertas, auto-cut, cetak ulang).
 - Scanner barcode USB fisik dan perilaku input scanner berkecepatan tinggi.
 - QRIS di beberapa bank/e-wallet sekaligus, settlement, dan pemakaian berulang.
-- Instalasi di PC dengan Smart App Control aktif, pengujian SmartScreen, dan code signing.
+- Instalasi di PC dengan Smart App Control aktif, pengujian SmartScreen, dan penerbitan sertifikat code signing produksi.
 - Backup/restore saat drive eksternal terputus dan ruang disk penuh.
 - Pemutusan listrik fisik/hardware saat transaksi (simulasi proses dibunuh paksa sudah lulus).
 - Impor Excel dengan barcode duplikat, kolom tidak lengkap, file terkunci, dan produk nonaktif.
@@ -404,12 +430,12 @@ pembaruan dan checksum.
 
 ## Yang belum dikerjakan
 
-- Code signing untuk aplikasi dan installer.
+- Penerbitan dan pengujian sertifikat code signing produksi (pipeline signing sudah tersedia).
 - Versi LAN/multi-user dan multi-outlet/cloud sebagai aplikasi terpisah.
 - Integrasi payment gateway otomatis (QRIS saat ini dikonfirmasi manual).
 - Barcode timbangan dan konversi satuan/kemasan otomatis.
 - Ekspor PDF langsung tanpa dialog printer Windows.
-- Enkripsi database/backup.
+- Enkripsi database utama (snapshot backup sudah terenkripsi AES-256-GCM).
 - Pilihan bahasa installer.
 
 ## Prioritas sebelum dipakai produksi
@@ -432,11 +458,28 @@ src/HeePOS        Aplikasi WPF
   ViewModels             Logika tampilan
   Views                  Tampilan dan dialog
 tests/SmokeTest          Tes fungsional inti + uji beban data besar (mode --perf)
+tests/HeePOS.Tests       Unit test xUnit + coverage (coverlet)
 tools/PosSupportTool     Alat pembuat token reset PIN
 tools/SupportKey         Kunci privat/publik bantuan (PRIVAT - jangan dibagikan)
 ```
 
 ## Tes
+
+Unit test xUnit beserta coverage:
+
+```powershell
+pwsh -File tests/RunUnitTests.ps1 -Configuration Release
+```
+
+Hasil coverage (format Cobertura/XML dari coverlet) ditulis ke `tests/TestResults/`. Untuk
+menjalankan langsung:
+
+```powershell
+dotnet test tests/HeePOS.Tests/HeePOS.Tests.csproj `
+  --collect:"XPlat Code Coverage" --results-directory tests/TestResults
+```
+
+Smoke suite (integrasi end-to-end):
 
 ```powershell
 dotnet run --project tests/SmokeTest/SmokeTest.csproj

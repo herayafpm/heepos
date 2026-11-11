@@ -56,6 +56,7 @@ public sealed class BackupService
     private BackupResult CreateBackup()
     {
         string? staging = null;
+        string? encryptedStaging = null;
         string? published = null;
         try
         {
@@ -91,10 +92,16 @@ public sealed class BackupService
             if (drive.IsReady && drive.AvailableFreeSpace < databaseSize + 50L * 1024 * 1024)
                 throw new IOException("Ruang disk untuk folder backup hampir habis.");
 
+            var encrypt = !bool.TryParse(Read("backup.encrypt", "true"), out var encryptSetting) || encryptSetting;
             var target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}.db");
             if (File.Exists(target))
                 target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
-            staging = target + ".partial-" + Guid.NewGuid().ToString("N");
+            // With encryption enabled the plaintext snapshot stays in the private
+            // application data folder. Only the encrypted container is staged in
+            // the backup folder, so a crash never leaves a readable database there.
+            staging = encrypt
+                ? Path.Combine(AppPaths.DataDirectory, "backup-staging-" + Guid.NewGuid().ToString("N") + ".db")
+                : target + ".partial-" + Guid.NewGuid().ToString("N");
             var snapshotUtc = _clock.GetUtcNow();
             using (var source = Db.Open())
             using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -105,13 +112,30 @@ public sealed class BackupService
             }
             var validation = new RestoreService().Validate(staging);
             if (!validation.IsValid) throw new InvalidOperationException("Backup tidak valid: " + validation.Message);
+
+            var publishPath = staging;
+            if (encrypt)
+            {
+                encryptedStaging = target + ".partial-" + Guid.NewGuid().ToString("N") + ".enc";
+                BackupCrypto.EncryptFile(staging, encryptedStaging);
+                var encryptedValidation = new RestoreService().Validate(encryptedStaging);
+                if (!encryptedValidation.IsValid)
+                    throw new InvalidOperationException("Backup terenkripsi tidak valid: " + encryptedValidation.Message);
+                publishPath = encryptedStaging;
+                // The plaintext staging file must not be counted or left behind once
+                // the encrypted container has been verified.
+                File.Delete(staging);
+                staging = null;
+            }
+
             // Account for growth during the snapshot and use the actual output size.
-            used = GetFolderSize(folder) - new FileInfo(staging).Length;
-            var actualSize = new FileInfo(staging).Length;
+            used = GetFolderSize(folder) - new FileInfo(publishPath).Length;
+            var actualSize = new FileInfo(publishPath).Length;
             if (used > quotaBytes || actualSize > quotaBytes - used)
                 throw new IOException("Hasil backup melebihi kuota. Tambah kuota atau pindahkan backup lama.");
-            File.Move(staging, target); // Never overwrite a previous recovery point.
+            File.Move(publishPath, target); // Never overwrite a previous recovery point.
             staging = null;
+            encryptedStaging = null;
             published = target;
             pruned += PruneOldBackups(folder, retentionEnabled, retentionDays, target);
             used = GetFolderSize(folder);
@@ -134,6 +158,8 @@ public sealed class BackupService
                 message += $"\n{pruned:N0} backup lama dihapus sesuai retensi {retentionDays:N0} hari.";
             if (percent >= 80)
                 message += $"\n\nPerhatian: ruang backup sudah terpakai {percent:N0}%. Pindahkan backup lama atau tambah kuota.";
+            if (encrypt)
+                message += "\nBackup dienkripsi AES-256-GCM. Salin backup.key bersama backup saat memulihkan di komputer lain.";
             Audit("backup.success", target + (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
             return new BackupResult { Performed = true, Success = true, Warning = warning, Message = message };
         }
@@ -156,6 +182,11 @@ public sealed class BackupService
             {
                 try { File.Delete(staging); }
                 catch (Exception ex) { AppLog.Error("backup", "File backup parsial gagal dibersihkan", ex); }
+            }
+            if (encryptedStaging is not null)
+            {
+                try { File.Delete(encryptedStaging); }
+                catch (Exception ex) { AppLog.Error("backup", "File backup terenkripsi parsial gagal dibersihkan", ex); }
             }
         }
     }

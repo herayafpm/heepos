@@ -10,6 +10,9 @@ namespace HeePOS;
 
 public partial class App : Application
 {
+    private const string SingleInstanceMutexName = @"Local\HeePOS.SingleInstance";
+    private static SingleInstanceGuard? _instanceGuard;
+
     internal static bool IsApplicationProcess =>
         string.Equals(Assembly.GetEntryAssembly()?.GetName().Name, "HeePOS", StringComparison.OrdinalIgnoreCase);
 
@@ -31,6 +34,23 @@ public partial class App : Application
         if (!IsApplicationProcess)
         {
             AppLog.Info("app", "Hosted startup; shell aplikasi tidak dibuka.");
+            return;
+        }
+
+        try
+        {
+            _instanceGuard = SingleInstanceGuard.TryAcquire(SingleInstanceMutexName);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("app", "Pemeriksaan instance tunggal gagal: " + ex.Message);
+        }
+        if (_instanceGuard is null)
+        {
+            AppLog.Warning("app", "HeePOS lain sudah berjalan; instance baru dihentikan.");
+            MessageBox.Show("HeePOS sudah berjalan di komputer ini. Gunakan jendela aplikasi yang sudah terbuka.",
+                "HeePOS", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown(0);
             return;
         }
 
@@ -59,6 +79,8 @@ public partial class App : Application
         if (!DatabaseAccess.RestartRequired && MainWindow?.DataContext is MainViewModel viewModel)
             viewModel.BackupOnExit();
         AppLog.Info("app", "Aplikasi ditutup");
+        _instanceGuard?.Dispose();
+        _instanceGuard = null;
         base.OnExit(e);
     }
 

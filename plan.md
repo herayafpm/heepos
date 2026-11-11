@@ -2,6 +2,17 @@
 
 Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 
+## Penguatan otorisasi, instance tunggal, enkripsi backup, tes dan signing
+
+- [x] Validasi sesi pemilik di repository untuk produk/stok/kategori, pemasok/PO, opname, member, keuangan pemasok, kas masuk/keluar, dan pengaturan yang diaudit.
+- [x] Verifikasi ulang subtotal, diskon, pajak dan total penjualan di repository.
+- [x] Named mutex satu instance per sesi Windows.
+- [x] Snapshot backup AES-256-GCM (`backup.key`) dengan fallback backup lama; restore aplikasi/helper mendukung kontainer terenkripsi.
+- [x] Pipeline Authenticode `tools/SignArtifact.ps1` untuk aplikasi, mesin restore dan installer.
+- [x] Proyek unit test xUnit + coverlet (`tests/HeePOS.Tests`, `tests/RunUnitTests.ps1`) dan langkah CI coverage.
+- [ ] Build/test lokal dan CI belum dijalankan pada sesi ini (SDK .NET tidak tersedia di host).
+- [ ] Sertifikat code signing produksi dan pengujian SmartScreen/SAC tetap terbuka.
+
 ## Performa, saran belanja dan dokumentasi
 
 - [x] Dialog PO memakai pencarian produk SQL; tidak lagi memuat seluruh katalog.

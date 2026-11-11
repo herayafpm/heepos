@@ -23,6 +23,14 @@ if ($LASTEXITCODE -ne 0) { throw "Publish gagal." }
 
 Copy-Item (Join-Path $PSScriptRoot "README.md") (Join-Path $Output "README.md") -Force
 Copy-Item (Join-Path $PSScriptRoot "CHANGELOG.md") (Join-Path $Output "CHANGELOG.md") -Force
+
+$appExe = Join-Path $Output "HeePOS.exe"
+if (Test-Path -LiteralPath $appExe) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "tools\SignArtifact.ps1") `
+        -Files $appExe -Description "aplikasi HeePOS"
+    if ($LASTEXITCODE -ne 0) { throw "Code signing aplikasi gagal." }
+}
+
 Write-Host ""
 Write-Host "Selesai. Folder aplikasi: $Output"
 Write-Host "Jalankan HeePOS.exe dari folder tersebut."

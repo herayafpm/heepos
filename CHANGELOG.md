@@ -2,6 +2,12 @@
 
 ## [Belum dirilis] — setelah 1.2.6
 
+- Repository kini menjadi batas otorisasi: perubahan produk, stok, kategori, pemasok, PO, opname, member, keuangan pemasok, kas masuk/keluar, dan pengaturan yang diaudit memvalidasi sesi pemilik aktif di dalam transaksi database. Kasir atau sesi yang tidak berlaku ditolak sebelum data berubah.
+- Total penjualan diverifikasi ulang di repository dari rincian barang, diskon, member, dan pajak; subtotal/total/pajak yang tidak konsisten ditolak.
+- Aplikasi memakai named mutex satu instance per sesi Windows; instance kedua menampilkan pesan dan berhenti.
+- Snapshot backup baru dienkripsi AES-256-GCM dengan kunci lokal `backup.key`; backup `.db` lama tetap dapat dipulihkan. Restore aplikasi dan mesin restore installer mendukung kontainer terenkripsi.
+- Pipeline code signing Authenticode untuk aplikasi, mesin restore, dan installer melalui `tools/SignArtifact.ps1`; signing dilewati dengan peringatan bila sertifikat belum dikonfigurasi.
+- Tes dipecah: unit test xUnit + coverage coverlet di `tests/HeePOS.Tests`, dijalankan CI bersama smoke suite.
 - Penjualan yang memuat pembayaran tunai kini wajib memiliki shift kas terbuka. Repository memakai shift yang sedang terbuka, menolak transaksi tunai tanpa shift tanpa mengubah stok/batch, dan mencatat kas bersih ke drawer. QRIS/transfer tetap dapat dibayar tanpa shift. Pesan kegagalan tampil pada dialog transaksi.
 - Error pada aksi dialog dan pesan kegagalan UI kini dicatat ke `AppLog`, sehingga kegagalan di layar fitur baru dapat didiagnosis dari log aplikasi.
 - Instalasi tanpa akun operator meminta pembuatan akun Pemilik saat pertama dibuka; halaman dan tindakan pemilik tidak lagi berjalan tanpa batas pada instalasi baru. Biaya PBKDF2 PIN disamakan dengan akun operator (210.000 iterasi); hash PIN lama tetap diverifikasi memakai iterasi tersimpan.

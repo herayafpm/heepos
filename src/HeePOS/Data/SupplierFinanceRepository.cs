@@ -46,6 +46,7 @@ public sealed class SupplierFinanceRepository
         if (amount <= 0 || string.IsNullOrWhiteSpace(reference) || string.IsNullOrWhiteSpace(note))
             throw new InvalidOperationException("Isi nomor faktur, saldo utang positif, dan keterangan saldo awal/faktur lain.");
         using var conn=Db.Open(); using var tx=conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn,tx);
         AddInvoice(conn,tx,supplierId,null,reference,date,due,amount,note);
         tx.Commit();
     }
@@ -76,6 +77,7 @@ public sealed class SupplierFinanceRepository
         if (method=="Transfer" && string.IsNullOrWhiteSpace(reference))
             throw new InvalidOperationException("Isi referensi/bukti pembayaran transfer.");
         using var conn=Db.Open(); using var tx=conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn,tx);
         var invoice=GetInvoice(conn,tx,invoiceId);
         if (amount>invoice.Balance) throw new InvalidOperationException($"Pembayaran melebihi sisa utang {Money.Format(invoice.Balance)}. Muat ulang tagihan.");
         var shift=CashMovement(conn,tx,method,-amount,"Bayar pemasok · "+invoice.Number);
@@ -116,6 +118,7 @@ public sealed class SupplierFinanceRepository
             string.IsNullOrWhiteSpace(note) || note.Trim().Length>1000 || refundMethod is not ("Tunai" or "Transfer" or "Belum diterima"))
             throw new InvalidOperationException("Isi barang retur, alasan (maksimal 1000 karakter), dan metode pengembalian dana.");
         using var conn=Db.Open(); using var tx=conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn,tx);
         var invoice=GetInvoice(conn,tx,invoiceId); var available=GetReturnLines(conn,tx,invoiceId);
         if (expectedBalance.HasValue && invoice.Balance != expectedBalance.Value)
             throw new InvalidOperationException("Saldo tagihan berubah. Tutup dialog dan muat ulang sebelum mengonfirmasi potongan utang/refund.");
@@ -173,10 +176,10 @@ public sealed class SupplierFinanceRepository
 
     public void ReceiveRefund(long invoiceId, long amount, string method, string reference)
     {
-        OperatorSession.RequireOwner();
         if(amount<=0 || method is not ("Tunai" or "Transfer") || reference.Length>200 || (method=="Transfer" && string.IsNullOrWhiteSpace(reference)))
             throw new InvalidOperationException("Isi nominal positif, metode dan referensi transfer.");
         using var c=Db.Open(); using var tx=c.BeginTransaction();
+        OperatorSession.ValidateOwner(c,tx);
         var invoice=GetInvoice(c,tx,invoiceId);
         if(amount>invoice.PendingRefund) throw new InvalidOperationException("Nominal melebihi refund yang belum diterima. Muat ulang tagihan.");
         var shift=CashMovement(c,tx,method,amount,"Refund pemasok · "+invoice.Number);

@@ -1,4 +1,5 @@
 using HeePOS.Models;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -15,6 +16,7 @@ public sealed partial class StockOpnameRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         var id = draft.Id;
         var number = draft.Number;
         if (id == 0)
@@ -61,6 +63,7 @@ public sealed partial class StockOpnameRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         string number;
         using (var cmd = conn.CreateCommand())
         {

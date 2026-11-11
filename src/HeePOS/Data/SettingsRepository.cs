@@ -11,7 +11,8 @@ public sealed class SettingsRepository
     {
         "store.name", "store.address", "store.phone", "tax.enabled", "tax.rate", "tax.included",
         "receipt.profile", "receipt.custom_width_mm", "receipt.footer", "receipt.auto_print", "receipt.logo_path",
-        "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days", "backup.interval_minutes",
+        "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days",
+        "backup.interval_minutes", "backup.encrypt", "member.earn_every", "member.redeem_value",
         "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts"
     };
@@ -27,9 +28,22 @@ public sealed class SettingsRepository
         }
 
         if (!_cache.ContainsKey("install.id"))
-            Set("install.id", Guid.NewGuid().ToString("N"));
+            SeedDefault("install.id", Guid.NewGuid().ToString("N"));
         if (!_cache.ContainsKey("backup.folder"))
-            Set("backup.folder", AppPaths.DefaultBackupFolder);
+            SeedDefault("backup.folder", AppPaths.DefaultBackupFolder);
+    }
+
+    // Defaults are created before any operator can log in and must not pass the
+    // owner-only guard used for operator-initiated configuration changes.
+    private void SeedDefault(string key, string value)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "INSERT INTO settings(key, value) VALUES($k, $v) ON CONFLICT(key) DO NOTHING";
+        cmd.AddParam("$k", key);
+        cmd.AddParam("$v", value);
+        cmd.ExecuteNonQuery();
+        lock (_lock) _cache[key] = value;
     }
 
     public string Get(string key, string fallback = "")
@@ -102,6 +116,8 @@ public sealed class SettingsRepository
             var changedKeys = entries.Where(e => AuditedConfigurationKeys.Contains(e.Key) &&
                 (!snapshot.TryGetValue(e.Key, out var previous) || previous != e.Value))
                 .Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            if (changedKeys.Length > 0)
+                Services.OperatorSession.ValidateOwner(conn, tx);
             if (changedKeys.Contains("backup.folder", StringComparer.OrdinalIgnoreCase))
             {
                 // A schedule for the old destination must not suppress a snapshot at the new one.

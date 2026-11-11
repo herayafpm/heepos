@@ -136,7 +136,9 @@ internal static partial class Program
             Check("File terkunci menggagalkan restore tanpa menghapus database", !result.Success &&
                 File.Exists(AppPaths.DatabasePath) && UpdateService.ComputeSha256(AppPaths.DatabasePath) == hash, result.Message);
         }
-        var childInfo = new System.Diagnostics.ProcessStartInfo("pwsh")
+        var shell = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "pwsh.exe"))
+            ? "pwsh" : "powershell.exe";
+        var childInfo = new System.Diagnostics.ProcessStartInfo(shell)
         { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         childInfo.ArgumentList.Add("-NoProfile"); childInfo.ArgumentList.Add("-Command");
         var lockPath = Path.Combine(AppPaths.DataDirectory, "database-access.lock").Replace("'", "''");

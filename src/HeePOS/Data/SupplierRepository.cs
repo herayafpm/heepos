@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using HeePOS.Models;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -54,6 +55,7 @@ public sealed class SupplierRepository
         var pendingId = supplier.Id;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         using (var check = conn.CreateCommand())
         {
             check.Transaction = tx;
@@ -110,6 +112,7 @@ public sealed class SupplierRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "UPDATE suppliers SET is_active = $a, updated_at = $u WHERE id = $id";

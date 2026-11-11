@@ -42,6 +42,20 @@ jobs:
         run: dotnet restore HeePOS.slnx --locked-mode --nologo
       - name: Build Release
         run: dotnet build HeePOS.slnx --configuration Release --no-restore --nologo -warnaserror
+      - name: Run xUnit tests with coverage
+        run: pwsh -NoProfile -File tests/RunUnitTests.ps1 -Configuration Release -ResultsDirectory "${{ runner.temp }}/unit-coverage"
+      - name: Publish coverage summary
+        if: always()
+        shell: pwsh
+        run: |
+          $file = Get-ChildItem "${{ runner.temp }}/unit-coverage" -Recurse -Filter coverage.cobertura.xml -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $file) { Write-Output 'Berkas coverage tidak ditemukan.'; exit 0 }
+          [xml]$xml = Get-Content -LiteralPath $file.FullName
+          $line = [math]::Round([double]$xml.coverage.'line-rate' * 100, 2)
+          $branch = [math]::Round([double]$xml.coverage.'branch-rate' * 100, 2)
+          "## Unit test coverage`n`n- Line: $line%`n- Branch: $branch%" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Run smoke tests (STA)
         run: pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -Configuration Release -NoBuild
       - name: Run restore release matrix (synthetic schemas 2-11)

@@ -630,6 +630,7 @@ internal static partial class Program
         var redeemSale = new Sale
         {
             Subtotal = 1_000,
+            ItemDiscountTotal = 5_000,
             Total = 1_000,
             PaidAmount = 1_000,
             MemberId = member.Id,
@@ -866,7 +867,8 @@ internal static partial class Program
         var cash = new CashDrawerRepository();
         var shift = cash.Open(100_000, "Uji", "Laporan retur");
         var sale = sales.CreateSale(new Sale { Subtotal = 22_000, ItemDiscountTotal = 2_000,
-            TransactionDiscount = 2_000, MemberDiscount = 1_000, TaxAmount = 1_900, Total = 20_900,
+            TransactionDiscount = 2_000, MemberDiscount = 1_000, TaxRate = 10,
+            TaxAmount = 1_900, Total = 20_900,
             Items = { new SaleItem { ProductId = product.Id, Name = product.Name, Qty = 2,
                 UnitPrice = 12_000, DiscountAmount = 2_000, LineTotal = 22_000, UnitCost = 5_000 } },
             Payments = { new SalePayment { Method = "Tunai", Amount = 15_000 },

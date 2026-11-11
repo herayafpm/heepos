@@ -14,5 +14,8 @@ installer/output/
 installer/restore-engine/
 installer/build-stage/
 
+# Hasil unit test dan coverage.
+tests/TestResults/
+
 # Artefak uji QRIS berisi data merchant - jangan di-commit.
 qris-uji-*

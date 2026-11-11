@@ -54,12 +54,23 @@ Write-Host "Membuat mesin restore self-contained dari source validator aplikasi.
 dotnet publish (Join-Path $root "tools\PosRestoreTool\PosRestoreTool.csproj") -c Release -r win-x64 --self-contained true -o $restoreDir --nologo -p:RestoreLockedMode=true
 if ($LASTEXITCODE -ne 0) { throw "Publish mesin restore gagal." }
 
+$restoreExe = Join-Path $restoreDir "PosRestoreTool.exe"
+if (Test-Path -LiteralPath $restoreExe) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "tools\SignArtifact.ps1") `
+        -Files $restoreExe -Description "mesin restore HeePOS"
+    if ($LASTEXITCODE -ne 0) { throw "Code signing mesin restore gagal." }
+}
+
 Write-Host "2/2 Membuat installer versi $version..."
 & $iscc "/DMyAppVersion=$version" "/DMyPublishDir=$publishDir" "/DMyRestoreDir=$restoreDir" $iss
 if ($LASTEXITCODE -ne 0) { throw "Pembuatan installer gagal." }
 
 $output = Join-Path $root "installer\output\HeePOS-Setup-$version.exe"
 if (-not (Test-Path $output)) { throw "File installer tidak ditemukan: $output" }
+
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "tools\SignArtifact.ps1") `
+    -Files $output -Description "installer HeePOS"
+if ($LASTEXITCODE -ne 0) { throw "Code signing installer gagal." }
 
 @{ version = [string]$version; publishDir = $publishDir; restoreDir = $restoreDir } |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path (Split-Path $output -Parent) 'build-info.json') -Encoding utf8

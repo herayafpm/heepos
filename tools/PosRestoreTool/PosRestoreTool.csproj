@@ -17,6 +17,7 @@
     <Compile Include="../../src/HeePOS/Data/Db.Retail.cs" Link="Shared/Db.Retail.cs" />
     <Compile Include="../../src/HeePOS/Data/DatabaseAccess.cs" Link="Shared/DatabaseAccess.cs" />
     <Compile Include="../../src/HeePOS/Infrastructure/AppLog.cs" Link="Shared/AppLog.cs" />
+    <Compile Include="../../src/HeePOS/Services/BackupCrypto.cs" Link="Shared/BackupCrypto.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreService.cs" Link="Shared/RestoreService.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreCommand.cs" Link="Shared/RestoreCommand.cs" />
   </ItemGroup>

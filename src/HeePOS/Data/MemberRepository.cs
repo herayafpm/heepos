@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using HeePOS.Models;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -74,6 +75,7 @@ public sealed class MemberRepository
         var pendingCode = member.Code;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
 
         if (!string.IsNullOrWhiteSpace(member.Phone))
         {
@@ -144,6 +146,7 @@ public sealed class MemberRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "UPDATE members SET is_active = $a, updated_at = $u WHERE id = $id";

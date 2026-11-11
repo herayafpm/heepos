@@ -35,7 +35,10 @@ public sealed class RestoreService
             "heepos-validate-" + Guid.NewGuid().ToString("N") + ".db");
         try
         {
-            File.Copy(path, tempPath, true);
+            if (BackupCrypto.IsEncrypted(path))
+                BackupCrypto.DecryptToFile(path, tempPath);
+            else
+                File.Copy(path, tempPath, true);
             return ValidateCore(tempPath);
         }
         catch (Exception ex)
@@ -162,7 +165,10 @@ public sealed class RestoreService
         try
         {
             Directory.CreateDirectory(dataDir);
-            File.Copy(path, tempFile, false);
+            if (BackupCrypto.IsEncrypted(path))
+                BackupCrypto.DecryptToFile(path, tempFile);
+            else
+                File.Copy(path, tempFile, false);
             File.SetAttributes(tempFile, FileAttributes.Normal);
             var validation = ValidateCore(tempFile);
             if (!validation.IsValid) throw new InvalidOperationException(validation.Message);

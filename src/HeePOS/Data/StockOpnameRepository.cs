@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using HeePOS.Models;
+using HeePOS.Services;
 
 namespace HeePOS.Data;
 
@@ -67,6 +68,7 @@ public sealed partial class StockOpnameRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
         var now = Db.Iso(DateTime.Now);
 
         var number = NextNumber(conn, tx);
