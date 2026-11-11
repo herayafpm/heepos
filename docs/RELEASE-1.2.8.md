@@ -65,6 +65,9 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
 - PowerLossTest: 6 pemeriksaan lulus (transaksi belum commit dibatalkan, transaksi commit
   bertahan, integritas database ok) memakai PowerShell 7.
 - 102 pemeriksaan matriks restore skema 2–12 lulus.
+- VM Windows 10 Pro 19045 bersih: install 1.2.7, upgrade 1.2.8, enkripsi SQLCipher,
+  snapshot pra-migrasi, `backup.key` 32 byte, dan uninstall lulus
+  (detail: `docs/VM-TEST-1.2.8.md`).
 - Helper `PosRestoreTool` 1.2.8.0 dan aplikasi 1.2.8.0 memuat `e_sqlcipher.dll`.
 - Pipeline signing diuji dengan sertifikat uji self-signed; paket standar `NotSigned`.
 - Manifest pembaruan `update.json`/`update.json.sig` tidak dibuat karena kunci privat
@@ -72,9 +75,13 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
 
 ## Keterbatasan
 
-- Instalasi/upgrade/restore/uninstall VM bersih, printer/scanner fisik, QRIS dua bank,
-  simulasi listrik mati hardware, dan volume >100.000 transaksi belum dijalankan.
+- Instalasi, upgrade 1.2.7 → 1.2.8, migrasi SQLCipher, snapshot, dan uninstall sudah
+  diuji pada VM Windows 10 Pro 19045 bersih (lihat `docs/VM-TEST-1.2.8.md`).
+  Restore lintas mesin, printer/scanner fisik, QRIS dua bank, simulasi listrik mati
+  hardware, dan volume >100.000 transaksi belum dijalankan.
 - Halaman Kunci Backup installer dan tombol PDF belum diuji klik-through pada mesin bersih.
+- Uninstaller meminta UAC/publisher “Unknown” di VM uji meski instalasi per-user;
+  perlu diperiksa atau dihilangkan lewat code signing/manifest.
 - ACL kunci sudah diperketat saat dibuat/disalin, tetapi rotasi/escrow belum diterapkan;
   kunci hilang bersifat permanen.
 - Mode Berat mengasumsikan stok/harga produk dalam gram. Mode Harga mengurangi stok satu unit.
