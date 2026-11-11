@@ -8,6 +8,10 @@ $PublishDir = (Resolve-Path $PublishDir).Path
 $temp = Join-Path $env:TEMP ("heepos-powerloss-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $temp -Force | Out-Null
 $pwshExe = Join-Path $PSHOME "pwsh.exe"
+if (-not (Test-Path -LiteralPath $pwshExe)) {
+    $command = Get-Command pwsh.exe -ErrorAction SilentlyContinue
+    $pwshExe = if ($command) { $command.Source } else { (Get-Process -Id $PID).Path }
+}
 $failures = 0
 
 function Check([string]$name, [bool]$ok, [string]$detail) {

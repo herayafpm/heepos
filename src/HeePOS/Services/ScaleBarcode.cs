@@ -14,7 +14,7 @@ public sealed record ScaleBarcodeData(string Plu, long Value, bool IsWeight, str
 /// </summary>
 public static class ScaleBarcode
 {
-    public const int ValueDigits = 5;
+    public const int DefaultValueDigits = 5;
 
     public static bool TryParse(string? text, SettingsRepository settings, out ScaleBarcodeData data)
     {
@@ -29,11 +29,13 @@ public static class ScaleBarcode
         if (prefix.Length is < 1 or > 3 || !prefix.All(char.IsDigit) || !raw.StartsWith(prefix, StringComparison.Ordinal))
             return false;
 
-        var pluLength = raw.Length - prefix.Length - ValueDigits - 1;
+        var valueDigits = int.TryParse(settings.Get("scale.value_digits", "5"), out var configured) &&
+            configured is >= 4 and <= 6 ? configured : DefaultValueDigits;
+        var pluLength = raw.Length - prefix.Length - valueDigits - 1;
         if (pluLength < 1) return false;
 
         var plu = raw.Substring(prefix.Length, pluLength);
-        if (!long.TryParse(raw.AsSpan(prefix.Length + pluLength, ValueDigits), out var value) || value <= 0)
+        if (!long.TryParse(raw.AsSpan(prefix.Length + pluLength, valueDigits), out var value) || value <= 0)
             return false;
 
         var mode = (settings.Get("scale.mode", "price") ?? "price").Trim().ToLowerInvariant();

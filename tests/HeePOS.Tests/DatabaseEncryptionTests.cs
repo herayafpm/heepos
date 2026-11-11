@@ -64,6 +64,32 @@ public sealed class DatabaseEncryptionTests
     }
 
     [Fact]
+    public void Exports_plaintext_schema_11_for_rollback()
+    {
+        var path = Path.Combine(TestBootstrap.DataDirectory, "rollback-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            Db.ExportPlaintextDatabase(path, schemaVersion: 11);
+            Assert.True(Db.IsPlaintextSqliteFile(path));
+
+            using var plain = new SqliteConnection(Db.BuildConnectionString(path));
+            plain.Open();
+            using var cmd = plain.CreateCommand();
+            cmd.CommandText = "PRAGMA user_version";
+            Assert.Equal(11, Convert.ToInt32(cmd.ExecuteScalar()));
+            cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('products') WHERE name='scale_plu'";
+            Assert.Equal(0, Convert.ToInt32(cmd.ExecuteScalar()));
+            cmd.CommandText = "SELECT COUNT(*) FROM products";
+            _ = cmd.ExecuteScalar();
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+                if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void Rekey_moves_a_database_to_another_key_and_validates_with_key_file()
     {
         var path = Path.Combine(TestBootstrap.DataDirectory, "rekey-" + Guid.NewGuid().ToString("N") + ".db");

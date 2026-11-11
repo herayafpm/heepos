@@ -89,6 +89,31 @@ public sealed class BackupEncryptionTests
     }
 
     [Fact]
+    public void Backup_automatically_encrypts_previous_plaintext_backups()
+    {
+        var settings = new SettingsRepository();
+        var folder = Path.Combine(TestBootstrap.DataDirectory, "auto-legacy-" + Guid.NewGuid().ToString("N"));
+        settings.SetMany([
+            ("backup.folder", folder),
+            ("backup.quota_gb", 1),
+            ("backup.retention_enabled", false),
+            ("backup.encrypt", false),
+            ("backup.auto_encrypt_legacy", true),
+            ("backup.last_date", "")
+        ]);
+        var service = new BackupService(settings);
+        Assert.True(service.BackupNow().Success);
+        var legacy = Assert.Single(Directory.GetFiles(folder, "pos-*.db"));
+        Assert.False(BackupCrypto.IsEncrypted(legacy));
+
+        settings.Set("backup.encrypt", true);
+        var second = service.BackupNow();
+        Assert.True(second.Success, second.Message);
+        Assert.True(BackupCrypto.IsEncrypted(legacy));
+        Assert.Contains("otomatis dienkripsi", second.Message);
+    }
+
+    [Fact]
     public void Encryption_can_be_disabled_for_legacy_compatibility()
     {
         var settings = new SettingsRepository();

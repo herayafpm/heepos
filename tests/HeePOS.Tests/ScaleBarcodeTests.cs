@@ -18,7 +18,8 @@ public sealed class ScaleBarcodeTests
         var barcode = Ean13("2" + "000123" + "01250");
         try
         {
-            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price")]);
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
             Assert.True(ScaleBarcode.TryParse(barcode, settings, out var price));
             Assert.Equal("000123", price.Plu);
             Assert.Equal(1_250, price.Value);
@@ -31,7 +32,31 @@ public sealed class ScaleBarcodeTests
         }
         finally
         {
-            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price")]);
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, "2", "0001234", "1250", "0001234", 1_250)]
+    [InlineData(6, "2", "00123", "012500", "00123", 12_500)]
+    public void Supports_configurable_value_digits(int digits, string prefix, string plu,
+        string value, string expectedPlu, long expectedValue)
+    {
+        var settings = new SettingsRepository();
+        settings.SetMany([("scale.enabled", true), ("scale.prefix", prefix),
+            ("scale.mode", "price"), ("scale.value_digits", digits)]);
+        try
+        {
+            var barcode = Ean13(prefix + plu + value);
+            Assert.True(ScaleBarcode.TryParse(barcode, settings, out var parsed));
+            Assert.Equal(expectedPlu, parsed.Plu);
+            Assert.Equal(expectedValue, parsed.Value);
+        }
+        finally
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
         }
     }
 
@@ -52,7 +77,8 @@ public sealed class ScaleBarcodeTests
         }
         finally
         {
-            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price")]);
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
         }
     }
 
@@ -75,7 +101,8 @@ public sealed class ScaleBarcodeTests
 
         try
         {
-            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "weight")]);
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "weight"), ("scale.value_digits", 5)]);
             var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
             var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
                 new MemberRepository(), new CashDrawerRepository());
@@ -89,7 +116,8 @@ public sealed class ScaleBarcodeTests
         }
         finally
         {
-            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price")]);
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
         }
     }
 

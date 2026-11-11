@@ -22,7 +22,11 @@ if (-not $NoBuild) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 $testBin = Join-Path $PSScriptRoot "SmokeTest/bin/$Configuration/net10.0-windows"
-$desktopRoot = Join-Path $env:ProgramFiles 'dotnet/shared/Microsoft.WindowsDesktop.App'
+$desktopRoot = $null
+$runtimeLine = & dotnet --list-runtimes 2>$null |
+    Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 10\.' } | Select-Object -First 1
+if ($runtimeLine -match '\[(.+)\]$') { $desktopRoot = $Matches[1] }
+if (-not $desktopRoot) { $desktopRoot = Join-Path $env:ProgramFiles 'dotnet/shared/Microsoft.WindowsDesktop.App' }
 $desktop = Get-ChildItem $desktopRoot -Directory | Where-Object Name -Like '10.*' |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (-not $desktop) { throw '.NET 10 Windows Desktop runtime tidak ditemukan.' }

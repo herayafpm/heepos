@@ -58,6 +58,9 @@
                                         <TextBlock Text="Prefix barcode" Style="{StaticResource FieldLabelText}" />
                                         <TextBox MaxLength="3" Text="{Binding ScalePrefix, UpdateSourceTrigger=PropertyChanged}"
                                                  infra:Placeholder.Text="2" />
+                                        <TextBlock Text="Digit nilai (4-6)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                        <TextBox MaxLength="1" Text="{Binding ScaleValueDigits, UpdateSourceTrigger=PropertyChanged}"
+                                                 infra:Placeholder.Text="5" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Nilai yang dicetak timbangan" Style="{StaticResource FieldLabelText}" />
@@ -314,6 +317,8 @@
                                     <TextBlock Text="15-1440 menit; 60 = 1 jam, 1440 = 24 jam. Simpan untuk menerapkan jadwal baru."
                                                Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
+                                <CheckBox Content="Enkripsi otomatis backup lama saat backup berikutnya"
+                                          IsChecked="{Binding AutoEncryptLegacy}" Margin="0,12,0,0" />
                                 <WrapPanel Margin="0,14,0,0">
                                     <Button Content="Simpan Pengaturan Backup" Command="{Binding SaveBackupSettingsCommand}" Margin="0,0,8,8" />
                                     <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,8,8" />
@@ -423,11 +428,13 @@
                         <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
                             <StackPanel>
                                 <TextBlock Text="PEMELIHARAAN" Style="{StaticResource SectionTitleText}" />
-                                <TextBlock Text="Periksa integritas file database. Jika ada masalah, segera backup dan pulihkan dari backup terakhir yang valid."
+                                <TextBlock Text="Periksa integritas file database. Jika ada masalah, segera backup dan pulihkan dari backup terakhir yang valid. Ekspor Plaintext menghasilkan database tanpa enkripsi (skema 11) khusus rollback ke 1.2.7; simpan dan hapus dengan hati-hati."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" />
                                 <WrapPanel Margin="0,10,0,0">
                                     <Button Content="Periksa Database" Style="{StaticResource PrimaryButton}"
                                             Command="{Binding CheckDatabaseCommand}" Margin="0,0,6,6" />
+                                    <Button Content="Ekspor Plaintext (rollback)"
+                                            Command="{Binding ExportPlaintextCommand}" Margin="0,0,6,6" />
                                     <Button Content="Buka Folder Log" Command="{Binding OpenLogFolderCommand}"
                                             Margin="0,0,6,6" />
                                 </WrapPanel>

@@ -48,11 +48,13 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private string _status = "";
     private bool _pinEnabled;
     private bool _backupRetentionEnabled;
+    private bool _autoEncryptLegacy = true;
     private string _backupRetentionDays = "30";
     private string _receiptLogoPath = "";
     private bool _scaleEnabled = true;
     private string _scalePrefix = "2";
     private string _scaleMode = "price";
+    private string _scaleValueDigits = "5";
     private string _databaseCheckStatus = "";
     private string _updateSource = "";
     private bool _updateAutoCheck = true;
@@ -95,6 +97,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         SupportResetCommand = new RelayCommand(SupportReset);
         ChangeTotpCommand = new RelayCommand(ChangeTotp, () => PinEnabled);
         OpenDataFolderCommand = new RelayCommand(OpenDataFolder);
+        ExportPlaintextCommand = new RelayCommand(ExportPlaintext);
         ChooseReceiptLogoCommand = new RelayCommand(ChooseReceiptLogo);
         RemoveReceiptLogoCommand = new RelayCommand(RemoveReceiptLogo);
         RefreshAuditCommand = new RelayCommand(RefreshAuditLogs);
@@ -133,6 +136,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand SupportResetCommand { get; }
     public RelayCommand ChangeTotpCommand { get; }
     public RelayCommand OpenDataFolderCommand { get; }
+    public RelayCommand ExportPlaintextCommand { get; }
     public RelayCommand ChooseReceiptLogoCommand { get; }
     public RelayCommand RemoveReceiptLogoCommand { get; }
     public RelayCommand RefreshAuditCommand { get; }
@@ -151,6 +155,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public bool ScaleEnabled { get => _scaleEnabled; set => Set(ref _scaleEnabled, value); }
     public string ScalePrefix { get => _scalePrefix; set => Set(ref _scalePrefix, value); }
     public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
+    public string ScaleValueDigits { get => _scaleValueDigits; set => Set(ref _scaleValueDigits, value); }
     public bool TaxEnabled { get => _taxEnabled; set => Set(ref _taxEnabled, value); }
     public string TaxRate { get => _taxRate; set => Set(ref _taxRate, value); }
     public bool TaxIncluded { get => _taxIncluded; set => Set(ref _taxIncluded, value); }
@@ -163,6 +168,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public string BackupIntervalMinutes { get => _backupIntervalMinutes; set => Set(ref _backupIntervalMinutes, value); }
     public string BackupUsage { get => _backupUsage; set => Set(ref _backupUsage, value); }
     public bool BackupRetentionEnabled { get => _backupRetentionEnabled; set => Set(ref _backupRetentionEnabled, value); }
+    public bool AutoEncryptLegacy { get => _autoEncryptLegacy; set => Set(ref _autoEncryptLegacy, value); }
     public string BackupRetentionDays { get => _backupRetentionDays; set => Set(ref _backupRetentionDays, value); }
 
     public string ReceiptLogoPath
@@ -254,6 +260,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         ScaleEnabled = _settings.GetBool("scale.enabled", true);
         ScalePrefix = _settings.Get("scale.prefix", "2");
         ScaleMode = _settings.Get("scale.mode", "price");
+        ScaleValueDigits = _settings.Get("scale.value_digits", "5");
         TaxEnabled = _settings.TaxEnabled;
         TaxRate = _settings.TaxRate.ToString("0.##");
         TaxIncluded = _settings.TaxIncluded;
@@ -265,6 +272,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         BackupQuota = _settings.BackupQuotaGb.ToString();
         BackupIntervalMinutes = _settings.BackupIntervalMinutes.ToString();
         BackupRetentionEnabled = _settings.BackupRetentionEnabled;
+        AutoEncryptLegacy = !bool.TryParse(_settings.Get("backup.auto_encrypt_legacy", "true"), out var autoLegacy) || autoLegacy;
         BackupRetentionDays = _settings.BackupRetentionDays.ToString();
         ReceiptLogoPath = _settings.ReceiptLogoPath;
         CashEnabled = _settings.CashEnabled;
@@ -330,8 +338,11 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
                 throw new InvalidOperationException("Prefix timbangan harus 1-3 digit angka.");
             if (ScaleMode is not ("price" or "weight"))
                 throw new InvalidOperationException("Mode timbangan harus Harga atau Berat.");
+            if (!int.TryParse(ScaleValueDigits, out var valueDigits) || valueDigits is < 4 or > 6)
+                throw new InvalidOperationException("Digit nilai timbangan harus 4 sampai 6.");
             _settings.SetMany([("scale.enabled", ScaleEnabled), ("scale.prefix", prefix),
-                ("scale.mode", ScaleMode)], "Pengaturan timbangan diperbarui");
+                ("scale.mode", ScaleMode), ("scale.value_digits", valueDigits)],
+                "Pengaturan timbangan diperbarui");
             Status = "Pengaturan timbangan disimpan.";
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Pengaturan Timbangan"); }
@@ -514,6 +525,26 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         catch (Exception ex) { _dialogs.Error(ex.Message, "Enkripsi Backup Lama"); }
     }
 
+    private void ExportPlaintext()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.Confirm("Ekspor database TANPA enkripsi (skema 11) untuk rollback ke HeePOS 1.2.7?\n\n" +
+                "File hasil ekspor tidak terenkripsi. Simpan di tempat aman dan hapus setelah digunakan.",
+                "Ekspor Database Plaintext"))
+            return;
+        var path = _dialogs.SaveFile("SQLite database (*.db)|*.db",
+            $"pos-plaintext-{DateTime.Today:yyyyMMdd}.db", "Ekspor Database Plaintext");
+        if (path is null) return;
+        try
+        {
+            Db.ExportPlaintextDatabase(path, schemaVersion: 11);
+            _dialogs.Info("Database plaintext skema 11 disimpan:\n" + path +
+                "\n\nFile ini dapat dibuka oleh HeePOS 1.2.7. Jaga kerahasiaannya.",
+                "Ekspor Database Plaintext");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Ekspor Database Plaintext"); }
+    }
+
     private void ExportBackupKey()
     {
         if (!_dialogs.RequireOwner()) return;
@@ -566,7 +597,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             interval is < BackupSchedule.MinIntervalMinutes or > BackupSchedule.MaxIntervalMinutes)
             throw new InvalidOperationException("Interval backup harus 15 sampai 1440 menit.");
         _settings.SetMany([("backup.folder", BackupFolder.Trim()), ("backup.interval_minutes", interval), ("backup.quota_gb", quota),
-            ("backup.retention_enabled", BackupRetentionEnabled), ("backup.retention_days", days)],
+            ("backup.retention_enabled", BackupRetentionEnabled), ("backup.retention_days", days),
+            ("backup.auto_encrypt_legacy", AutoEncryptLegacy)],
             "Pengaturan backup diperbarui");
     }
 

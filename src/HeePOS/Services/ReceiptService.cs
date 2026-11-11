@@ -137,11 +137,7 @@ public sealed class ReceiptService
     }
 
     public void SaveReportPdf(string title, string body, string path)
-    {
-        var profile = new ReceiptProfile(793.7, 1122.5, 48, 11, "Segoe UI", true, 210);
-        var document = BuildReportDocument(title, body, profile);
-        PdfExportService.Save(document, profile.WidthDip, profile.HeightDip, path, title);
-    }
+        => PdfExportService.SaveText(title, body, path);
 
     public FlowDocument BuildDocument(Sale sale, ReceiptProfile? customProfile = null, bool reprint = false)
     {

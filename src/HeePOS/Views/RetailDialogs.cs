@@ -67,8 +67,10 @@ internal static class RetailDialogs
         d.Hint("Penjualan aktif berdasarkan tanggal transaksi. Penjualan bersih setelah retur pada tanggal retur. Transaksi sebelum akun operator dibuat ditampilkan sebagai Belum tercatat.");
         d.Action("Lihat / cetak",()=>{
             if(from.SelectedDate is null||to.SelectedDate is null||to.SelectedDate<from.SelectedDate)throw new InvalidOperationException("Periode tidak valid.");
-            var body=BackgroundOperationWindow.Run(d,"Memuat Laporan",(_,cancellation)=>new BusinessReportRepository().Load(from.SelectedDate.Value,to.SelectedDate.Value,true,cancellation));var preview=new TradingDialog("Ringkasan per kasir",700,540){Owner=d};preview.Field("Ringkasan",new TextBox{Text=body,IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-            preview.Action("Cetak / PDF",()=>new ReceiptService(new SettingsRepository()).PrintReport("Penjualan per kasir",body));preview.ShowDialog();
+            var body=BackgroundOperationWindow.Run(d,"Memuat Laporan",(_,cancellation)=>new BusinessReportRepository().Load(from.SelectedDate.Value,to.SelectedDate.Value,true,cancellation));
+            new TextReportWindow("Ringkasan per kasir", body,
+                () => new ReceiptService(new SettingsRepository()).PrintReport("Penjualan per kasir", body))
+                { Owner = d }.ShowDialog();
         });d.ShowDialog();
     }
     private static ComboBox ProductPicker(TradingDialog d)

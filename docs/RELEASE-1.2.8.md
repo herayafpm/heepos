@@ -8,8 +8,8 @@ barcode timbangan EAN-13, dan ekspor PDF langsung.
 ## Paket
 
 - `installer/output/HeePOS-Setup-1.2.8.exe`
-- Ukuran: 76.457.541 byte (72,9 MiB)
-- SHA256: `439aec6f5434a73fd77d823aff27318efbdb4a42a1a0a7e6787d8e3e3597604c`
+- Ukuran: 76.471.458 byte (72,9 MiB)
+- SHA256: `c2fc5c95687a0f7740dd6dafe27fd48dd617404cdb9058c977b2f52ec61a8483`
 - Self-contained Windows x64, installer per pengguna.
 - Versi aplikasi, helper restore, dan installer: 1.2.8.0.
 - Skema database: 12.
@@ -32,13 +32,14 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
   `HEEPOS_SQLITE_SYNCHRONOUS`.
 - **Kehilangan `backup.key` berarti database utama dan backup terenkripsi tidak dapat dibuka.**
   Ekspor kunci tersedia di Pengaturan → Backup. Saat dibuat/disalin, ACL kunci dibatasi ke
-  pengguna aktif (pewarisan dimatikan).
+  pengguna aktif (pewarisan dimatikan). Untuk rollback ke 1.2.7, gunakan
+  **Pengaturan → Data → Ekspor Plaintext (rollback)**; file hasil ekspor tidak terenkripsi.
 
 ### Barcode timbangan
 
 - Format EAN-13: prefix + PLU + 5 digit nilai + check digit.
-- Prefix (1–3 digit), aktif/nonaktif, dan mode **Harga** atau **Berat (gram)** diatur di
-  Pengaturan → Toko.
+- Prefix (1–3 digit), digit nilai (4–6), aktif/nonaktif, dan mode **Harga** atau
+  **Berat (gram)** diatur di Pengaturan → Toko.
 - PLU unik per produk di editor produk (skema 12) dan kolom `PLU` pada impor Excel. Barcode
   yang tidak cocok dengan PLU tetap diproses sebagai barcode biasa.
 - Mode Berat memakai satuan dasar gram dan harga jual per gram; mode Harga menambahkan satu
@@ -51,14 +52,18 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
 - Tombol **Simpan PDF** tersedia di laporan penjualan, jendela laporan teks (PO, opname,
   kerugian stok, keuangan pemasok), tombol PO/opname/X-Z, struk dari Riwayat, dan dialog
   pembayaran. Helper `SaveReceiptPdf`/`SaveReportPdf` dipakai bersama.
-- PDF berbasis gambar: tampilan konsisten, tetapi teks tidak dapat dipilih/dicari.
+- Laporan teks memakai PDF teks yang dapat dipilih/dicari. Struk tetap PDF berbasis gambar
+  agar layout termal konsisten.
 
 ## Verifikasi lokal
 
 - Locked restore dan build Release: 0 warning, 0 error.
-- 62 unit test xUnit lulus (termasuk SQLCipher, rekey, migrasi plaintext, barcode timbangan,
-  impor PLU Excel, PDF, backup berlapis); coverage line 23,89% / branch 16,06%.
-- 578 pemeriksaan smoke lulus dengan database SQLCipher.
+- 67 unit test xUnit lulus (termasuk SQLCipher, rekey, migrasi plaintext, barcode timbangan,
+  impor PLU Excel, PDF teks/gambar, ekspor plaintext rollback, backup berlapis); coverage
+  line 24,42% / branch 16,56%.
+- 578 pemeriksaan smoke lulus dengan database SQLCipher, termasuk runner STA FromMemory.
+- PowerLossTest: 6 pemeriksaan lulus (transaksi belum commit dibatalkan, transaksi commit
+  bertahan, integritas database ok) memakai PowerShell 7.
 - 102 pemeriksaan matriks restore skema 2–12 lulus.
 - Helper `PosRestoreTool` 1.2.8.0 dan aplikasi 1.2.8.0 memuat `e_sqlcipher.dll`.
 - Pipeline signing diuji dengan sertifikat uji self-signed; paket standar `NotSigned`.

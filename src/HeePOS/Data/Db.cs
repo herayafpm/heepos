@@ -244,6 +244,60 @@ public static partial class Db
         }
     }
 
+    /// <summary>
+    /// Export a plaintext copy for rollback/inspection. When schemaVersion is 11
+    /// the scale_plu column/index is removed so a 1.2.7 binary can open it.
+    /// The resulting file is NOT encrypted; store it securely.
+    /// </summary>
+    public static void ExportPlaintextDatabase(string targetPath, int? schemaVersion = null)
+    {
+        if (string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(AppPaths.DatabasePath),
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Jangan mengekspor plaintext ke file database aktif.");
+        var temp = targetPath + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var source = Open())
+            using (var export = source.CreateCommand())
+            {
+                export.CommandText =
+                    $"ATTACH DATABASE '{EscapeSql(temp)}' AS plaintext KEY ''; " +
+                    "SELECT sqlcipher_export('plaintext'); DETACH DATABASE plaintext;";
+                export.ExecuteNonQuery();
+            }
+
+            if (schemaVersion.HasValue)
+            {
+                using var plaintext = new SqliteConnection(BuildConnectionString(temp));
+                plaintext.Open();
+                using var adjust = plaintext.CreateCommand();
+                if (schemaVersion.Value == 11)
+                {
+                    adjust.CommandText = """
+                        DROP INDEX IF EXISTS ix_products_scale_plu;
+                        ALTER TABLE products DROP COLUMN scale_plu;
+                        PRAGMA user_version = 11;
+                        """;
+                }
+                else
+                {
+                    adjust.CommandText = $"PRAGMA user_version = {schemaVersion.Value}";
+                }
+                adjust.ExecuteNonQuery();
+                using var integrity = plaintext.CreateCommand();
+                integrity.CommandText = "PRAGMA integrity_check";
+                if (!string.Equals(integrity.ExecuteScalar()?.ToString(), "ok", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Hasil ekspor plaintext tidak lolos pemeriksaan integritas.");
+            }
+
+            File.Move(temp, targetPath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+    }
+
     /// <summary>Re-encrypt an existing SQLCipher database with a new passphrase.</summary>
     public static void RekeyDatabaseFile(string path, string oldKeySql, string newKeySql)
     {

@@ -6,10 +6,13 @@ Kandidat uji skema 12. Database utama kini dienkripsi SQLCipher dengan kunci `ba
 
 - Database utama dienkripsi SQLCipher 4 (AES-256). Database plaintext lama dimigrasikan otomatis dengan backup `pos-sebelum-enkripsi-*.db`; restore lintas komputer melakukan rekey ke kunci lokal. Tanpa `backup.key`, database tidak dapat dibuka.
 - Skema 12 menambah PLU timbangan unik per produk. Barcode EAN-13 prefix + PLU + 5 digit nilai + check digit dapat berisi harga atau berat gram; mode, prefix, dan aktif/nonaktif diatur di Pengaturan → Toko.
-- Ekspor PDF langsung untuk laporan penjualan, dokumen laporan, PO, opname, X/Z kas, dan struk tanpa dialog printer Windows, memakai PDFsharp 6.1.1.
+- Ekspor PDF langsung untuk laporan penjualan, dokumen laporan, PO, opname, X/Z kas, dan struk tanpa dialog printer Windows, memakai PDFsharp 6.1.1. Laporan teks kini memakai PDF teks yang dapat dipilih/dicari; struk tetap PDF gambar.
 - Impor Excel menerima kolom `PLU` untuk barcode timbangan; PLU ganda dalam file dilewati dengan pesan.
+- Digit nilai barcode timbangan dapat diatur 4–6 di Pengaturan → Toko.
 - Izin `backup.key` diperketat saat dibuat/disalin: pewarisan ACL dimatikan dan hanya pengguna aktif yang diberi akses baca/tulis.
-- 62 unit test xUnit, 578 smoke, dan 102 matriks restore skema 2–12 lulus; build Release 0 warning/error.
+- Aksi **Ekspor Plaintext (rollback)** menghasilkan database skema 11 tanpa enkripsi untuk kembali ke HeePOS 1.2.7; file harus dijaga dan dihapus setelah dipakai.
+- Backup lama otomatis dienkripsi saat backup berikutnya (dapat dimatikan di Pengaturan → Backup); backup yang tidak valid tidak diubah.
+- 67 unit test xUnit (coverage line 24,42% / branch 16,56%), 578 smoke, dan 102 matriks restore skema 2–12 lulus; build Release 0 warning/error.
 - Paket installer 1.2.8 dibangun dan diverifikasi; Authenticode mengikuti konfigurasi sertifikat.
 
 ## [1.2.7] - 11 November 2026

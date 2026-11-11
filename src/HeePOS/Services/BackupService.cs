@@ -195,6 +195,7 @@ public sealed class BackupService
                 throw new IOException("Ruang disk untuk folder backup hampir habis.");
 
             var encrypt = !bool.TryParse(Read("backup.encrypt", "true"), out var encryptSetting) || encryptSetting;
+            var autoEncryptLegacy = !bool.TryParse(Read("backup.auto_encrypt_legacy", "true"), out var autoSetting) || autoSetting;
             var target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}.db");
             if (File.Exists(target))
                 target = Path.Combine(folder, $"pos-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
@@ -260,6 +261,17 @@ public sealed class BackupService
                 message += $"\n\nPerhatian: ruang backup sudah terpakai {percent:N0}%. Pindahkan backup lama atau tambah kuota.";
             if (encrypt)
                 message += "\nBackup dienkripsi AES-256-GCM. Salin backup.key bersama backup saat memulihkan di komputer lain.";
+            if (autoEncryptLegacy && encrypt)
+            {
+                var legacy = EncryptLegacyBackups();
+                if (legacy.Encrypted > 0)
+                    message += $"\n{legacy.Encrypted:N0} backup lama otomatis dienkripsi.";
+                if (legacy.Failed > 0)
+                {
+                    warning = true;
+                    message += $"\n{legacy.Failed:N0} backup lama tidak valid/gagal dienkripsi; file tidak diubah.";
+                }
+            }
             Audit("backup.success", target + (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
             return new BackupResult { Performed = true, Success = true, Warning = warning, Message = message };
         }
