@@ -59,12 +59,14 @@ public sealed class BackupEncryptionTests
         Assert.True(service.BackupNow().Success);
         var file = Assert.Single(Directory.GetFiles(folder, "pos-*.db"));
         Assert.False(BackupCrypto.IsEncrypted(file));
+        Assert.Equal(1, service.CountLegacyPlaintextBackups());
 
         var first = service.EncryptLegacyBackups();
         Assert.Equal(1, first.Encrypted);
         Assert.Equal(0, first.Failed);
         Assert.True(BackupCrypto.IsEncrypted(file));
         Assert.True(new RestoreService().Validate(file).IsValid);
+        Assert.Equal(0, service.CountLegacyPlaintextBackups());
 
         var second = service.EncryptLegacyBackups();
         Assert.Equal(0, second.Encrypted);

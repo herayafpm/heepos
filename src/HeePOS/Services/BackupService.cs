@@ -66,6 +66,14 @@ public sealed class BackupService
     /// snapshots in the data folder. Each file is validated before and after the
     /// in-place replacement; invalid files are left untouched.
     /// </summary>
+    public int CountLegacyPlaintextBackups()
+    {
+        var options = _settings.GetSnapshot(refresh: true);
+        var folder = options.TryGetValue("backup.folder", out var configured) && !string.IsNullOrWhiteSpace(configured)
+            ? configured : AppPaths.DefaultBackupFolder;
+        return LegacyBackupTargets(folder).Count(path => !BackupCrypto.IsEncrypted(path));
+    }
+
     public BackupEncryptionResult EncryptLegacyBackups()
     {
         lock (BackupLock)
@@ -75,13 +83,7 @@ public sealed class BackupService
                 var options = _settings.GetSnapshot(refresh: true);
                 string Read(string key, string fallback = "") => options.TryGetValue(key, out var value) ? value : fallback;
                 var folder = Read("backup.folder", AppPaths.DefaultBackupFolder);
-                var targets = new List<string>();
-                if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
-                    targets.AddRange(Directory.GetFiles(folder, "pos-*.db")
-                        .Where(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0 && BackupDate(f).HasValue));
-                if (Directory.Exists(AppPaths.DataDirectory))
-                    targets.AddRange(Directory.GetFiles(AppPaths.DataDirectory, "pos-sebelum-update-*.db")
-                        .Where(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0));
+                var targets = LegacyBackupTargets(folder).ToList();
 
                 var encrypted = 0;
                 var skipped = 0;
@@ -132,6 +134,18 @@ public sealed class BackupService
                 };
             }
         }
+    }
+
+    private static IEnumerable<string> LegacyBackupTargets(string folder)
+    {
+        if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+            foreach (var file in Directory.GetFiles(folder, "pos-*.db"))
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0 && BackupDate(file).HasValue)
+                    yield return file;
+        if (Directory.Exists(AppPaths.DataDirectory))
+            foreach (var file in Directory.GetFiles(AppPaths.DataDirectory, "pos-sebelum-update-*.db"))
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0)
+                    yield return file;
     }
 
     private static void ReplaceFile(string source, string destination)

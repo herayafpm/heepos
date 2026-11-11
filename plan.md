@@ -11,10 +11,10 @@ Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.7 / skema 11.
 - [x] Pipeline Authenticode `tools/SignArtifact.ps1` untuk aplikasi, mesin restore dan installer.
 - [x] Proyek unit test xUnit + coverlet (`tests/HeePOS.Tests`, `tests/RunUnitTests.ps1`) dan langkah CI coverage.
 - [x] Restore aplikasi/installer menerima `backup.key` eksplisit; aplikasi dapat mengekspor kunci dan menyimpan kunci sumber bila belum ada.
-- [x] Build Release 0 warning/error; 50 unit test, 578 smoke, dan 95 matriks restore lulus.
+- [x] Build Release 0 warning/error; 54 unit test, 578 smoke, dan 95 matriks restore lulus.
 - [x] Backup pra-migrasi terenkripsi; aksi Enkripsi Backup Lama untuk backup plaintext lama.
 - [x] Guard baca pemilik untuk laporan/riwayat harga/keuangan pemasok dan mutex per folder data.
-- [x] Installer 1.2.7 dibangun (76.017.575 byte, SHA256 `b7d31510…`); app/helper/installer 1.2.7.0, skema 11. Detail: `docs/RELEASE-1.2.7.md`.
+- [x] Installer 1.2.7 dibangun (76.013.142 byte, SHA256 `dbc31d70…`); app/helper/installer 1.2.7.0, skema 11. Detail: `docs/RELEASE-1.2.7.md`.
 - [x] Pipeline signing diuji end-to-end dengan sertifikat uji self-signed pada app/helper/installer; sertifikat dan artefak uji tidak disertakan.
 - [ ] Sertifikat code signing produksi, SmartScreen/SAC, VM bersih dan perangkat toko tetap terbuka.
 

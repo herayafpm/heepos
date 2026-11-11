@@ -11,19 +11,21 @@ coverage, dan pipeline code signing Authenticode.
 ## Paket
 
 - `installer/output/HeePOS-Setup-1.2.7.exe`
-- Ukuran: 76.017.575 byte (72,5 MiB)
-- SHA256: `b7d3151062a69737e9a8eb9b72c7bfba5faa3d24d7d7ae224505d2bf0407425b`
+- Ukuran: 76.013.142 byte (72,5 MiB)
+- SHA256: `dbc31d7038b6b6a656400222fbf98d1f50e7d943e6d269d69cbea5f71243b880`
 - Self-contained Windows x64, installer per pengguna (tanpa hak administrator).
 - Versi aplikasi, helper restore, dan installer: 1.2.7.0.
 - Skema database: 11.
 
 `SHA256SUMS.txt` memuat checksum paket di atas.
 
+Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.7.md](RELEASE-CHECKLIST-1.2.7.md).
+
 ## Verifikasi lokal
 
 - Locked restore dan build Release: 0 warning, 0 error.
-- `tests/HeePOS.Tests`: 50 unit test lulus; coverage Cobertura dihasilkan oleh coverlet
-  (line 11,02%, branch 8,51% untuk seluruh aplikasi termasuk UI WPF).
+- `tests/HeePOS.Tests`: 54 unit test lulus; coverage Cobertura dihasilkan oleh coverlet
+  (line 18,78%, branch 12,29% untuk seluruh aplikasi termasuk UI WPF).
 - Smoke suite: 578 pemeriksaan lulus.
 - Matriks restore sintetis skema 2–11: 95 pemeriksaan lulus.
 - Helper `PosRestoreTool` diuji langsung dengan argumen kelima `backup.key`:

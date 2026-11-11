@@ -35,6 +35,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private string _backupQuota = "";
     private string _backupIntervalMinutes = "1440";
     private string _backupUsage = "";
+    private string _legacyBackupStatus = "";
     private bool _cashEnabled;
     private bool _qrisEnabled;
     private bool _transferEnabled;
@@ -541,11 +542,34 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             "Pengaturan backup diperbarui");
     }
 
+    public string LegacyBackupStatus
+    {
+        get => _legacyBackupStatus;
+        private set
+        {
+            if (_legacyBackupStatus == value) return;
+            _legacyBackupStatus = value;
+            OnPropertyChanged();
+        }
+    }
+
     private void UpdateBackupUsage()
     {
         var usage = _backup.GetUsage();
         BackupUsage = $"{BackupService.FormatSize(usage.UsedBytes)} dari batas " +
                       $"{BackupService.FormatSize(usage.QuotaBytes)} ({usage.Percent:N0}%)";
+        try
+        {
+            var legacy = _backup.CountLegacyPlaintextBackups();
+            LegacyBackupStatus = legacy > 0
+                ? $"{legacy:N0} backup lama belum terenkripsi. Klik Enkripsi Backup Lama."
+                : "";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("backup", "Pemeriksaan backup lama gagal: " + ex.Message);
+            LegacyBackupStatus = "";
+        }
     }
 
     private void SavePayments()
