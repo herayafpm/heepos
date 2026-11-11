@@ -33,8 +33,32 @@ Kesimpulan:
 - Restore ke folder kosong memakai kunci backup sebagai kunci lokal (perilaku yang
   diharapkan untuk komputer baru).
 
+## Restore di atas database yang sudah ada
+
+- Restore kedua ke folder target yang sudah berisi `pos.db` berhasil (exit 0).
+- `backup.key` lokal target tidak berubah.
+- Database lama disimpan di `sebelum-restore-<timestamp>-<id>\pos.db`
+  (380.928 byte pada uji ini) sebelum penggantian atomik.
+
+## Integrasi installer
+
+Installer 1.2.8 dijalankan non-elevated pada host:
+
+```text
+HeePOS-Setup-1.2.8.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  /RESTOREFILE=<backup> /RESTOREKEY=<source-key>
+```
+
+| Skenario | Exit | Hasil |
+|---|---:|---|
+| Backup + kunci benar | 0 | `pos.db` terenkripsi, `backup.key` 32 byte, `restore-info.txt` dibuat |
+| Backup + kunci salah | 1 | Tidak ada folder aplikasi maupun folder data yang dibuat |
+
+Log installer mencatat `The computed authentication tag did not match` dan berhenti
+sebelum tahap instalasi. Ini memvalidasi halaman/parameter **Backup Key** secara
+fungsional, meskipun wizard GUI belum diuji klik-through.
+
 ## Belum tercakup
 
-- Menjalankan `PosRestoreTool.exe` dari paket installer di **VM bersih**.
-- Restore saat database target sudah berisi data (uji rollback dan backup pra-restore).
-- Halaman **Backup Key** installer dan skenario kunci hilang di mesin fisik.
+- Restore dari paket installer di **VM Windows bersih** (host sudah diuji).
+- Halaman Backup Key wizard klik-through dan skenario kunci hilang di mesin fisik.

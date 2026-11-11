@@ -13,7 +13,7 @@ Kandidat uji skema 12. Database utama kini dienkripsi SQLCipher dengan kunci `ba
 - Aksi **Ekspor Plaintext (rollback)** menghasilkan database skema 11 tanpa enkripsi untuk kembali ke HeePOS 1.2.7; file harus dijaga dan dihapus setelah dipakai.
 - Backup lama otomatis dienkripsi saat backup berikutnya (dapat dimatikan di Pengaturan → Backup); backup yang tidak valid tidak diubah.
 - Uji VM Windows 10 Pro 19045 bersih: install 1.2.7, upgrade 1.2.8, enkripsi SQLCipher, snapshot pra-migrasi, `backup.key`, dan uninstall lulus; install/uninstall per-user non-elevated di host juga lulus tanpa UAC.
-- Uji `PosRestoreTool.exe` self-contained: validasi kunci benar/salah/hilang, restore ke target kosong, dan rekey ke kunci lokal target lulus.
+- Uji `PosRestoreTool.exe` self-contained: validasi kunci benar/salah/hilang, restore ke target kosong, rekey ke kunci lokal target, restore di atas database lama dengan cadangan `sebelum-restore-*`, dan integrasi installer `/RESTOREFILE`/`/RESTOREKEY` lulus.
 - 67 unit test xUnit (coverage line 24,42% / branch 16,56%), 578 smoke, dan 102 matriks restore skema 2–12 lulus; build Release 0 warning/error.
 - Paket installer 1.2.8 dibangun dan diverifikasi; Authenticode mengikuti konfigurasi sertifikat.
 

@@ -69,8 +69,11 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
   snapshot pra-migrasi, `backup.key` 32 byte, dan uninstall lulus
   (detail: `docs/VM-TEST-1.2.8.md`).
 - `PosRestoreTool.exe` self-contained: validasi kunci benar/salah/hilang, restore ke
-  target kosong, restore dengan kunci lokal berbeda (rekey), dan penolakan tanpa
-  meninggalkan database target lulus (detail: `docs/RESTORE-TEST-1.2.8.md`).
+  target kosong, restore dengan kunci lokal berbeda (rekey), restore di atas database
+  lama dengan cadangan `sebelum-restore-*`, dan penolakan tanpa meninggalkan database
+  target lulus (detail: `docs/RESTORE-TEST-1.2.8.md`).
+- Integrasi installer `/RESTOREFILE` + `/RESTOREKEY` non-elevated: kunci benar berhasil;
+  kunci salah exit 1 tanpa membuat folder aplikasi/data.
 - Helper `PosRestoreTool` 1.2.8.0 dan aplikasi 1.2.8.0 memuat `e_sqlcipher.dll`.
 - Pipeline signing diuji dengan sertifikat uji self-signed; paket standar `NotSigned`.
 - Manifest pembaruan `update.json`/`update.json.sig` tidak dibuat karena kunci privat
