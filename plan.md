@@ -11,7 +11,7 @@ Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 - [x] Tes navigasi per peran, shell host, opname bertahap, batas keranjang, dan pencarian PO.
 - [x] Dokumentasi drift diperbaiki (README skema 11, refund tertunda, label CI) dan catatan rilis/checklist 1.2.6 ditambahkan.
 - [x] Build Release 0 warning/error; 574 smoke + 95 matriks restore + 6 layout + 6 simulasi proses mati lulus.
-- [x] Installer 1.2.6 dibangun ulang dari commit `a8260bd`; verifikasi paket 20 pemeriksaan lulus. Authenticode tetap NotSigned.
+- [x] Installer 1.2.6 dibangun ulang dari commit `82acd42`; verifikasi paket 20 pemeriksaan lulus. Authenticode tetap NotSigned.
 
 ## Observabilitas, otorisasi, navigasi dan setting
 

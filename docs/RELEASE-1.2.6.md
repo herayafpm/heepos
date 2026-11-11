@@ -9,15 +9,15 @@ saran belanja menjadi draf PO.
 
 ## Paket yang tersedia
 
-- `installer/output/HeePOS-Setup-1.2.6.exe`, self-contained Windows x64, 76.017.916 byte
+- `installer/output/HeePOS-Setup-1.2.6.exe`, self-contained Windows x64, 76.011.069 byte
   (sekitar 72,5 MiB).
-- SHA256: `c8d92a3f91d2d1b2d1c3c2cbe38323ca2ef3b751b4a9441d883c9c06c7e7956b`.
+- SHA256: `59095ac8e19220aa512a987aa8cd862984d2bf4fc3cbb7e6a9c462baec8e4750`.
 - AppInfo, aplikasi, helper restore, dan installer memakai versi 1.2.6; aplikasi/helper
   memakai skema 11.
 - `installer/output/update.json` dan `update.json.sig` memakai manifest bertanda tangan
   dengan public key embedded.
 - Verifikasi paket: 20 pemeriksaan lulus (`installer/output/verification-1.2.6.json`).
-- Dibangun dari commit `a8260bd`; Authenticode masih **NotSigned**.
+- Dibangun dari commit `82acd42`; Authenticode masih **NotSigned**.
 
 ## Isi paket
 
@@ -34,7 +34,7 @@ Paket ini memuat perubahan pada bagian `[Belum dirilis]` di `CHANGELOG.md`:
 - Saran belanja melewati baris yang sudah tidak memenuhi kriteria.
 - Aksi sidebar (Ganti Operator, Kelola Akun, Label Harga, Harga Grosir) memakai command.
 
-Paket ini dibangun dari seluruh source pada commit `a8260bd`.
+Paket ini dibangun dari seluruh source pada commit `82acd42`.
 
 ## Verifikasi lokal source terbaru
 

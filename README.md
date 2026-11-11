@@ -1,6 +1,6 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun ulang dari commit `a8260bd` dan verifikasi paket (20 pemeriksaan) lulus. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
+Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun ulang dari commit `82acd42` dan verifikasi paket (20 pemeriksaan) lulus. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
 
 **Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **574 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, pencarian PO, serta command sidebar) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
