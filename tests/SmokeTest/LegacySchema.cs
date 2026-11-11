@@ -56,7 +56,8 @@ internal static class LegacySchema
 
         using (var attach = connection.CreateCommand())
         {
-            attach.CommandText = "ATTACH DATABASE $path AS src";
+            var key = Db.IsPlaintextSqliteFile(sourcePath) ? "" : " KEY \"" + Db.DatabaseKeySql + "\"";
+            attach.CommandText = "ATTACH DATABASE $path AS src" + key;
             attach.Parameters.AddWithValue("$path", sourcePath);
             attach.ExecuteNonQuery();
         }

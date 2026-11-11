@@ -206,10 +206,8 @@ public sealed class BackupService
                 : target + ".partial-" + Guid.NewGuid().ToString("N");
             var snapshotUtc = _clock.GetUtcNow();
             using (var source = Db.Open())
-            using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
-                { DataSource = staging, Pooling = false }.ToString()))
+            using (var destination = Db.OpenKeyed(staging, Db.DatabaseKeySql!, create: true))
             {
-                destination.Open();
                 source.BackupDatabase(destination);
             }
             var validation = new RestoreService().Validate(staging);

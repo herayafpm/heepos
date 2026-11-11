@@ -13,6 +13,7 @@ public sealed class SettingsRepository
         "receipt.profile", "receipt.custom_width_mm", "receipt.footer", "receipt.auto_print", "receipt.logo_path",
         "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days",
         "backup.interval_minutes", "backup.encrypt", "member.earn_every", "member.redeem_value",
+        "scale.enabled", "scale.prefix", "scale.mode",
         "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts"
     };

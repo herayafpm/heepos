@@ -51,8 +51,8 @@ internal static partial class Program
     {
         var baseline = Path.Combine(temp, "batch-baseline.db");
         using (var source = Db.Open())
-        using (var dest = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + baseline + ";Pooling=False"))
-        { dest.Open(); source.BackupDatabase(dest); }
+        using (var dest = Db.OpenKeyed(baseline, Db.DatabaseKeySql!, create: true))
+        { source.BackupDatabase(dest); }
         var legacy = Path.Combine(temp, "batch-v3.db");
         LegacySchema.Create(legacy, 3);
         using (var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + legacy + ";Pooling=False"))

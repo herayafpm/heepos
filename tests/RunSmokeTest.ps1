@@ -43,12 +43,12 @@ public static class HeePosSmokeAssemblyLoader
     {
         folders = new[] { bin, desktop };
         AssemblyLoadContext.Default.Resolving += Resolve;
-        sqlite = NativeLibrary.Load(Path.Combine(bin, "runtimes/win-x64/native/e_sqlite3.dll"));
-        foreach (var name in new[] { "SQLitePCLRaw.core", "SQLitePCLRaw.provider.e_sqlite3", "SQLitePCLRaw.batteries_v2" })
+        sqlite = NativeLibrary.Load(Path.Combine(bin, "runtimes/win-x64/native/e_sqlcipher.dll"));
+        foreach (var name in new[] { "SQLitePCLRaw.core", "SQLitePCLRaw.provider.e_sqlcipher", "SQLitePCLRaw.batteries_v2" })
             NativeLibrary.SetDllImportResolver(Load(name), ResolveNative);
     }
     private static IntPtr ResolveNative(string name, Assembly assembly, DllImportSearchPath? path)
-        => name == "e_sqlite3" ? sqlite : IntPtr.Zero;
+        => name == "e_sqlcipher" ? sqlite : IntPtr.Zero;
     private static Assembly Resolve(AssemblyLoadContext context, AssemblyName name)
     {
         if (loaded.TryGetValue(name.Name, out var cached)) return cached;

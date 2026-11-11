@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using HeePOS.Infrastructure;
+using HeePOS.Services;
 using Microsoft.Data.Sqlite;
 
 namespace HeePOS.Data;
@@ -77,12 +78,194 @@ public static class AppPaths
 public static partial class Db
 {
     private static string _connectionString = "";
+    private static string? _databaseKeySql;
 
-    public const int CurrentSchemaVersion = 11;
+    public const int CurrentSchemaVersion = 12;
+
+    public static string? DatabaseKeySql => _databaseKeySql;
+
+    // Production keeps FULL durability. Test harnesses may opt into NORMAL to
+    // avoid an fsync per transaction while exercising the same code paths.
+    private static readonly string SynchronousMode =
+        string.Equals(Environment.GetEnvironmentVariable("HEEPOS_SQLITE_SYNCHRONOUS"),
+            "NORMAL", StringComparison.OrdinalIgnoreCase) ? "NORMAL" : "FULL";
+
+    public static string BuildConnectionString(string path, bool foreignKeys = true)
+        => new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            ForeignKeys = foreignKeys,
+            DefaultTimeout = 30,
+            Pooling = false
+        }.ToString();
+
+    public static void ApplyKey(SqliteConnection connection, string? keySql)
+    {
+        if (string.IsNullOrWhiteSpace(keySql)) return;
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"PRAGMA key = \"{keySql}\"";
+        cmd.ExecuteNonQuery();
+    }
+
+    public static SqliteConnection OpenKeyed(string path, string keySql, bool create = true, bool readWrite = true)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            ForeignKeys = true,
+            DefaultTimeout = 30,
+            Pooling = false,
+            Mode = create ? SqliteOpenMode.ReadWriteCreate : readWrite ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly
+        }.ToString());
+        try
+        {
+            connection.Open();
+            ApplyKey(connection, keySql);
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous={SynchronousMode};";
+            cmd.ExecuteNonQuery();
+            return connection;
+        }
+        catch { connection.Dispose(); throw; }
+    }
+
+    public static bool IsPlaintextSqliteFile(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            if (stream.Length < 16) return false;
+            Span<byte> header = stackalloc byte[16];
+            stream.ReadExactly(header);
+            return System.Text.Encoding.ASCII.GetString(header[..15]) == "SQLite format 3";
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// Opens an existing database file, selecting plaintext or SQLCipher based on
+    /// its header. Used by restore/validation paths that run before Initialize.
+    /// </summary>
+    public static SqliteConnection OpenFile(string path, bool readWrite = true, string? keyPath = null,
+        bool create = false)
+    {
+        var keySql = create || !File.Exists(path) || IsPlaintextSqliteFile(path)
+            ? null
+            : BackupCrypto.GetRawKeySql(keyPath);
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            ForeignKeys = true,
+            DefaultTimeout = 30,
+            Pooling = false,
+            Mode = create ? SqliteOpenMode.ReadWriteCreate : readWrite ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly
+        }.ToString());
+        try
+        {
+            connection.Open();
+            ApplyKey(connection, keySql);
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous={SynchronousMode};";
+            cmd.ExecuteNonQuery();
+            return connection;
+        }
+        catch { connection.Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// Re-encrypt a plaintext SQLite database with SQLCipher. The original file is
+    /// replaced only after the encrypted staging copy passes integrity_check.
+    /// </summary>
+    public static void EncryptDatabaseFile(string path, string keySql, bool createBackup)
+    {
+        var staging = path + ".enc-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            int userVersion;
+            using (var plaintext = new SqliteConnection(BuildConnectionString(path)))
+            {
+                plaintext.Open();
+                userVersion = GetUserVersion(plaintext);
+                using (var checkpoint = plaintext.CreateCommand())
+                {
+                    checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+                    checkpoint.ExecuteNonQuery();
+                }
+                using var attach = plaintext.CreateCommand();
+                attach.CommandText =
+                    $"ATTACH DATABASE '{EscapeSql(staging)}' AS encrypted KEY \"{keySql}\"; " +
+                    "SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;";
+                attach.ExecuteNonQuery();
+            }
+
+            using (var check = new SqliteConnection(BuildConnectionString(staging)))
+            {
+                check.Open();
+                ApplyKey(check, keySql);
+                using (var version = check.CreateCommand())
+                {
+                    // sqlcipher_export copies schema and data, not PRAGMA user_version.
+                    version.CommandText = $"PRAGMA user_version = {userVersion}";
+                    version.ExecuteNonQuery();
+                }
+                using var integrity = check.CreateCommand();
+                integrity.CommandText = "PRAGMA integrity_check";
+                if (!string.Equals(integrity.ExecuteScalar()?.ToString(), "ok", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Database hasil enkripsi tidak lolos pemeriksaan integritas.");
+            }
+
+            if (createBackup)
+            {
+                var backupPath = Path.Combine(AppPaths.DataDirectory,
+                    $"pos-sebelum-enkripsi-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+                if (File.Exists(backupPath))
+                    backupPath = Path.Combine(AppPaths.DataDirectory,
+                        $"pos-sebelum-enkripsi-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
+                var plaintextCopy = Path.Combine(Path.GetTempPath(), "heepos-plaintext-" + Guid.NewGuid().ToString("N") + ".db");
+                try
+                {
+                    File.Copy(path, plaintextCopy, true);
+                    BackupCrypto.EncryptFile(plaintextCopy, backupPath);
+                }
+                finally
+                {
+                    try { if (File.Exists(plaintextCopy)) File.Delete(plaintextCopy); } catch { }
+                }
+            }
+
+            File.Replace(staging, path, null);
+            DeleteIfExists(path + "-wal");
+            DeleteIfExists(path + "-shm");
+        }
+        finally
+        {
+            try { if (File.Exists(staging)) File.Delete(staging); } catch { }
+        }
+    }
+
+    /// <summary>Re-encrypt an existing SQLCipher database with a new passphrase.</summary>
+    public static void RekeyDatabaseFile(string path, string oldKeySql, string newKeySql)
+    {
+        if (string.Equals(oldKeySql, newKeySql, StringComparison.Ordinal)) return;
+        using var connection = new SqliteConnection(BuildConnectionString(path));
+        connection.Open();
+        ApplyKey(connection, oldKeySql);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA rekey = \"{newKeySql}\"";
+        command.ExecuteNonQuery();
+    }
+
+    private static string EscapeSql(string value) => value.Replace("'", "''");
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path)) File.Delete(path);
+    }
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12 };
 
     // Diekspos untuk harness pengujian agar dapat membangun database skema lama dari nol.
     internal static IReadOnlyList<string> MigrationScripts => Migrations;
@@ -131,18 +314,32 @@ public static partial class Db
         AppPaths.EnsureCreated();
         var databaseExisted = File.Exists(AppPaths.DatabasePath);
 
-        _connectionString = new SqliteConnectionStringBuilder
+        if (!databaseExisted)
         {
-            DataSource = AppPaths.DatabasePath,
-            ForeignKeys = true,
-            DefaultTimeout = 30,
-            Pooling = false
-        }.ToString();
+            _databaseKeySql = BackupCrypto.GetOrCreateRawKeySql();
+        }
+        else if (IsPlaintextSqliteFile(AppPaths.DatabasePath))
+        {
+            _databaseKeySql = BackupCrypto.GetOrCreateRawKeySql();
+            AppLog.Info("db", "Mengenkripsi database plaintext dengan SQLCipher...");
+            EncryptDatabaseFile(AppPaths.DatabasePath, _databaseKeySql, createBackup: true);
+            AppLog.Info("db", "Database utama berhasil dienkripsi.");
+        }
+        else
+        {
+            if (!BackupCrypto.HasKey)
+                throw new InvalidOperationException(
+                    "Database terenkripsi ditemukan, tetapi backup.key tidak ada. " +
+                    "Salin backup.key dari cadangan ke folder data HeePOS sebelum membuka aplikasi.");
+            _databaseKeySql = BackupCrypto.GetRawKeySql();
+        }
+
+        _connectionString = BuildConnectionString(AppPaths.DatabasePath);
 
         using var conn = Open();
         using var cmd = conn.CreateCommand();
         // FULL memastikan transaksi yang sudah commit tetap aman jika listrik mati.
-        cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;";
+        cmd.CommandText = $"PRAGMA journal_mode=WAL; PRAGMA synchronous={SynchronousMode};";
         cmd.ExecuteNonQuery();
 
         var version = GetUserVersion(conn);
@@ -253,23 +450,16 @@ public static partial class Db
             throw new InvalidOperationException("Data telah dipulihkan. Tutup dan buka kembali aplikasi.");
         var access = DatabaseAccess.Acquire(exclusive: false);
         if (string.IsNullOrEmpty(_connectionString))
-        {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = AppPaths.DatabasePath,
-                ForeignKeys = true,
-                DefaultTimeout = 30,
-                Pooling = false
-            }.ToString();
-        }
+            _connectionString = BuildConnectionString(AppPaths.DatabasePath);
 
         var conn = new SqliteConnection(_connectionString);
         conn.StateChange += (_, e) => { if (e.CurrentState == System.Data.ConnectionState.Closed) access.Dispose(); };
         try
         {
             conn.Open();
+            ApplyKey(conn, _databaseKeySql);
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous=FULL;";
+            cmd.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous={SynchronousMode};";
             cmd.ExecuteNonQuery();
             return conn;
         }

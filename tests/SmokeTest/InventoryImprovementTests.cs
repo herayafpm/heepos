@@ -119,10 +119,10 @@ internal static partial class Program
         Check("Input negatif UI opname ditolak", negative && row.PhysicalStock == 0);
 
         var baseline = Path.Combine(temp, "inventory-schema6.db");
-        using (var conn = Db.Open()) using (var dest = new SqliteConnection($"Data Source={baseline};Pooling=False")) { dest.Open(); conn.BackupDatabase(dest); }
+        using (var conn = Db.Open()) using (var dest = Db.OpenKeyed(baseline, Db.DatabaseKeySql!, create: true)) { conn.BackupDatabase(dest); }
         Check("Backup skema baru dengan trigger resmi dapat divalidasi", new RestoreService().Validate(baseline).IsValid);
         var altered = Path.Combine(temp, "inventory-tampered-trigger.db"); File.Copy(baseline, altered);
-        using (var conn = new SqliteConnection($"Data Source={altered};Pooling=False"))
+        using (var conn = Db.OpenFile(altered))
         {
             conn.Open(); using var cmd = conn.CreateCommand();
             cmd.CommandText = "DROP TRIGGER product_price_update; CREATE TRIGGER product_price_update AFTER UPDATE ON products BEGIN DELETE FROM audit_logs; END;"; cmd.ExecuteNonQuery();

@@ -44,6 +44,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         TransferReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Transfers));
         RefreshCommand = new RelayCommand(Refresh);
         PrintCommand = new RelayCommand(Print);
+        SavePdfCommand = new RelayCommand(SavePdf);
         ExportCommand = new RelayCommand(ExportExcel);
         TodayCommand = new RelayCommand(() => { FromDate = DateTime.Today; ToDate = DateTime.Today; Refresh(); });
         MonthCommand = new RelayCommand(() =>
@@ -117,6 +118,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     public RelayCommand RefreshCommand { get; }
     public RelayCommand PrintCommand { get; }
+    public RelayCommand SavePdfCommand { get; }
     public RelayCommand ExportCommand { get; }
     public RelayCommand TodayCommand { get; }
     public RelayCommand MonthCommand { get; }
@@ -187,9 +189,8 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         catch (Exception ex) { _dialogs.Error("Gagal mengekspor laporan: " + ex.Message, "Ekspor Laporan"); }
     }
 
-    private void Print()
+    private string BuildSalesReportText()
     {
-        if (!TryRefresh()) return;
         var builder = new StringBuilder();
         builder.AppendLine($"Periode: {PeriodLabel}");
         builder.AppendLine();
@@ -224,14 +225,36 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
             foreach (var product in TopProducts)
                 builder.AppendLine($"{no++,2}. {product.Name}  {product.Qty:N0} x  {Money.Format(product.Revenue)}");
         }
+        return builder.ToString();
+    }
 
+    private void Print()
+    {
+        if (!TryRefresh()) return;
         try
         {
-            _receipt.PrintReport("LAPORAN PENJUALAN", builder.ToString());
+            _receipt.PrintReport("LAPORAN PENJUALAN", BuildSalesReportText());
         }
         catch (Exception ex)
         {
             _dialogs.Error(ex.Message, "Cetak Laporan");
+        }
+    }
+
+    private void SavePdf()
+    {
+        if (!TryRefresh()) return;
+        var path = _dialogs.SaveFile("PDF (*.pdf)|*.pdf",
+            $"Laporan-{FromDate:yyyyMMdd}-{ToDate:yyyyMMdd}.pdf", "Simpan Laporan PDF");
+        if (path is null) return;
+        try
+        {
+            _receipt.SaveReportPdf("LAPORAN PENJUALAN", BuildSalesReportText(), path);
+            _dialogs.Info("Laporan PDF disimpan:\n" + path, "Simpan PDF");
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "Simpan PDF");
         }
     }
 }

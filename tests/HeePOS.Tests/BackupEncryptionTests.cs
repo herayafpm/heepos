@@ -30,6 +30,21 @@ public sealed class BackupEncryptionTests
         var validation = new RestoreService().Validate(file);
         Assert.True(validation.IsValid, validation.Message);
 
+        var decrypted = Path.Combine(TestBootstrap.DataDirectory, "decrypted-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            BackupCrypto.DecryptToFile(file, decrypted);
+            Assert.False(Db.IsPlaintextSqliteFile(decrypted));
+            using var inner = Db.OpenFile(decrypted, readWrite: false);
+            using var cmd = inner.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM products";
+            _ = cmd.ExecuteScalar();
+        }
+        finally
+        {
+            if (File.Exists(decrypted)) File.Delete(decrypted);
+        }
+
         var explicitKey = Path.Combine(TestBootstrap.DataDirectory, "explicit-" + Guid.NewGuid().ToString("N") + ".key");
         File.Copy(BackupCrypto.KeyPath, explicitKey, true);
         try

@@ -42,6 +42,40 @@
                                         Command="{Binding SaveStoreCommand}" />
                             </StackPanel>
                         </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="BARCODE TIMBANGAN" Style="{StaticResource SectionTitleText}" />
+                                <CheckBox Content="Aktifkan barcode timbangan EAN-13"
+                                          IsChecked="{Binding ScaleEnabled}" />
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Prefix barcode" Style="{StaticResource FieldLabelText}" />
+                                        <TextBox MaxLength="3" Text="{Binding ScalePrefix, UpdateSourceTrigger=PropertyChanged}"
+                                                 infra:Placeholder.Text="2" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Nilai yang dicetak timbangan" Style="{StaticResource FieldLabelText}" />
+                                        <ComboBox SelectedValue="{Binding ScaleMode}" SelectedValuePath="Tag">
+                                            <ComboBoxItem Content="Harga (Rp)" Tag="price" />
+                                            <ComboBoxItem Content="Berat (gram)" Tag="weight" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Format EAN-13: prefix + PLU + 5 digit nilai + check digit. Mode Berat memakai satuan dasar gram dan harga jual per gram; mode Harga menambahkan satu unit dengan harga dari barcode."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <TextBlock Text="Isi PLU timbangan pada editor produk. Barcode yang tidak cocok dengan PLU tetap diproses sebagai barcode biasa."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <Button Content="Simpan Timbangan" Style="{StaticResource PrimaryButton}"
+                                        HorizontalAlignment="Left" Margin="0,14,0,0"
+                                        Command="{Binding SaveScaleCommand}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

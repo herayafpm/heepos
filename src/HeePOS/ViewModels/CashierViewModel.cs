@@ -14,11 +14,13 @@ public sealed class CartItem : ObservableObject
     private long _qty;
     private long _discountAmount;
 
-    public CartItem(Product product, CashierViewModel owner)
+    public CartItem(Product product, CashierViewModel owner, long? fixedUnitPrice = null, long? qty = null)
     {
         Product = product;
         _owner = owner;
-        _qty = 1;
+        _fixedUnitPrice = fixedUnitPrice;
+        _effectivePrice = fixedUnitPrice;
+        _qty = qty ?? 1;
     }
 
     public Product Product { get; }
@@ -28,7 +30,17 @@ public sealed class CartItem : ObservableObject
     public long UnitFactor => Product.SaleUnit?.Factor ?? 1;
     private long? _effectivePrice;
     public long UnitPrice => _effectivePrice ?? (Product.SaleUnit?.SellPrice ?? Product.SellPrice);
-    public void RefreshPrice(bool member) { _effectivePrice = RetailPricing.Price(Product.Id, Product.SaleUnit?.Id, Qty, member, Product.SaleUnit?.SellPrice ?? Product.SellPrice); _discountAmount = Math.Min(_discountAmount, Gross); OnPropertyChanged(nameof(UnitPrice)); OnPropertyChanged(nameof(Gross)); OnPropertyChanged(nameof(LineTotal)); OnPropertyChanged(nameof(DiscountAmount)); OnPropertyChanged(nameof(DiscountLabel)); }
+    private readonly long? _fixedUnitPrice;
+    public void RefreshPrice(bool member)
+    {
+        if (_fixedUnitPrice.HasValue)
+            _effectivePrice = _fixedUnitPrice;
+        else
+            _effectivePrice = RetailPricing.Price(Product.Id, Product.SaleUnit?.Id, Qty, member, Product.SaleUnit?.SellPrice ?? Product.SellPrice);
+        _discountAmount = Math.Min(_discountAmount, Gross);
+        OnPropertyChanged(nameof(UnitPrice)); OnPropertyChanged(nameof(Gross)); OnPropertyChanged(nameof(LineTotal));
+        OnPropertyChanged(nameof(DiscountAmount)); OnPropertyChanged(nameof(DiscountLabel));
+    }
     public long Stock => Product.Stock / UnitFactor;
 
     public long Qty
@@ -391,6 +403,19 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         if (text.Length == 0 && !(ShowSearchResults && SelectedSearchResult is not null)) return;
 
         _searchTimer.Stop();
+        if (ScaleBarcode.TryParse(text, _settings, out var scale))
+        {
+            var scaleProduct = _products.GetByScalePlu(scale.Plu);
+            if (scaleProduct is not null)
+            {
+                AddScaleProduct(scaleProduct, scale);
+                ScanText = "";
+                ShowSearchResults = false;
+                FocusScanRequested?.Invoke();
+                return;
+            }
+        }
+
         // Enter from a scanner must work immediately, even before the debounce tick.
         var product = _products.GetByBarcode(text)
                       ?? (ShowSearchResults ? SelectedSearchResult : null)
@@ -411,6 +436,33 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         ScanText = "";
         ShowSearchResults = false;
         FocusScanRequested?.Invoke();
+    }
+
+    private void AddScaleProduct(Product product, ScaleBarcodeData scale)
+    {
+        var qty = scale.IsWeight ? scale.Value : 1;
+        var price = scale.IsWeight ? product.SellPrice : scale.Value;
+        if (qty <= 0 || price <= 0)
+        {
+            Status = $"Barcode timbangan untuk \"{product.Name}\" tidak valid.";
+            return;
+        }
+
+        var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
+        if (checked(inCart + qty) > product.Stock)
+        {
+            Status = $"Stok \"{product.Name}\" tidak cukup untuk barcode timbangan ini.";
+            _dialogs.Info($"Stok \"{product.Name}\" tidak cukup untuk jumlah timbangan ini.", "Stok Tidak Cukup");
+            return;
+        }
+
+        var item = new CartItem(product, this, price, qty);
+        Items.Add(item);
+        SelectedItem = item;
+        Recalculate();
+        Status = scale.IsWeight
+            ? $"{product.Name} · {qty:N0} g"
+            : $"{product.Name} · {Money.Format(price)}";
     }
 
     public void AddProduct(Product product)

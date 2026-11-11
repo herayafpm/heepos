@@ -3,7 +3,7 @@
 Distribusi resmi hanya berupa **installer Windows**. Tidak ada paket portable/ZIP untuk pengguna toko.
 Folder `publish\` hanya dipakai sebagai bahan pembuatan installer.
 
-`HeePOS-Setup-1.2.5.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
+`HeePOS-Setup-1.2.8.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
 menyediakan opsi restore data saat instalasi.
 
 ## Installer Windows
@@ -11,7 +11,7 @@ menyediakan opsi restore data saat instalasi.
 File:
 
 ```
-installer\output\HeePOS-Setup-1.2.5.exe
+installer\output\HeePOS-Setup-1.2.8.exe
 ```
 
 Karakteristik:
@@ -26,7 +26,8 @@ Karakteristik:
 ### Restore data saat instalasi
 
 Pada halaman **Pulihkan Data**, pilih file backup `.db` jika ingin memulihkan transaksi.
-Jika backup dibuat versi 1.2.7 atau lebih baru, isinya terenkripsi AES-256-GCM; pada halaman
+Jika backup dibuat versi 1.2.7 atau lebih baru, lapisan luarnya terenkripsi AES-256-GCM dan
+database di dalamnya memakai SQLCipher; pada halaman
 **Kunci Backup** berikutnya pilih file `backup.key` dari komputer asal. Kunci yang dipilih
 disimpan ke folder data bila folder tersebut belum memiliki kunci.
 
@@ -54,7 +55,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 ### Instalasi senyap (unattended)
 
 ```powershell
-.\HeePOS-Setup-1.2.7.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.2.8.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db" `
   /RESTOREKEY="D:\Backup\backup.key"
 ```
@@ -67,7 +68,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 
 ### Pembaruan otomatis dari aplikasi
 
-Aplikasi versi 1.2.7 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
+Aplikasi versi 1.2.8 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
 
 1. Letakkan installer versi baru dan `update.json` di folder sumber.
 2. Buka **Pengaturan → Tentang**, pilih folder, lalu **Periksa Pembaruan**.
@@ -94,13 +95,13 @@ Helper disimpan sementara dan tidak memerlukan .NET SDK di komputer toko.
 Jika Application Control memblokir helper, instalasi dengan restore dibatalkan;
 periksa log setup. Uji end-to-end pada PC bersih tetap diperlukan.
 
-Kandidat rilis saat ini 1.2.5 dengan skema database 7. Build otomatis memperbarui
+Kandidat rilis saat ini 1.2.8 dengan skema database 12. Build otomatis memperbarui
 SHA256SUMS.txt dan membuat update.json/update.json.sig jika kunci penandatanganan
 tersedia. Paket belum dinyatakan siap produksi sebelum uji PC/VM bersih selesai.
 
 ```powershell
 pwsh -NoProfile -File build-installer.ps1
-# Hasil: installer/output/HeePOS-Setup-1.2.5.exe
+# Hasil: installer/output/HeePOS-Setup-1.2.8.exe
 ```
 
 Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 untuk signing manifest.
@@ -109,10 +110,11 @@ Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 untuk signing manif
 
 - Installer dan aplikasi belum ditandatangani secara digital. Jika **Smart App Control** aktif, Windows dapat memblokir aplikasi. Gunakan PC yang SAC-nya tidak aktif atau tanda tangani aplikasi dengan sertifikat code signing yang dipercaya.
 - Jangan pernah menyertakan `tools\SupportKey/support-key.private.pem` di installer atau komputer toko.
+- `backup.key` membuka database utama SQLCipher dan backup terenkripsi. Cadangkan file itu terpisah dari folder data; tanpa kunci, data tidak dapat dipulihkan.
 - Installer per pengguna tidak meminta hak administrator. Jika ingin memasang untuk semua pengguna, perlu penyesuaian kebijakan instalasi dan hak akses.
 
-Kandidat 1.2.5 masih memerlukan pengujian VM/perangkat pada
-[checklist rilis](../docs/RELEASE-CHECKLIST-1.2.5.md). Signature manifest memverifikasi
+Kandidat 1.2.8 masih memerlukan pengujian VM/perangkat pada
+[checklist rilis](../docs/RELEASE-CHECKLIST-1.2.8.md). Signature manifest memverifikasi
 penerbit update; ini terpisah dari Authenticode Windows.
 
 Build normal memakai `installer/build-stage/<id>` yang baru untuk aplikasi/helper;

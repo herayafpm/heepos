@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.7 / skema 11**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.7.exe` berukuran 76.013.142 byte dengan SHA256 `dbc31d7038b6b6a656400222fbf98d1f50e7d943e6d269d69cbea5f71243b880`; memuat validasi otorisasi repository, verifikasi total penjualan, guard satu instance, enkripsi backup AES-256-GCM, penanganan `backup.key` di installer, dan pipeline code signing. Build Release 0 warning/error; 54 unit test, 578 smoke, dan 95 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.7.md](docs/RELEASE-1.2.7.md).
+Kandidat installer terbaru: **1.2.8 / skema 12**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.8.exe` berukuran 76.451.008 byte dengan SHA256 `12dab0df7797eca8a17ced5c58f53b68abedea45b9397d499567b68386335562`; memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 61 unit test, 578 smoke, dan 102 matriks restore lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
 
-**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **54 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 12** menambahkan PLU timbangan di atas fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Database utama dienkripsi SQLCipher; backup memakai AES-256-GCM. Uji otomatis lulus: **61 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–12, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **102 pemeriksaan matriks restore skema 2–12**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -12,6 +12,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 ## Fitur
 
 - **Kasir**: scan barcode, cari nama barang, ubah jumlah, diskon per barang dan per transaksi, pajak opsional (termasuk/eksklusif), pembayaran tunai, QRIS, dan transfer bank dengan konfirmasi manual.
+- **Barcode timbangan**: EAN-13 prefix + PLU + 5 digit nilai + check digit, mode harga atau berat gram, prefix dan aktif/nonaktif diatur di Pengaturan → Toko.
 - **Produk**: tambah/ubah/nonaktifkan produk, barcode, kategori, satuan, harga beli/jual, stok minimum, opsi pelacakan kedaluwarsa.
 - **Stok**: stok masuk dengan pemasok dan tanggal kedaluwarsa opsional, koreksi stok fisik, riwayat pergerakan, daftar batch mendekati kedaluwarsa.
 - **Pembelian**: data pemasok dan purchase order, status PO, penerimaan barang, penambahan stok, dan pembaruan harga rata-rata.
@@ -20,13 +21,14 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Pembayaran terpisah**: satu transaksi dapat dibayar dengan kombinasi tunai, QRIS, dan transfer.
 - **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas. Penjualan yang memuat tunai wajib memakai shift terbuka dan langsung tercatat ke drawer; QRIS/transfer tetap dapat dibayar tanpa shift.
 - **Riwayat**: cari transaksi, cetak ulang struk, retur sebagian dengan pilihan barang kembali ke stok, dan pembatalan transaksi.
-- **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak.
+- **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer.
 - **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.
 - **Struk**: profil 58 mm, 80 mm, kertas kustom, dan A4.
 - **Backup**: interval otomatis 15–1440 menit (default 24 jam), dicek setiap menit saat aplikasi terbuka serta saat mulai/keluar, dengan batas kuota dan peringatan.
 - **Pulihkan data**: pemulihan langsung dari dalam aplikasi memakai file backup `.db`, dengan validasi, pencadangan data lama, dan penutupan aplikasi otomatis.
 - **Migrasi database**: skema data berversi; pembaruan aplikasi menjalankan migrasi otomatis dan mencadangkan database lama terlebih dahulu.
-- **Ekspor laporan**: ringkasan, rincian harian, produk terlaris, dan metode pembayaran ke file Excel `.xlsx`; laporan juga dapat dicetak atau disimpan sebagai PDF lewat printer PDF Windows.
+- **Enkripsi database**: database utama dienkripsi SQLCipher 4 (AES-256) memakai kunci `backup.key`; database plaintext lama dimigrasikan otomatis. Tanpa kunci, database tidak dapat dibuka.
+- **Ekspor laporan**: ringkasan, rincian harian, produk terlaris, dan metode pembayaran ke file Excel `.xlsx`; laporan dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer Windows.
 - **Audit aktivitas**: riwayat perubahan produk/harga, stok, retur, pembatalan, backup, pemulihan, pengaturan, dan keamanan.
 - **Retensi backup**: backup lama otomatis dihapus setelah melewati batas hari yang dipilih.
 - **Pemeliharaan data**: pemeriksaan integritas database dan log aplikasi harian dari Pengaturan → Data.
@@ -93,7 +95,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.7.exe
+installer\output\HeePOS-Setup-1.2.8.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -126,7 +128,7 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.7** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.2.8** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
@@ -291,22 +293,23 @@ oleh kasir.
 
 ## Backup dan data
 
-Kandidat **1.2.7** memakai **skema 11**. Skema 11 membatasi satu
-shift terbuka dan menolak migrasi jika data lama memiliki beberapa shift terbuka;
-rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
+Kandidat **1.2.8** memakai **skema 12**. Skema 12 menambah PLU timbangan;
+skema 11 membatasi satu shift terbuka dan menolak migrasi jika data lama memiliki
+beberapa shift terbuka; rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
 Setiap mutasi stok mencatat batch;
 penjualan mengambil batch FEFO dan menyimpan asalnya untuk retur/void. Tanggal yang
 tidak tersedia ditampilkan sebagai **Belum diketahui**, termasuk batch lama dan
 penerimaan PO tanpa tanggal. Migrasi menyelaraskan jumlah batch dengan stok
 produk dan membuat backup lebih dulu; tanggal historis yang hilang tetap perlu
-diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 11.
+diperiksa dari barang fisik. Binary skema 11 tidak dapat membuka database skema 12.
 
 - Backup otomatis memakai interval 15–1440 menit (default 24 jam), diperiksa setiap menit
   selama aplikasi terbuka, saat mulai, dan saat keluar. Simpan interval melalui
   **Simpan Pengaturan Backup**; tindakan ini tidak memaksa snapshot manual.
 - Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**. Gunakan
   **Enkripsi Backup Lama** untuk mengenkripsi backup plaintext yang dibuat versi sebelumnya.
-  **Ekspor Kunci Backup** menyimpan salinan `backup.key` untuk restore di komputer lain.
+  **Ekspor Kunci Backup** menyimpan salinan `backup.key`; kunci yang sama membuka database
+  utama dan backup. Cadangkan kunci ini di tempat aman dan terpisah dari folder data.
 - Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
 - Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal dihitung dari snapshot sukses terakhir; backup manual memperbarui jadwal dan kegagalan tidak menunda percobaan berikutnya. Interval, durasi backup, aplikasi yang tidak berjalan, dan kegagalan dapat memperpanjang jeda perlindungan data.
 - Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
@@ -315,7 +318,7 @@ diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.7.exe`, pilih file backup `.db` pada
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.8.exe`, pilih file backup `.db` pada
   halaman **Pulihkan Data**. Untuk backup terenkripsi dari komputer lain, pilih juga `backup.key`
   pada halaman **Kunci Backup**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
@@ -353,6 +356,10 @@ adalah keputusan keamanan yang perlu disadari.
   nonaktif, atau kasir yang mencoba tindakan pemilik ditolak sebelum transaksi database berubah.
 - **Verifikasi total:** repository menghitung ulang subtotal, diskon, pajak, dan total dari rincian
   barang. Nilai total yang tidak konsisten ditolak, termasuk bila pemanggil melewati UI.
+- **Enkripsi database:** `pos.db` memakai SQLCipher 4 (AES-256) dengan raw key dari
+  `backup.key`. Database plaintext lama dienkripsi otomatis saat pertama dibuka, dengan
+  cadangan `pos-sebelum-enkripsi-*`; restore dari komputer lain melakukan rekey ke kunci lokal.
+  **Kehilangan `backup.key` berarti database dan backup terenkripsi tidak dapat dibuka.**
 - **Enkripsi backup:** snapshot baru dan backup pra-migrasi ditulis sebagai kontainer AES-256-GCM
   bertanda `HEEPOS-BACKUP-1`. File `.db` lama tanpa enkripsi tetap dapat divalidasi dan dipulihkan.
   **Pengaturan → Backup → Enkripsi Backup Lama** mengenkripsi backup plaintext lama; setiap file
@@ -441,9 +448,7 @@ pembaruan dan checksum.
 - Penerbitan dan pengujian sertifikat code signing produksi (pipeline signing sudah tersedia).
 - Versi LAN/multi-user dan multi-outlet/cloud sebagai aplikasi terpisah.
 - Integrasi payment gateway otomatis (QRIS saat ini dikonfirmasi manual).
-- Barcode timbangan dan konversi satuan/kemasan otomatis.
-- Ekspor PDF langsung tanpa dialog printer Windows.
-- Enkripsi database utama (snapshot backup sudah terenkripsi AES-256-GCM).
+- Konversi kemasan otomatis lanjutan untuk barcode timbangan (selain mode harga/berat saat ini).
 - Pilihan bahasa installer.
 
 ## Prioritas sebelum dipakai produksi

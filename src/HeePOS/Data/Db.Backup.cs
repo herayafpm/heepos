@@ -90,9 +90,8 @@ public static partial class Db
         var staging = path + ".partial-" + Guid.NewGuid().ToString("N");
         try
         {
-            using (var destination = new SqliteConnection($"Data Source={staging};Pooling=False"))
+            using (var destination = OpenKeyed(staging, DatabaseKeySql!, create: true))
             {
-                destination.Open();
                 source.BackupDatabase(destination);
             }
             try { BackupCrypto.EncryptFile(staging, path); }

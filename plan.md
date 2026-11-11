@@ -1,6 +1,6 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.7 / skema 11.
+Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.8 / skema 12.
 
 ## Penguatan otorisasi, instance tunggal, enkripsi backup, tes dan signing
 
@@ -11,10 +11,13 @@ Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.7 / skema 11.
 - [x] Pipeline Authenticode `tools/SignArtifact.ps1` untuk aplikasi, mesin restore dan installer.
 - [x] Proyek unit test xUnit + coverlet (`tests/HeePOS.Tests`, `tests/RunUnitTests.ps1`) dan langkah CI coverage.
 - [x] Restore aplikasi/installer menerima `backup.key` eksplisit; aplikasi dapat mengekspor kunci dan menyimpan kunci sumber bila belum ada.
-- [x] Build Release 0 warning/error; 54 unit test, 578 smoke, dan 95 matriks restore lulus.
+- [x] Build Release 0 warning/error; 61 unit test, 578 smoke, dan 102 matriks restore lulus.
 - [x] Backup pra-migrasi terenkripsi; aksi Enkripsi Backup Lama untuk backup plaintext lama.
 - [x] Guard baca pemilik untuk laporan/riwayat harga/keuangan pemasok dan mutex per folder data.
-- [x] Installer 1.2.7 dibangun (76.013.142 byte, SHA256 `dbc31d70…`); app/helper/installer 1.2.7.0, skema 11. Detail: `docs/RELEASE-1.2.7.md`.
+- [x] Installer 1.2.8 dibangun (76.451.008 byte, SHA256 `12dab0df…`); app/helper/installer 1.2.8.0, skema 12. Detail: `docs/RELEASE-1.2.8.md`.
+- [x] Database utama SQLCipher 4 (raw 256-bit key), migrasi plaintext otomatis, rekey restore lintas kunci, backup berlapis AES-256-GCM.
+- [x] Barcode timbangan EAN-13 dengan PLU unik, mode harga/berat, pengaturan prefix; ekspor PDF langsung dari FlowDocument.
+- [x] 61 unit test, 578 smoke, 102 matriks restore skema 2–12 lulus.
 - [x] Pipeline signing diuji end-to-end dengan sertifikat uji self-signed pada app/helper/installer; sertifikat dan artefak uji tidak disertakan.
 - [ ] Sertifikat code signing produksi, SmartScreen/SAC, VM bersih dan perangkat toko tetap terbuka.
 

@@ -39,7 +39,7 @@ public sealed class RestoreService
                 BackupCrypto.DecryptToFile(path, tempPath, keyPath);
             else
                 File.Copy(path, tempPath, true);
-            return ValidateCore(tempPath);
+            return ValidateCore(tempPath, keyPath);
         }
         catch (Exception ex)
         {
@@ -53,19 +53,14 @@ public sealed class RestoreService
         }
     }
 
-    private RestoreValidation ValidateCore(string path)
+    private RestoreValidation ValidateCore(string path, string? keyPath)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return new RestoreValidation { IsValid = false, Message = "File backup tidak ditemukan." };
 
-            if (!HasSqliteHeader(path))
-                return new RestoreValidation { IsValid = false, Message = "File bukan database SQLite yang valid." };
-
-            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
-                { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
-            conn.Open();
+            using var conn = Db.OpenFile(path, readWrite: true, keyPath);
 
             using (var integrity = conn.CreateCommand())
             {
@@ -170,13 +165,14 @@ public sealed class RestoreService
             else
                 File.Copy(path, tempFile, false);
             File.SetAttributes(tempFile, FileAttributes.Normal);
-            var validation = ValidateCore(tempFile);
+            var validation = ValidateCore(tempFile, keyPath);
             if (!validation.IsValid) throw new InvalidOperationException(validation.Message);
+            PrepareEncryptedRestore(tempFile, keyPath);
 
             // All connections opened through Db hold a shared file lease. The exclusive
             // lease rejects concurrent users and stays held through the atomic replacement.
             using var access = DatabaseAccess.Acquire(exclusive: true);
-            using (var staged = OpenFile(tempFile))
+            using (var staged = Db.OpenFile(tempFile, readWrite: true))
             {
                 using var cmd = staged.CreateCommand();
                 cmd.CommandText = "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;";
@@ -191,7 +187,7 @@ public sealed class RestoreService
 
             if (File.Exists(databasePath))
             {
-                using (var current = OpenFile(databasePath))
+                using (var current = Db.OpenFile(databasePath, readWrite: true))
                 {
                     using var checkpoint = current.CreateCommand();
                     checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
@@ -243,12 +239,25 @@ public sealed class RestoreService
         }
     }
 
-    private static SqliteConnection OpenFile(string path)
+    /// <summary>
+    /// A restored database must use this computer's key. Legacy plaintext
+    /// backups are encrypted; SQLCipher backups from another key are rekeyed.
+    /// </summary>
+    private static void PrepareEncryptedRestore(string path, string? keyPath)
     {
-        var conn = new SqliteConnection(new SqliteConnectionStringBuilder
-        { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 1 }.ToString());
-        try { conn.Open(); return conn; }
-        catch { conn.Dispose(); throw; }
+        if (Db.IsPlaintextSqliteFile(path))
+        {
+            if (!BackupCrypto.HasKey && !string.IsNullOrWhiteSpace(keyPath))
+                BackupCrypto.ImportKeyIfMissing(keyPath);
+            var local = BackupCrypto.GetOrCreateRawKeySql();
+            Db.EncryptDatabaseFile(path, local, createBackup: false);
+            return;
+        }
+
+        var source = BackupCrypto.GetRawKeySql(keyPath);
+        if (!BackupCrypto.HasKey) BackupCrypto.ImportKeyIfMissing(keyPath);
+        var localKey = BackupCrypto.GetRawKeySql();
+        Db.RekeyDatabaseFile(path, source, localKey);
     }
 
     private static int Count(SqliteConnection conn, string table)
@@ -256,15 +265,6 @@ public sealed class RestoreService
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"SELECT COUNT(*) FROM {table}";
         return Convert.ToInt32(cmd.ExecuteScalar() ?? 0);
-    }
-
-    private static bool HasSqliteHeader(string path)
-    {
-        using var stream = File.OpenRead(path);
-        if (stream.Length < 512) return false;
-        Span<byte> header = stackalloc byte[16];
-        var read = stream.Read(header);
-        return read == 16 && System.Text.Encoding.ASCII.GetString(header[..15]) == "SQLite format 3";
     }
 
     private static void DeleteIfExists(string path)

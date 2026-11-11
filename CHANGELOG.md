@@ -1,5 +1,15 @@
 # Riwayat Perubahan
 
+## [1.2.8] - 11 November 2026
+
+Kandidat uji skema 12. Database utama kini dienkripsi SQLCipher dengan kunci `backup.key`; backup tetap memakai lapisan AES-256-GCM. Menambahkan barcode timbangan EAN-13 dan ekspor PDF langsung.
+
+- Database utama dienkripsi SQLCipher 4 (AES-256). Database plaintext lama dimigrasikan otomatis dengan backup `pos-sebelum-enkripsi-*.db`; restore lintas komputer melakukan rekey ke kunci lokal. Tanpa `backup.key`, database tidak dapat dibuka.
+- Skema 12 menambah PLU timbangan unik per produk. Barcode EAN-13 prefix + PLU + 5 digit nilai + check digit dapat berisi harga atau berat gram; mode, prefix, dan aktif/nonaktif diatur di Pengaturan → Toko.
+- Ekspor PDF langsung untuk laporan penjualan, dokumen laporan, PO/opname/preview tanpa dialog printer Windows, memakai PDFsharp 6.1.1.
+- 61 unit test xUnit, 578 smoke, dan 102 matriks restore skema 2–12 lulus; build Release 0 warning/error.
+- Paket installer 1.2.8 dibangun dan diverifikasi; Authenticode mengikuti konfigurasi sertifikat.
+
 ## [1.2.7] - 11 November 2026
 
 Kandidat uji skema 11. Perubahan keamanan: validasi otorisasi repository, verifikasi total penjualan, instance tunggal, enkripsi backup, dan pipeline code signing. Belum dinyatakan siap produksi; uji perangkat/VM bersih dan sertifikat signing produksi tetap diperlukan.

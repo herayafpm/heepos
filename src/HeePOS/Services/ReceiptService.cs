@@ -122,6 +122,27 @@ public sealed class ReceiptService
         }
     }
 
+    public void SaveReceiptPdf(Sale sale, string path, bool reprint = false)
+    {
+        var profile = GetProfile();
+        if (!profile.IsA4)
+        {
+            var lines = sale.Items.Sum(i => i.DiscountAmount > 0 ? 2 : 1);
+            var estimated = 260 + lines * (profile.FontSize * 2.2);
+            profile = profile with { FixedHeight = Math.Max(400, Math.Round(estimated)) };
+        }
+        var document = BuildDocument(sale, profile, reprint);
+        PdfExportService.Save(document, profile.WidthDip, profile.HeightDip, path,
+            "Struk " + sale.Number);
+    }
+
+    public void SaveReportPdf(string title, string body, string path)
+    {
+        var profile = new ReceiptProfile(793.7, 1122.5, 48, 11, "Segoe UI", true, 210);
+        var document = BuildReportDocument(title, body, profile);
+        PdfExportService.Save(document, profile.WidthDip, profile.HeightDip, path, title);
+    }
+
     public FlowDocument BuildDocument(Sale sale, ReceiptProfile? customProfile = null, bool reprint = false)
     {
         var profile = customProfile ?? GetProfile();

@@ -65,10 +65,8 @@ internal static partial class Program
     {
         var original = Path.Combine(temp, "restore-valid-source.db");
         using (var source = Db.Open())
-        using (var destination = new Microsoft.Data.Sqlite.SqliteConnection(
-            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = original, Pooling = false }.ToString()))
+        using (var destination = Db.OpenKeyed(original, Db.DatabaseKeySql!, create: true))
         {
-            destination.Open();
             source.BackupDatabase(destination);
         }
         string Candidate(string name, string sql)
@@ -76,8 +74,9 @@ internal static partial class Program
             var file = Path.Combine(temp, name + ".db");
             File.Copy(original, file);
             using var conn = new Microsoft.Data.Sqlite.SqliteConnection(
-                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = file, Pooling = false, ForeignKeys = false }.ToString());
+                Db.BuildConnectionString(file, foreignKeys: false));
             conn.Open();
+            Db.ApplyKey(conn, Db.DatabaseKeySql);
             using var cmd = conn.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery();
             return file;
         }
@@ -168,9 +167,8 @@ internal static partial class Program
         Check("Restore atomik memasang backup dan menyimpan database lama", restored.Success &&
             products.GetByBarcode(marker.Barcode) is null &&
             service.Validate(Path.Combine(restored.BackupFolder, "pos.db")).IsValid, restored.Message);
-        using var old = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
-            { DataSource = Path.Combine(restored.BackupFolder, "pos.db"), Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-        old.Open(); using var cmd = old.CreateCommand();
+        using var old = Db.OpenFile(Path.Combine(restored.BackupFolder, "pos.db"), readWrite: false);
+        using var cmd = old.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM products WHERE barcode='ATOMIC-RESTORE'";
         Check("Backup atomik mempertahankan data tepat sebelum restore", Convert.ToInt64(cmd.ExecuteScalar()) == 1, "marker lama");
         Check("File staging dibersihkan", Directory.GetFiles(AppPaths.DataDirectory, "restore-*.tmp").Length == 0, "staging");

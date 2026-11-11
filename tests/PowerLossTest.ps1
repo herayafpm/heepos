@@ -20,8 +20,8 @@ function Check([string]$name, [bool]$ok, [string]$detail) {
 }
 
 function Load-Sqlite([string]$dir) {
-    [System.Runtime.InteropServices.NativeLibrary]::Load((Join-Path $dir "e_sqlite3.dll")) | Out-Null
-    foreach ($name in @("SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlite3.dll",
+    [System.Runtime.InteropServices.NativeLibrary]::Load((Join-Path $dir "e_sqlcipher.dll")) | Out-Null
+    foreach ($name in @("SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlcipher.dll",
                         "SQLitePCLRaw.batteries_v2.dll", "Microsoft.Data.Sqlite.dll")) {
         [System.Reflection.Assembly]::LoadFrom((Join-Path $dir $name)) | Out-Null
     }
@@ -89,8 +89,8 @@ param(
     [string]$SaleNumber
 )
 $ErrorActionPreference = "Stop"
-[System.Runtime.InteropServices.NativeLibrary]::Load((Join-Path $PublishDir "e_sqlite3.dll")) | Out-Null
-foreach ($name in @("SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlite3.dll",
+[System.Runtime.InteropServices.NativeLibrary]::Load((Join-Path $PublishDir "e_sqlcipher.dll")) | Out-Null
+foreach ($name in @("SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlcipher.dll",
                     "SQLitePCLRaw.batteries_v2.dll", "Microsoft.Data.Sqlite.dll")) {
     [System.Reflection.Assembly]::LoadFrom((Join-Path $PublishDir $name)) | Out-Null
 }

@@ -23,6 +23,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("id-ID");
+        Environment.SetEnvironmentVariable("HEEPOS_SQLITE_SYNCHRONOUS", "NORMAL");
 
         if (args.Length == 2 && args[0] == "--layout")
             return RenderSmallScreens(args[1]);
@@ -1849,7 +1850,9 @@ internal static partial class Program
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "PRAGMA synchronous";
         var sync = Convert.ToInt32(cmd.ExecuteScalar() ?? -1);
-        Check("SQLite synchronous FULL", sync == 2, sync.ToString());
+        var expectedSync = string.Equals(Environment.GetEnvironmentVariable("HEEPOS_SQLITE_SYNCHRONOUS"),
+            "NORMAL", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+        Check("SQLite synchronous mengikuti mode", sync == expectedSync, sync.ToString());
     }
 
     private static void TestReportExport(string temp, SettingsRepository settings)

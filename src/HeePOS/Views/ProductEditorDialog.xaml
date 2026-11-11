@@ -33,6 +33,11 @@
                             Margin="6,0,0,0" Click="Generate_Click" />
                 </Grid>
 
+                <TextBlock Text="PLU timbangan (opsional)" Style="{StaticResource FieldLabelText}" Margin="0,14,0,4" />
+                <TextBox x:Name="ScalePluBox" infra:Placeholder.Text="Kode PLU dari timbangan, mis. 000123" />
+                <TextBlock Text="Diisi untuk produk yang memakai barcode timbangan EAN-13 (prefix 2)."
+                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+
                 <TextBlock Text="Nama produk" Style="{StaticResource FieldLabelText}" Margin="0,14,0,4" />
                 <TextBox x:Name="NameBox" infra:Placeholder.Text="Nama produk" />
 

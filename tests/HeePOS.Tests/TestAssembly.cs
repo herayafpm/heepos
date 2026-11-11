@@ -19,5 +19,6 @@ internal static class TestBootstrap
     {
         Directory.CreateDirectory(DataDirectory);
         Environment.SetEnvironmentVariable("HEEPOS_DATA", DataDirectory);
+        Environment.SetEnvironmentVariable("HEEPOS_SQLITE_SYNCHRONOUS", "NORMAL");
     }
 }

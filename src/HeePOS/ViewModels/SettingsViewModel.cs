@@ -50,6 +50,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private bool _backupRetentionEnabled;
     private string _backupRetentionDays = "30";
     private string _receiptLogoPath = "";
+    private bool _scaleEnabled = true;
+    private string _scalePrefix = "2";
+    private string _scaleMode = "price";
     private string _databaseCheckStatus = "";
     private string _updateSource = "";
     private bool _updateAutoCheck = true;
@@ -70,6 +73,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         _update = new UpdateService(settings);
 
         SaveStoreCommand = new RelayCommand(SaveStore);
+        SaveScaleCommand = new RelayCommand(SaveScale);
         SaveTaxCommand = new RelayCommand(SaveTax);
         SaveReceiptCommand = new RelayCommand(SaveReceipt);
         ChooseBackupFolderCommand = new RelayCommand(ChooseBackupFolder);
@@ -107,6 +111,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public ObservableCollection<PaymentAccount> Accounts { get; } = new();
 
     public RelayCommand SaveStoreCommand { get; }
+    public RelayCommand SaveScaleCommand { get; }
     public RelayCommand SaveTaxCommand { get; }
     public RelayCommand SaveReceiptCommand { get; }
     public RelayCommand ChooseBackupFolderCommand { get; }
@@ -143,6 +148,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public string StoreName { get => _storeName; set => Set(ref _storeName, value); }
     public string StoreAddress { get => _storeAddress; set => Set(ref _storeAddress, value); }
     public string StorePhone { get => _storePhone; set => Set(ref _storePhone, value); }
+    public bool ScaleEnabled { get => _scaleEnabled; set => Set(ref _scaleEnabled, value); }
+    public string ScalePrefix { get => _scalePrefix; set => Set(ref _scalePrefix, value); }
+    public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
     public bool TaxEnabled { get => _taxEnabled; set => Set(ref _taxEnabled, value); }
     public string TaxRate { get => _taxRate; set => Set(ref _taxRate, value); }
     public bool TaxIncluded { get => _taxIncluded; set => Set(ref _taxIncluded, value); }
@@ -243,6 +251,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         StoreName = _settings.StoreName;
         StoreAddress = _settings.StoreAddress;
         StorePhone = _settings.StorePhone;
+        ScaleEnabled = _settings.GetBool("scale.enabled", true);
+        ScalePrefix = _settings.Get("scale.prefix", "2");
+        ScaleMode = _settings.Get("scale.mode", "price");
         TaxEnabled = _settings.TaxEnabled;
         TaxRate = _settings.TaxRate.ToString("0.##");
         TaxIncluded = _settings.TaxIncluded;
@@ -307,6 +318,23 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(VersionLabel));
         UpdateBackupUsage();
         RefreshAuditLogs();
+    }
+
+    private void SaveScale()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            var prefix = (ScalePrefix ?? "").Trim();
+            if (prefix.Length is < 1 or > 3 || !prefix.All(char.IsDigit))
+                throw new InvalidOperationException("Prefix timbangan harus 1-3 digit angka.");
+            if (ScaleMode is not ("price" or "weight"))
+                throw new InvalidOperationException("Mode timbangan harus Harga atau Berat.");
+            _settings.SetMany([("scale.enabled", ScaleEnabled), ("scale.prefix", prefix),
+                ("scale.mode", ScaleMode)], "Pengaturan timbangan diperbarui");
+            Status = "Pengaturan timbangan disimpan.";
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Pengaturan Timbangan"); }
     }
 
     private void SaveStore()

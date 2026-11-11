@@ -177,12 +177,9 @@ internal static class ReleaseRestoreTests
     }
 
     private static SqliteConnection Open(string path, bool create = false)
-    {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        { DataSource = path, Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
-        connection.Open();
-        return connection;
-    }
+        => create
+            ? Db.OpenKeyed(path, Db.DatabaseKeySql!, create: true)
+            : Db.OpenFile(path, readWrite: true);
 
     private static void Candidate(string baseline, string path, string sql)
     {

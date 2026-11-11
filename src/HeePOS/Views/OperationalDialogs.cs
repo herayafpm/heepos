@@ -1,3 +1,5 @@
+using System.IO;
+using System.Linq;
 using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,7 +19,7 @@ public sealed class TextReportWindow : Window
         var panel = new DockPanel { Margin = new Thickness(20), Background = Brushes.White };
         var heading = new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0,0,0,12) };
         DockPanel.SetDock(heading, Dock.Top); panel.Children.Add(heading);
-        var button = new Button { Content = "Cetak / PDF", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,12) };
+        var button = new Button { Content = "Cetak", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,6,0) };
         button.Click += (_,_) =>
         {
             try { print(); }
@@ -27,7 +29,31 @@ public sealed class TextReportWindow : Window
                 MessageBox.Show(this, ex.Message, "Cetak laporan");
             }
         };
-        DockPanel.SetDock(button, Dock.Top); panel.Children.Add(button);
+        var pdfButton = new Button { Content = "Simpan PDF", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,0) };
+        pdfButton.Click += (_,_) =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "PDF (*.pdf)|*.pdf",
+                FileName = string.Concat(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)) + ".pdf"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                new ReceiptService(new SettingsRepository()).SaveReportPdf(title, body, dialog.FileName);
+                MessageBox.Show(this, "PDF disimpan:\n" + dialog.FileName, "Simpan PDF",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("report.pdf", title, ex);
+                MessageBox.Show(this, ex.Message, "Simpan PDF");
+            }
+        };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,12) };
+        actions.Children.Add(button);
+        actions.Children.Add(pdfButton);
+        DockPanel.SetDock(actions, Dock.Top); panel.Children.Add(actions);
         panel.Children.Add(new TextBox { Text = body, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = panel;

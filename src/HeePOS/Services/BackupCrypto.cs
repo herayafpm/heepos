@@ -25,6 +25,15 @@ public static class BackupCrypto
 
     public static bool HasKey => File.Exists(KeyPath);
 
+    public static string GetRawKeySql(string? keyPath = null)
+        => "x'" + Convert.ToHexString(ReadKey(ResolveKeyPath(keyPath))).ToLowerInvariant() + "'";
+
+    public static string GetOrCreateRawKeySql(string? keyPath = null)
+        => "x'" + Convert.ToHexString(LoadOrCreateKey(keyPath)).ToLowerInvariant() + "'";
+
+    private static string ResolveKeyPath(string? keyPath)
+        => string.IsNullOrWhiteSpace(keyPath) ? KeyPath : keyPath;
+
     public static bool IsValidKeyFile(string path)
     {
         try { return File.Exists(path) && new FileInfo(path).Length == KeySize; }
@@ -116,10 +125,11 @@ public static class BackupCrypto
         File.WriteAllBytes(destinationPath, plaintext);
     }
 
-    private static byte[] LoadOrCreateKey()
+    private static byte[] LoadOrCreateKey(string? keyPath = null)
     {
-        Directory.CreateDirectory(AppPaths.DataDirectory);
-        var path = KeyPath;
+        var path = ResolveKeyPath(keyPath);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
         for (var attempt = 0; attempt < 3; attempt++)
         {
             if (File.Exists(path)) return ReadKey(path);

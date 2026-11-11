@@ -1,22 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>1.2.7</Version>
-    <FileVersion>1.2.7.0</FileVersion>
-    <AssemblyVersion>1.2.7.0</AssemblyVersion>
+    <Version>1.2.8</Version>
+    <FileVersion>1.2.8.0</FileVersion>
+    <AssemblyVersion>1.2.8.0</AssemblyVersion>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.14" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
     <Compile Include="../../src/HeePOS/Data/Db.cs" Link="Shared/Db.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Backup.cs" Link="Shared/Db.Backup.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Trading.cs" Link="Shared/Db.Trading.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Retail.cs" Link="Shared/Db.Retail.cs" />
     <Compile Include="../../src/HeePOS/Data/DatabaseAccess.cs" Link="Shared/DatabaseAccess.cs" />
     <Compile Include="../../src/HeePOS/Infrastructure/AppLog.cs" Link="Shared/AppLog.cs" />
+    <Compile Include="../../src/HeePOS/Infrastructure/SqliteProvider.cs" Link="Shared/SqliteProvider.cs" />
     <Compile Include="../../src/HeePOS/Services/BackupCrypto.cs" Link="Shared/BackupCrypto.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreService.cs" Link="Shared/RestoreService.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreCommand.cs" Link="Shared/RestoreCommand.cs" />

@@ -24,7 +24,8 @@
             <WrapPanel>
                 <Button Content="Ekspor Excel" Style="{StaticResource PrimaryButton}"
                         Command="{Binding ExportCommand}" Margin="0,0,6,0" />
-                <Button Content="Cetak / PDF" Command="{Binding PrintCommand}" />
+                <Button Content="Cetak" Command="{Binding PrintCommand}" Margin="0,0,6,0" />
+                <Button Content="Simpan PDF" Command="{Binding SavePdfCommand}" />
             </WrapPanel>
         </StackPanel>
 

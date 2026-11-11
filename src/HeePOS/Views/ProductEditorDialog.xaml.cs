@@ -37,6 +37,7 @@ public partial class ProductEditorDialog : Window
         else
         {
             BarcodeBox.Text = _product.Barcode;
+            ScalePluBox.Text = _product.ScalePlu;
             NameBox.Text = _product.Name;
             CategoryBox.Text = _product.Category;
             UnitBox.Text = _product.Unit;
@@ -83,6 +84,7 @@ public partial class ProductEditorDialog : Window
             var minStock = Money.ParseOptional(MinStockBox.Text, "Stok minimum");
 
             _product.Barcode = barcode;
+            _product.ScalePlu = (ScalePluBox.Text ?? "").Trim();
             _product.Name = name;
             _product.Category = (CategoryBox.Text ?? "").Trim();
             _product.Unit = string.IsNullOrWhiteSpace(UnitBox.Text) ? "pcs" : UnitBox.Text.Trim();

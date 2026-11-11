@@ -61,7 +61,7 @@ internal static partial class Program
         Check("Periode laporan invalid ditolak",Reject(()=>reports.Load(OperationalReportKind.Stock,DateTime.Today,DateTime.Today.AddDays(-1))));
         using(var cancelled=new CancellationTokenSource()) { cancelled.Cancel(); bool stopped=false; try { reports.Load(OperationalReportKind.Stock,DateTime.Today,DateTime.Today,cancelled.Token); } catch(OperationCanceledException) { stopped=true; } Check("Laporan stok dapat dibatalkan",stopped); }
         var snapshot=Path.Combine(temp,"loyalty-backup.db");
-        using(var c=Db.Open()) using(var target=new SqliteConnection("Data Source="+snapshot)) { target.Open(); c.BackupDatabase(target); }
+        using(var c=Db.Open()) using(var target=Db.OpenKeyed(snapshot, Db.DatabaseKeySql!, create:true)) { c.BackupDatabase(target); }
         Check("Backup skema 7 dan ledger diterima validator",new RestoreService().Validate(snapshot).IsValid);
         // Isolated WPF previews use synthetic data only.
         var output=Environment.GetEnvironmentVariable("HEEPOS_QA_OUTPUT");

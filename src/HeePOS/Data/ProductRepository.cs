@@ -90,6 +90,18 @@ public sealed class ProductRepository
         return reader.Read() ? Map(reader) : null;
     }
 
+    public Product? GetByScalePlu(string plu)
+    {
+        var value = (plu ?? "").Trim();
+        if (value.Length == 0) return null;
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM products WHERE scale_plu = $plu AND is_active = 1 LIMIT 1";
+        cmd.AddParam("$plu", value);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
     public void Save(Product product)
     {
         var isNew = product.Id == 0;
@@ -107,29 +119,41 @@ public sealed class ProductRepository
             var existing = check.ExecuteScalar();
             if (existing is not null) throw new DuplicateBarcodeException(product.Barcode.Trim());
         }
+        var scalePlu = (product.ScalePlu ?? "").Trim();
+        if (scalePlu.Length > 0)
+        {
+            using var check = conn.CreateCommand();
+            check.Transaction = tx;
+            check.CommandText = "SELECT id FROM products WHERE scale_plu = $plu AND id <> $id LIMIT 1";
+            check.AddParam("$plu", scalePlu);
+            check.AddParam("$id", productId);
+            if (check.ExecuteScalar() is not null)
+                throw new InvalidOperationException($"PLU timbangan \"{scalePlu}\" sudah dipakai produk lain.");
+        }
 
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         if (productId == 0)
         {
             cmd.CommandText = """
-                INSERT INTO products(barcode, name, category, unit, cost_price, sell_price, stock, min_stock,
+                INSERT INTO products(barcode, scale_plu, name, category, unit, cost_price, sell_price, stock, min_stock,
                     track_expiry, is_active, created_at, updated_at)
-                VALUES($barcode, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated)
+                VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated)
                 """;
         }
         else
         {
             cmd.CommandText = """
-                UPDATE products SET barcode = $barcode, name = $name, category = $category, unit = $unit,
-                    cost_price = $cost, sell_price = $sell, min_stock = $min, track_expiry = $track,
-                    updated_at = $updated
+                UPDATE products SET barcode = $barcode, scale_plu = $scalePlu, name = $name,
+                    category = $category, unit = $unit, cost_price = $cost, sell_price = $sell,
+                    min_stock = $min, track_expiry = $track, updated_at = $updated
                 WHERE id = $id
                 """;
             cmd.AddParam("$id", productId);
         }
 
         cmd.AddParam("$barcode", product.Barcode.Trim());
+        cmd.AddParam("$scalePlu", scalePlu);
         cmd.AddParam("$name", product.Name.Trim());
         cmd.AddParam("$category", product.Category.Trim());
         cmd.AddParam("$unit", string.IsNullOrWhiteSpace(product.Unit) ? "pcs" : product.Unit.Trim());
@@ -637,6 +661,7 @@ public sealed class ProductRepository
     {
         Id = r.GetInt64(r.GetOrdinal("id")),
         Barcode = r.GetString(r.GetOrdinal("barcode")),
+        ScalePlu = r.IsDBNull(r.GetOrdinal("scale_plu")) ? "" : r.GetString(r.GetOrdinal("scale_plu")),
         Name = r.GetString(r.GetOrdinal("name")),
         Category = r.GetString(r.GetOrdinal("category")),
         Unit = r.GetString(r.GetOrdinal("unit")),

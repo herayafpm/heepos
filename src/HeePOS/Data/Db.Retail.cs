@@ -2,6 +2,12 @@ namespace HeePOS.Data;
 
 public static partial class Db
 {
+    private const string Migration12 = """
+        ALTER TABLE products ADD COLUMN scale_plu TEXT NULL;
+        CREATE UNIQUE INDEX ix_products_scale_plu ON products(scale_plu)
+            WHERE scale_plu IS NOT NULL AND scale_plu <> '';
+        """;
+
     private const string Migration11 = """
         CREATE TABLE expense_cancellations(
             id INTEGER PRIMARY KEY, expense_id INTEGER NOT NULL UNIQUE REFERENCES operating_expenses(id),
