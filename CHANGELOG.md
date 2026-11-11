@@ -7,7 +7,9 @@
 - Instalasi tanpa akun operator meminta pembuatan akun Pemilik saat pertama dibuka; halaman dan tindakan pemilik tidak lagi berjalan tanpa batas pada instalasi baru. Biaya PBKDF2 PIN disamakan dengan akun operator (210.000 iterasi); hash PIN lama tetap diverifikasi memakai iterasi tersimpan.
 - Navigasi menyembunyikan halaman yang tidak boleh diakses kasir dan menampilkan pesan bila pilihan ditolak. Label operator memakai pemisah yang benar.
 - Folder sumber dan pemeriksaan pembaruan otomatis langsung disimpan saat diubah, tidak hanya saat "Periksa Pembaruan".
-- Smoke suite mendapat 77 pemeriksaan perilaku untuk skema 8–11: keranjang tersimpan dan konsumsi atomik, satuan tambahan dan retur, aturan harga promo/member/satuan, tagihan/utang pemasok, retur dan refund tertunda, biaya operasional beserta pembatalan, kerugian stok per batch, saran belanja menjadi draf PO, akun operator/kunci login/persetujuan, serta persistensi pengaturan pembaruan. Total 564 pemeriksaan lulus.
+- Laporan biaya operasional dan penjualan per kasir dimuat di worker dengan dukungan pembatalan. Dialog purchase order memakai pencarian produk via SQL; opname memuat 250 baris awal dan mencari produk lain lewat SQL; daftar keranjang tersimpan dibatasi 100.
+- Saran belanja melewati baris yang sudah tidak memenuhi kriteria stok minimum, bukan menggagalkan seluruh daftar. Validasi snapshot saat membuat draf PO tetap ketat.
+- Smoke suite mendapat 85 pemeriksaan tambahan: perilaku skema 8–11 (keranjang, satuan, harga, utang/retur/refund pemasok, biaya, kerugian stok, saran belanja, akun operator), persistensi pengaturan pembaruan, batas daftar keranjang, opname bertahap, navigasi per peran, serta pencarian PO via SQL. Total 572 pemeriksaan lulus.
 
 ## [1.2.6] - 10 November 2026
 

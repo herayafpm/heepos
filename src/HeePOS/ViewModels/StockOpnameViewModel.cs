@@ -82,14 +82,13 @@ public sealed class StockOpnameViewModel : ObservableObject, IRefreshable
 
     private void OpenDialog(StockOpname? draft)
     {
-        var products = _products.GetAll(includeInactive: draft is not null);
-        if (products.Count == 0)
+        if (draft is null && _products.GetAll(limit: 1).Count == 0)
         {
             _dialogs.Info("Belum ada produk untuk dihitung.", "Stok Opname");
             return;
         }
 
-        var dialog = new StockOpnameDialog(products, _opnames, _dialogs, draft)
+        var dialog = new StockOpnameDialog(_products, _opnames, _dialogs, draft)
         {
             Owner = System.Windows.Application.Current.MainWindow
         };

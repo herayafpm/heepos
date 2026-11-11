@@ -16,7 +16,7 @@
             <Grid Grid.Row="0">
                 <StackPanel>
                     <TextBlock Text="STOK OPNAME" Style="{StaticResource SectionTitleText}" />
-                    <TextBlock Text="Isi stok fisik (termasuk 0). Kosong berarti belum dihitung. Simpan draf untuk melanjutkan nanti."
+                    <TextBlock Text="Isi stok fisik (termasuk 0). Kosong berarti belum dihitung. Daftar awal menampilkan sebagian produk; cari nama atau barcode untuk menampilkan produk lain. Simpan draf untuk melanjutkan nanti."
                                Style="{StaticResource MutedText}" TextWrapping="Wrap" />
                 </StackPanel>
                 <Button Content="Tutup" Width="90" HorizontalAlignment="Right"

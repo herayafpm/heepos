@@ -6,11 +6,12 @@ namespace HeePOS.Data;
 
 public sealed class HeldCartRepository
 {
-    public List<HeldCart> GetAll()
+    public List<HeldCart> GetAll(int limit = 100)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM held_carts ORDER BY id DESC";
+        cmd.CommandText = "SELECT * FROM held_carts ORDER BY id DESC LIMIT $limit";
+        cmd.AddParam("$limit", Math.Clamp(limit, 1, 500));
         using var reader = cmd.ExecuteReader();
         var rows = new List<HeldCart>();
         while (reader.Read())

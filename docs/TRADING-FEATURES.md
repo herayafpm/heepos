@@ -45,8 +45,8 @@ Pilih tagihan penerimaan, lalu **Retur barang**. Isi jumlah dalam **satuan dasar
 - Jumlah dibatasi oleh penerimaan yang belum diretur dan sisa batch asal; barang yang sudah habis terjual dari batch itu tidak dapat diretur ke pemasok.
 - Nilai retur dihitung dari biaya pembelian asal, dengan pembulatan kumulatif agar retur bertahap tidak kehilangan rupiah ketika seluruh barang dikembalikan.
 - Retur mengurangi stok dan batch asal. Harga rata-rata persediaan yang masih tersisa dipertahankan; nilai kredit pemasok memakai harga pembelian asal. Status/qty penerimaan PO tetap mencatat barang yang pernah datang; retur tidak membuka kembali pesanan.
-- Nilai retur memotong sisa utang terlebih dahulu. Kelebihannya dicatat sebagai dana yang **sudah diterima** kembali. Contoh: sisa utang Rp30.000 dan retur Rp50.000 menghasilkan potongan utang Rp30.000 serta refund Rp20.000.
-- Refund tunai menambah kas shift aktif; refund transfer memerlukan referensi. Pastikan dana diterima sebelum menyimpan. Piutang refund yang masih menunggu pemasok belum dimodelkan.
+- Nilai retur memotong sisa utang terlebih dahulu. Kelebihannya dapat dicatat sebagai refund yang **sudah diterima** atau **refund tertunda** (Belum diterima). Contoh: sisa utang Rp30.000 dan retur Rp50.000 menghasilkan potongan utang Rp30.000 serta refund Rp20.000.
+- Refund tunai menambah kas shift aktif; refund transfer memerlukan referensi. Pastikan dana diterima sebelum menyimpan. Refund tertunda dapat diterima sebagian, tercatat pada tagihan dan ringkasan utang/refund; lihat [BUSINESS-FEATURES.md](BUSINESS-FEATURES.md).
 - Saldo/tagihan dan jumlah retur diperiksa kembali saat penyimpanan; perubahan setelah dialog dibuka mengharuskan muat ulang.
 - Retur stok membutuhkan rincian batch penerimaan yang dicatat setelah pembaruan. Tagihan saldo awal tidak memiliki hubungan batch untuk retur otomatis.
 - Stok, batch, dokumen retur, saldo tagihan, kas dan audit disimpan dalam satu transaksi database. Riwayat tidak diedit/dihapus langsung.

@@ -21,10 +21,11 @@ public sealed class BusinessReportRepository
         q.AddParam("$c",category.Trim());q.AddParam("$a",amount);q.AddParam("$m",method);q.AddParam("$r",reference.Trim());q.AddParam("$n",note.Trim());q.AddParam("$t",now);q.AddParam("$s",shift);q.ExecuteNonQuery();
         AuditLog.Write(c,tx,"expense.create",$"{category} · {amount:N0} · {method} · {note}");tx.Commit();
     }
-    public string Load(DateTime from,DateTime to,bool operators)
+    public string Load(DateTime from,DateTime to,bool operators,CancellationToken cancellation=default)
     {
         OperatorSession.RequireOwner();
         if(to.Date<from.Date)throw new InvalidOperationException("Periode tidak valid.");
+        cancellation.ThrowIfCancellationRequested();
         using var c=Db.Open();using var tx=c.BeginTransaction(deferred:true);using var q=c.CreateCommand();q.Transaction=tx;
         q.AddParam("$f",Db.Iso(from.Date));q.AddParam("$t",Db.Iso(to.Date.AddDays(1)));
         var text=new StringBuilder($"Periode {from:dd/MM/yyyy} – {to:dd/MM/yyyy}\n");
@@ -39,8 +40,9 @@ public sealed class BusinessReportRepository
                     SUM(transactions),SUM(amount+refund),SUM(refund),SUM(amount)
                   FROM events WHERE created_at >= $f AND created_at < $t GROUP BY operator_id,operator_name ORDER BY SUM(amount) DESC
                 """;
-            using var r=q.ExecuteReader();while(r.Read())text.AppendLine($"{r.GetString(1)} (ID {r.GetInt64(0)}) · {r.GetInt64(2)} transaksi · sebelum retur {Money.Format(r.GetInt64(3))} · retur {Money.Format(r.GetInt64(4))} · bersih {Money.Format(r.GetInt64(5))}");
+            using var r=q.ExecuteReader();while(r.Read()){cancellation.ThrowIfCancellationRequested();text.AppendLine($"{r.GetString(1)} (ID {r.GetInt64(0)}) · {r.GetInt64(2)} transaksi · sebelum retur {Money.Format(r.GetInt64(3))} · retur {Money.Format(r.GetInt64(4))} · bersih {Money.Format(r.GetInt64(5))}");}
         } else {
+            cancellation.ThrowIfCancellationRequested();
             var summary=ReportRepository.ReadSummary(c,tx,from,to);
             q.CommandText="""
                 WITH events AS (
@@ -50,7 +52,8 @@ public sealed class BusinessReportRepository
                 ) SELECT category,SUM(amount) FROM events WHERE created_at >= $f AND created_at < $t GROUP BY category ORDER BY category
                 """;
             long expenses=0;
-            using(var r=q.ExecuteReader())while(r.Read()){expenses=checked(expenses+r.GetInt64(1));text.AppendLine($"{r.GetString(0)} · {Money.Format(r.GetInt64(1))}");}
+            using(var r=q.ExecuteReader())while(r.Read()){cancellation.ThrowIfCancellationRequested();expenses=checked(expenses+r.GetInt64(1));text.AppendLine($"{r.GetString(0)} · {Money.Format(r.GetInt64(1))}");}
+            cancellation.ThrowIfCancellationRequested();
             q.CommandText="SELECT COALESCE(SUM(total_cost),0) FROM stock_losses WHERE created_at >= $f AND created_at < $t";
             var losses=Convert.ToInt64(q.ExecuteScalar());
             text.AppendLine($"\nLaba kotor {Money.Format(summary.Profit)}\nBiaya operasional bersih {Money.Format(expenses)}\nKerugian stok tercatat {Money.Format(losses)}\nHasil setelah biaya dan kerugian tercatat {Money.Format(checked(summary.Profit-expenses-losses))}");
@@ -64,8 +67,9 @@ public sealed class BusinessReportRepository
                 ) SELECT created_at,category,amount,method,reference,note,id,kind,operator_name
                   FROM events WHERE created_at >= $f AND created_at < $t ORDER BY created_at,id,kind
                 """;
-            using var details=q.ExecuteReader();while(details.Read())text.AppendLine($"{details.GetString(0)} · {details.GetString(7)} #{details.GetInt64(6)} · {details.GetString(1)} · {Money.Format(details.GetInt64(2))} · {details.GetString(3)} · {details.GetString(4)} · {details.GetString(5)} · {details.GetString(8)}");
+            using var details=q.ExecuteReader();while(details.Read()){cancellation.ThrowIfCancellationRequested();text.AppendLine($"{details.GetString(0)} · {details.GetString(7)} #{details.GetInt64(6)} · {details.GetString(1)} · {Money.Format(details.GetInt64(2))} · {details.GetString(3)} · {details.GetString(4)} · {details.GetString(5)} · {details.GetString(8)}");}
         }
+        cancellation.ThrowIfCancellationRequested();
         tx.Commit();return text.ToString();
     }
 }

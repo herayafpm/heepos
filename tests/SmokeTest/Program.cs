@@ -1376,6 +1376,13 @@ internal static partial class Program
         try { line.UnitCost = long.MaxValue; } catch (OverflowException) { rejected = true; }
         Check("Edit overflow draf tidak mengubah harga lama", rejected && line.UnitCost == 20, "overflow edit");
         dialog.Close();
+        var searchDialog = new HeePOS.Views.PurchaseOrderDialog(null, new[] { supplier }, orders, products);
+        var searchBox = (System.Windows.Controls.TextBox)searchDialog.FindName("SearchBox");
+        var productBox = (System.Windows.Controls.ComboBox)searchDialog.FindName("ProductBox");
+        searchBox.Text = "DRAFT-FIRST";
+        Check("PO mencari produk lewat SQL tanpa memuat katalog",
+            productBox.Items.OfType<Product>().Any(p => p.Id == first.Id), $"{productBox.Items.Count} hasil");
+        searchDialog.Close();
         var po = new PurchaseOrder { SupplierId = supplier.Id, Items = { new PurchaseOrderItem
             { ProductId = first.Id, Barcode = first.Barcode, Name = first.Name, Qty = 2, UnitCost = 5 } } };
         using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())

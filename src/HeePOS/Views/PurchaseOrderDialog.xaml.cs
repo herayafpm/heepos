@@ -51,18 +51,28 @@ public sealed class PoDraftLine : ObservableObject
 public partial class PurchaseOrderDialog : Window
 {
     private readonly PurchaseOrderRepository _orders;
-    private readonly IReadOnlyList<Product> _products;
+    private readonly ProductRepository? _productRepository;
+    private readonly IReadOnlyList<Product>? _products;
     private readonly PurchaseOrder? _existing;
     private readonly List<Supplier> _suppliers;
 
     public PurchaseOrderDialog(PurchaseOrder? existing, IReadOnlyList<Supplier> suppliers,
+        PurchaseOrderRepository orders, ProductRepository products)
+        : this(existing, suppliers, orders, products, null) { }
+
+    public PurchaseOrderDialog(PurchaseOrder? existing, IReadOnlyList<Supplier> suppliers,
         IReadOnlyList<Product> products, PurchaseOrderRepository orders)
+        : this(existing, suppliers, orders, null, products) { }
+
+    private PurchaseOrderDialog(PurchaseOrder? existing, IReadOnlyList<Supplier> suppliers,
+        PurchaseOrderRepository orders, ProductRepository? productRepository, IReadOnlyList<Product>? products)
     {
         InitializeComponent();
         _existing = existing;
         _suppliers = suppliers.ToList();
-        _products = products;
         _orders = orders;
+        _productRepository = productRepository;
+        _products = products;
 
         SupplierBox.ItemsSource = _suppliers;
         OrderDatePicker.SelectedDate = existing?.OrderDate.Date ?? DateTime.Today;
@@ -105,23 +115,26 @@ public partial class PurchaseOrderDialog : Window
     public ObservableCollection<PoDraftLine> Lines { get; } = new();
 
     private void Search_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
-    {
-        if (_products is null) return;
-        RefreshSearch();
-    }
+        => RefreshSearch();
 
     private void RefreshSearch()
     {
-        if (_products is null) return;
+        if (_productRepository is null && _products is null) return;
         var query = (SearchBox.Text ?? "").Trim();
-        var exact = query.Length > 0 ? new ProductRepository().GetByBarcode(query) : null;
+        var exact = query.Length > 0
+            ? _productRepository?.GetByBarcode(query)
+              ?? _products?.FirstOrDefault(p => p.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase))
+            : null;
         if (exact is not null)
         {
             ProductBox.ItemsSource = new List<Product> { exact }; ProductBox.SelectedIndex = 0; return;
         }
+        var source = _productRepository is not null
+            ? _productRepository.GetAll(query: query, limit: 20)
+            : _products!;
         var list = query.Length == 0
-            ? _products.Take(20)
-            : _products.Where(p =>
+            ? source.Take(20)
+            : source.Where(p =>
                     p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     p.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .Take(20);

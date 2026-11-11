@@ -27,7 +27,9 @@ public sealed class MainViewModel : ObservableObject
     private string _todayLabel = "";
     private readonly DispatcherTimer _clock;
 
-    public MainViewModel()
+    public MainViewModel() : this(startBackgroundServices: true) { }
+
+    internal MainViewModel(bool startBackgroundServices)
     {
         _settings = new SettingsRepository();
         var products = new ProductRepository();
@@ -83,15 +85,17 @@ public sealed class MainViewModel : ObservableObject
             _startupMessage = StatusIsWarning ? result.Message : "";
             OnPropertyChanged(nameof(StartupMessage)); OnPropertyChanged(nameof(HasStartupMessage));
         };
-        _ = _backupScheduler.CheckNowAsync();
-        _backupScheduler.Start();
-
         _todayLabel = FormatToday();
         _clock = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(1)
         };
         _clock.Tick += (_, _) => TodayLabel = FormatToday();
+
+        if (!startBackgroundServices) return;
+
+        _ = _backupScheduler.CheckNowAsync();
+        _backupScheduler.Start();
         _clock.Start();
 
         if (_settings.UpdateAutoCheck && !string.IsNullOrWhiteSpace(_settings.UpdateSourceFolder))

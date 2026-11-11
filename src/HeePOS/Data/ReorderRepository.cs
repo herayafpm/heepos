@@ -27,8 +27,16 @@ public sealed class ReorderRepository
         q.AddParam("$query", query.Trim()); q.AddParam("$offset", offset);
         var ids = new List<long>();
         using (var r = q.ExecuteReader()) while (r.Read()) ids.Add(r.GetInt64(0));
-        var rows = ids.Select(id => Read(c, tx, id, multiplier)).ToList();
+        var rows = ids.Select(id => TryRead(c, tx, id, multiplier))
+            .Where(row => row is not null).Select(row => row!).ToList();
         tx.Commit(); return rows;
+    }
+
+    private static ReorderSuggestion? TryRead(SqliteConnection c, SqliteTransaction tx, long id, int multiplier)
+    {
+        var p = ProductRepository.GetForUpdate(c, tx, id);
+        if (p is null || !p.IsActive || p.Stock > p.MinStock) return null;
+        return Build(c, tx, p, multiplier);
     }
 
     private static ReorderSuggestion Read(SqliteConnection c, SqliteTransaction tx, long id, int multiplier)
@@ -37,9 +45,14 @@ public sealed class ReorderRepository
             ?? throw new InvalidOperationException("Produk tidak ditemukan. Muat ulang saran belanja.");
         if (!p.IsActive || p.Stock > p.MinStock)
             throw new InvalidOperationException($"{p.Name} sudah tidak memenuhi kriteria stok minimum. Muat ulang saran belanja.");
+        return Build(c, tx, p, multiplier);
+    }
+
+    private static ReorderSuggestion Build(SqliteConnection c, SqliteTransaction tx, Product p, int multiplier)
+    {
         if (p.Stock < 0 || p.MinStock < 0 || p.CostPrice < 0)
             throw new InvalidOperationException($"Stok/harga {p.Name} tidak valid.");
-        using var q = c.CreateCommand(); q.Transaction = tx; q.CommandText = IncomingSql; q.AddParam("$id", id);
+        using var q = c.CreateCommand(); q.Transaction = tx; q.CommandText = IncomingSql; q.AddParam("$id", p.Id);
         long incoming = 0;
         using (var r = q.ExecuteReader()) while (r.Read())
         {

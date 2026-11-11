@@ -2,6 +2,17 @@
 
 Status pekerjaan: 10 November 2026. Kandidat terbaru 1.2.6 / skema 11.
 
+## Performa, saran belanja dan dokumentasi
+
+- [x] Dialog PO memakai pencarian produk SQL; tidak lagi memuat seluruh katalog.
+- [x] Opname memuat 250 baris awal dan mencari produk lain lewat SQL; daftar keranjang dibatasi 100.
+- [x] Laporan biaya/per kasir berjalan di worker dan dapat dibatalkan.
+- [x] Saran belanja melewati baris yang sudah tidak memenuhi kriteria; validasi draf tetap ketat.
+- [x] Tes navigasi per peran, shell host, opname bertahap, batas keranjang, dan pencarian PO.
+- [x] Dokumentasi drift diperbaiki (README skema 11, refund tertunda, label CI) dan catatan rilis/checklist 1.2.6 ditambahkan.
+- [x] Build Release 0 warning/error; 572 smoke + 95 matriks restore + 6 layout lulus.
+- [ ] Installer 1.2.6 perlu dibangun ulang dari source terbaru sebelum distribusi.
+
 ## Observabilitas, otorisasi, navigasi dan setting
 
 - [x] Aksi dialog dan error UI menulis ke `AppLog`; error dari `TradingDialog`, Supplier Finance, cetak laporan, aturan poin dan `DialogService.Error` tercatat.

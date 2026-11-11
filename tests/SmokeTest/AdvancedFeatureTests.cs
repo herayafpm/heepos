@@ -2,6 +2,7 @@ using HeePOS.Data;
 using HeePOS.Models;
 using HeePOS.Services;
 using HeePOS.ViewModels;
+using HeePOS.Views;
 using Microsoft.Data.Sqlite;
 using System.IO;
 
@@ -32,7 +33,60 @@ internal static partial class Program
         TestExpensesAndLosses();
         TestReorderSuggestions();
         TestUpdateSettingsPersistence(settings);
+        TestOpnameBoundedLoad(settings);
+        TestRoleBasedNavigation();
         TestOperatorAccounts(settings);
+    }
+
+    private static void TestOpnameBoundedLoad(SettingsRepository settings)
+    {
+        var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+        var dialog = new StockOpnameDialog(new ProductRepository(), new StockOpnameRepository(), dialogs);
+        Check("Opname memuat katalog secara bertahap", dialog.Rows.Count is > 0 and <= 250,
+            dialog.Rows.Count.ToString());
+        dialog.Close();
+    }
+
+    private static void TestRoleBasedNavigation()
+    {
+        void ClearOperators()
+        {
+            OperatorSession.Logout();
+            using var c = Db.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "DELETE FROM operators";
+            cmd.ExecuteNonQuery();
+        }
+
+        ClearOperators();
+        try
+        {
+            var bootstrap = new MainViewModel(startBackgroundServices: false);
+            Check("Pemilik lokal melihat semua halaman",
+                bootstrap.VisibleNavItems.Count == bootstrap.NavItems.Count,
+                $"{bootstrap.VisibleNavItems.Count}/{bootstrap.NavItems.Count}");
+
+            OperatorSession.Save(new OperatorAccount(0, "nav.owner", "Nav Owner", "Pemilik", true), "ownerpass1");
+            OperatorSession.Login("nav.owner", "ownerpass1");
+            OperatorSession.Save(new OperatorAccount(0, "nav.kasir", "Nav Kasir", "Kasir", true), "kasirpass1");
+            OperatorSession.Logout();
+            Check("Kasir dapat login untuk uji navigasi", OperatorSession.Login("nav.kasir", "kasirpass1"));
+
+            var cashier = new MainViewModel(startBackgroundServices: false);
+            Check("Kasir hanya melihat halaman operasional",
+                cashier.VisibleNavItems.Select(n => n.Title).SequenceEqual(new[] { "Kasir", "Riwayat", "Kas" }),
+                string.Join(",", cashier.VisibleNavItems.Select(n => n.Title)));
+            var current = cashier.SelectedNav;
+            cashier.SelectedNav = cashier.NavItems.First(n => n.Title == "Produk");
+            Check("Halaman pemilik ditolak dengan pesan",
+                ReferenceEquals(cashier.SelectedNav, current) && cashier.StatusMessage.Contains("pemilik"),
+                cashier.StatusMessage);
+            Check("Shell aplikasi tidak dibuka oleh host tes", !HeePOS.App.IsApplicationProcess);
+        }
+        finally
+        {
+            ClearOperators();
+        }
     }
 
     private static void TestUpdateSettingsPersistence(SettingsRepository settings)
@@ -171,6 +225,12 @@ internal static partial class Program
             Rejects(() => carts.Delete(deletable.Id, deletable.Revision + 1)) && carts.GetAll().Any(c => c.Id == deletable.Id));
         carts.Delete(deletable.Id, deletable.Revision);
         Check("Hapus keranjang dengan revisi benar berhasil", !carts.GetAll().Any(c => c.Id == deletable.Id));
+
+        var limitedA = Cart("Batas A", 1); carts.Save(limitedA);
+        var limitedB = Cart("Batas B", 1); carts.Save(limitedB);
+        Check("Daftar keranjang dibatasi", carts.GetAll(1).Count == 1 && carts.GetAll().Count <= 100);
+        carts.Delete(limitedA.Id, limitedA.Revision);
+        carts.Delete(limitedB.Id, limitedB.Revision);
     }
 
     private static void TestAdditionalUnits()

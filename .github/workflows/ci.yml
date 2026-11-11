@@ -44,7 +44,7 @@ jobs:
         run: dotnet build HeePOS.slnx --configuration Release --no-restore --nologo -warnaserror
       - name: Run smoke tests (STA)
         run: pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -Configuration Release -NoBuild
-      - name: Run restore release matrix (synthetic schemas 2-6)
+      - name: Run restore release matrix (synthetic schemas 2-11)
         run: pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -Configuration Release -NoBuild -TestArguments @("--release-restore", (Join-Path $env:RUNNER_TEMP "heepos-release-restore"))'
       - name: Run optional load test
         if: github.event_name == 'workflow_dispatch' && inputs.run_load_test

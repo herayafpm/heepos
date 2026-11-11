@@ -238,14 +238,13 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
             _dialogs.Info("Tambahkan pemasok terlebih dahulu.", "Purchase Order");
             return;
         }
-        var products = _products.GetAll();
-        if (products.Count == 0)
+        if (_products.GetAll(limit: 1).Count == 0)
         {
             _dialogs.Info("Tambahkan produk terlebih dahulu.", "Purchase Order");
             return;
         }
 
-        var dialog = new PurchaseOrderDialog(null, suppliers, products, _orders)
+        var dialog = new PurchaseOrderDialog(null, suppliers, _orders, _products)
         {
             Owner = System.Windows.Application.Current.MainWindow
         };
@@ -261,7 +260,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         if (SelectedOrder is not { Status: "Draft" }) return;
         var full = _orders.GetById(SelectedOrder.Id);
         if (full is null) return;
-        var dialog = new PurchaseOrderDialog(full, _suppliers.GetAll(), _products.GetAll(), _orders)
+        var dialog = new PurchaseOrderDialog(full, _suppliers.GetAll(), _orders, _products)
         {
             Owner = System.Windows.Application.Current.MainWindow
         };

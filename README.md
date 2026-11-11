@@ -1,8 +1,8 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun dari source skema 11 dan verifikasi paket (20 pemeriksaan) lulus. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
+Kandidat installer terbaru: **1.2.6 / skema 11**, 10 November 2026. Paket dibangun dari source skema 11 dan verifikasi paket (20 pemeriksaan) lulus. Perubahan pada bagian [Belum dirilis] di `CHANGELOG.md` belum termasuk paket tersebut; bangun ulang installer sebelum distribusi. Belum dinyatakan siap produksi; uji perangkat/VM bersih tetap diperlukan.
 
-**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **564 pemeriksaan smoke** (termasuk perilaku skema 8–11) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
+**Skema 11** mencakup fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Sejak 1.2.6 fitur ini ikut dalam installer. Uji otomatis lulus: **572 pemeriksaan smoke** (termasuk perilaku skema 8–11, navigasi per peran, opname bertahap, dan pencarian PO) dan **95 pemeriksaan matriks restore skema 2–11**; uji interaksi/perangkat/VM belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
 Aplikasi kasir (POS) offline untuk minimarket kecil, dibuat dengan **C# + .NET 10 + WPF + SQLite**.
 Aplikasi berjalan di satu komputer Windows tanpa koneksi internet.
@@ -290,21 +290,21 @@ oleh kasir.
 
 ## Backup dan data
 
-Kandidat **1.2.2** memakai **skema 5**. Skema 5 membatasi satu
+Kandidat **1.2.6** memakai **skema 11**. Skema 11 membatasi satu
 shift terbuka dan menolak migrasi jika data lama memiliki beberapa shift terbuka;
 rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
 Setiap mutasi stok mencatat batch;
 penjualan mengambil batch FEFO dan menyimpan asalnya untuk retur/void. Tanggal yang
-tidak tersedia ditampilkan sebagai **Belum diketahui**, termasuk penerimaan PO yang
-belum menyediakan input tanggal. Migrasi menyelaraskan jumlah batch dengan stok
+tidak tersedia ditampilkan sebagai **Belum diketahui**, termasuk batch lama dan
+penerimaan PO tanpa tanggal. Migrasi menyelaraskan jumlah batch dengan stok
 produk dan membuat backup lebih dulu; tanggal historis yang hilang tetap perlu
-diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5.
+diperiksa dari barang fisik. Binary skema 10 tidak dapat membuka database skema 11.
 
 - Backup otomatis memakai interval 15–1440 menit (default 24 jam), diperiksa setiap menit
   selama aplikasi terbuka, saat mulai, dan saat keluar. Simpan interval melalui
   **Simpan Pengaturan Backup**; tindakan ini tidak memaksa snapshot manual.
 - Backup manual tersedia di **Pengaturan → Backup → Backup Sekarang**.
-- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Pada kandidat 1.2.2, retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
+- Backup lama dapat dihapus otomatis jika **retensi backup** diaktifkan. Retensi dapat dijalankan sebelum pemeriksaan kuota dengan melindungi backup valid terakhir dan file backup terbaru. Setelah pengganti valid tersedia, backup kedaluwarsa lainnya dapat dihapus. File di luar pola nama backup tidak dihapus.
 - Snapshot divalidasi sebelum diterbitkan; file backup yang sudah ada tidak ditimpa. Jadwal dihitung dari snapshot sukses terakhir; backup manual memperbarui jadwal dan kegagalan tidak menunda percobaan berikutnya. Interval, durasi backup, aplikasi yang tidak berjalan, dan kegagalan dapat memperpanjang jeda perlindungan data.
 - Peringatan muncul ketika ruang backup mencapai 80% dari batas atau tidak cukup untuk backup berikutnya.
 - Arahkan folder backup ke drive/disk terpisah bila memungkinkan.
@@ -312,7 +312,7 @@ diperiksa dari barang fisik. Binary skema 4 tidak dapat membuka database skema 5
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.3.exe`, pilih file backup `.db` pada
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.6.exe`, pilih file backup `.db` pada
   halaman **Pulihkan Data**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
   `pos.db-wal`/`pos.db-shm` lama, lalu buka aplikasi.

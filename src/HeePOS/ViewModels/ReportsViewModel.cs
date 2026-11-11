@@ -68,11 +68,17 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     public RelayCommand StockLossReportCommand { get; }
     private void ShowBusiness(bool operators)
     {
-        try {
-            var title=operators?"Penjualan bersih per kasir":"Biaya operasional";
-            var body=new BusinessReportRepository().Load(FromDate,ToDate,operators);
-            new TextReportWindow(title,body,()=>_receipt.PrintReport(title,body)){Owner=System.Windows.Application.Current.MainWindow}.ShowDialog();
-        } catch(Exception ex){_dialogs.Error(ex.Message);}
+        var from = FromDate.Date; var to = ToDate.Date;
+        var title = operators ? "Penjualan bersih per kasir" : "Biaya operasional";
+        try
+        {
+            var body = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Memuat Laporan",
+                (progress, cancellation) => new BusinessReportRepository().Load(from, to, operators, cancellation));
+            new TextReportWindow(title, body, () => _receipt.PrintReport(title, body))
+                { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+        }
+        catch (OperationCanceledException) { Status = "Pemuatan laporan dibatalkan."; }
+        catch (Exception ex) { _dialogs.Error(ex.Message, title); }
     }
     private void AddExpense()
     {

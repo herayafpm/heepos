@@ -59,7 +59,7 @@ internal sealed class TradingDialog : Window
     {
         var repo = new HeldCartRepository();
         var dialog = new TradingDialog("Keranjang tersimpan", 780, 570) { Owner = Application.Current.MainWindow };
-        dialog.Hint("Harga, stok, dan poin diperiksa kembali saat dilanjutkan. Stok belum dikurangi. Keranjang tetap tersimpan sampai dibayar atau dihapus.");
+        dialog.Hint("Harga, stok, dan poin diperiksa kembali saat dilanjutkan. Stok belum dikurangi. Keranjang tetap tersimpan sampai dibayar atau dihapus. Menampilkan maksimal 100 keranjang terbaru.");
         var list = dialog.Field("Pilih keranjang", new ListBox { DisplayMemberPath = "Summary", Height = 310 });
         void Load() { list.ItemsSource = repo.GetAll(); list.SelectedIndex = 0; }
         Load(); HeldCart? selected = null;
