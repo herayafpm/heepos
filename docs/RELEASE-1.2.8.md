@@ -80,8 +80,9 @@ Checklist validasi eksternal: [RELEASE-CHECKLIST-1.2.8.md](RELEASE-CHECKLIST-1.2
   Restore lintas mesin, printer/scanner fisik, QRIS dua bank, simulasi listrik mati
   hardware, dan volume >100.000 transaksi belum dijalankan.
 - Halaman Kunci Backup installer dan tombol PDF belum diuji klik-through pada mesin bersih.
-- Uninstaller meminta UAC/publisher “Unknown” di VM uji meski instalasi per-user;
-  perlu diperiksa atau dihilangkan lewat code signing/manifest.
+- Installer/uninstaller per-user non-elevated diuji di host: exit 0, folder dan shortcut
+  terhapus tanpa UAC. Prompt UAC di VM berasal dari harness `FirstLogonCommands` yang
+  berjalan elevated; code signing produksi tetap diperlukan untuk publisher “Unknown”.
 - ACL kunci sudah diperketat saat dibuat/disalin, tetapi rotasi/escrow belum diterapkan;
   kunci hilang bersifat permanen.
 - Mode Berat mengasumsikan stok/harga produk dalam gram. Mode Harga mengurangi stok satu unit.

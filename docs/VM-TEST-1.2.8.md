@@ -59,10 +59,14 @@ Log aplikasi pada guest:
 - **Harness uji, bukan aplikasi:** pemeriksaan ukuran `backup.key` gagal karena
   `Get-Item` PowerShell 5.1 tidak menemukan file tersembunyi tanpa `-Force`.
   File kunci tetap ada (32 byte) dan dipakai database; verifikasi manual lolos.
-- **Uninstaller meminta UAC** dengan publisher “Unknown” pada Windows 10 bersih.
-  Installer per-user sendiri tidak meminta elevasi. Perlu diperiksa apakah manifest
-  uninstaller Inno meminta administrator; code signing produksi juga akan menghilangkan
-  peringatan publisher.
+- **Uninstaller meminta UAC** dengan publisher “Unknown” pada VM. Ini bukan defek
+  `PrivilegesRequired=lowest`: Inno Setup menyimpan status elevasi proses yang
+  menjalankan installer. Di VM, installer dijalankan oleh `FirstLogonCommands` dengan
+  token administrator, sehingga uninstaller meminta elevasi.
+- **Verifikasi non-elevated di host:** installer 1.2.8 dijalankan dari PowerShell
+  pengguna biasa, lalu `unins000.exe /VERYSILENT`; keduanya exit 0, folder aplikasi dan
+  shortcut terhapus, tanpa prompt UAC. Code signing produksi tetap diperlukan untuk
+  menghilangkan publisher “Unknown”.
 - OOBE Windows 10 meminta pemilihan region/keyboard secara manual dalam pengujian ini;
   akun `qa` dan autologon tetap terbentuk. Ini bukan defek aplikasi.
 - Belum diuji di VM ini: restore lintas mesin, Backup Key wizard klik-through,

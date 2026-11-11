@@ -18,7 +18,7 @@ Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.8 / skema 12.
 - [x] Database utama SQLCipher 4 (raw 256-bit key), migrasi plaintext otomatis, rekey restore lintas kunci, backup berlapis AES-256-GCM.
 - [x] Barcode timbangan EAN-13 dengan PLU unik, mode harga/berat, prefix dan digit nilai 4–6; PDF laporan teks dapat dipilih, struk berbasis gambar, plus ekspor plaintext rollback skema 11.
 - [x] 67 unit test, 578 smoke (termasuk STA FromMemory), 6 simulasi listrik mati, dan 102 matriks restore skema 2–12 lulus.
-- [x] VM Windows 10 Pro 19045 bersih: install 1.2.7, upgrade 1.2.8, SQLCipher, snapshot pra-migrasi, `backup.key`, dan uninstall lulus. Detail: `docs/VM-TEST-1.2.8.md`.
+- [x] VM Windows 10 Pro 19045 bersih: install 1.2.7, upgrade 1.2.8, SQLCipher, snapshot pra-migrasi, `backup.key`, dan uninstall lulus. Install/uninstall per-user non-elevated di host juga lulus tanpa UAC. Detail: `docs/VM-TEST-1.2.8.md`.
 - [x] Pipeline signing diuji end-to-end dengan sertifikat uji self-signed pada app/helper/installer; sertifikat dan artefak uji tidak disertakan.
 - [ ] Sertifikat code signing produksi, SmartScreen/SAC, restore lintas mesin, dan perangkat toko fisik tetap terbuka.
 
