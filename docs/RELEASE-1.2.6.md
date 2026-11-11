@@ -9,39 +9,41 @@ saran belanja menjadi draf PO.
 
 ## Paket yang tersedia
 
-- `installer/output/HeePOS-Setup-1.2.6.exe`, self-contained Windows x64, 76.006.356 byte
+- `installer/output/HeePOS-Setup-1.2.6.exe`, self-contained Windows x64, 76.017.916 byte
   (sekitar 72,5 MiB).
-- SHA256: `f2b5716571cd5f953886887a583deb3aef84c750c7222f99c4aa85684cef82fa`.
+- SHA256: `c8d92a3f91d2d1b2d1c3c2cbe38323ca2ef3b751b4a9441d883c9c06c7e7956b`.
 - AppInfo, aplikasi, helper restore, dan installer memakai versi 1.2.6; aplikasi/helper
   memakai skema 11.
 - `installer/output/update.json` dan `update.json.sig` memakai manifest bertanda tangan
   dengan public key embedded.
 - Verifikasi paket: 20 pemeriksaan lulus (`installer/output/verification-1.2.6.json`).
-- Dibangun dari commit `eca288f`; Authenticode masih **NotSigned**.
+- Dibangun dari commit `a8260bd`; Authenticode masih **NotSigned**.
 
-## Perubahan setelah paket dibangun
+## Isi paket
 
-Paket 1.2.6 di atas **belum memuat** perubahan pada bagian `[Belum dirilis]` di
-`CHANGELOG.md`:
+Paket ini memuat perubahan pada bagian `[Belum dirilis]` di `CHANGELOG.md`:
 
 - Penjualan yang memuat tunai wajib memakai shift kas terbuka dan mencatat kas bersih ke
   drawer; QRIS/transfer tetap dapat tanpa shift.
 - Instalasi tanpa akun operator meminta pembuatan akun Pemilik saat pertama dibuka.
 - Navigasi difilter per peran; pilihan halaman pemilik ditolak dengan pesan.
-- Error dialog/UI dicatat ke `AppLog`.
+- Error dialog/UI dan dialog editor lama dicatat ke `AppLog`.
 - Folder sumber dan pemeriksaan pembaruan otomatis langsung disimpan.
 - Dialog PO memakai pencarian SQL; opname memuat 250 baris awal dan mencari sisanya lewat
   SQL; daftar keranjang dibatasi 100; laporan biaya/per kasir berjalan di worker.
 - Saran belanja melewati baris yang sudah tidak memenuhi kriteria.
+- Aksi sidebar (Ganti Operator, Kelola Akun, Label Harga, Harga Grosir) memakai command.
 
-Bangun ulang installer dari source terbaru sebelum distribusi.
+Paket ini dibangun dari seluruh source pada commit `a8260bd`.
 
 ## Verifikasi lokal source terbaru
 
 - Locked restore dan build Release dengan warning sebagai error: 0 warning/error.
-- Smoke STA FromMemory: **572 pemeriksaan lulus**.
+- Smoke STA FromMemory: **574 pemeriksaan lulus**.
 - Matriks restore sintetis skema 2–11: **95 pemeriksaan, 0 gagal**.
 - Render WPF kasir/laporan pada 760×420, 1024×768, dan 1366×768: **6 pemeriksaan lulus**.
+- Simulasi proses mati pada publish paket: **6 pemeriksaan lulus**; bukan pengujian
+  pemutusan listrik fisik.
 
 Perintah:
 

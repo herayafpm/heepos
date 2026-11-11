@@ -9,7 +9,9 @@
 - Folder sumber dan pemeriksaan pembaruan otomatis langsung disimpan saat diubah, tidak hanya saat "Periksa Pembaruan".
 - Laporan biaya operasional dan penjualan per kasir dimuat di worker dengan dukungan pembatalan. Dialog purchase order memakai pencarian produk via SQL; opname memuat 250 baris awal dan mencari produk lain lewat SQL; daftar keranjang tersimpan dibatasi 100.
 - Saran belanja melewati baris yang sudah tidak memenuhi kriteria stok minimum, bukan menggagalkan seluruh daftar. Validasi snapshot saat membuat draf PO tetap ketat.
-- Smoke suite mendapat 85 pemeriksaan tambahan: perilaku skema 8–11 (keranjang, satuan, harga, utang/retur/refund pemasok, biaya, kerugian stok, saran belanja, akun operator), persistensi pengaturan pembaruan, batas daftar keranjang, opname bertahap, navigasi per peran, serta pencarian PO via SQL. Total 572 pemeriksaan lulus.
+- Kegagalan pada dialog editor produk/stok, PO/penerimaan, kategori, member, pemasok, dan PIN/authenticator kini dicatat ke `AppLog`.
+- Aksi sidebar Ganti Operator, Kelola Akun, Label Harga, dan Harga Grosir memakai command; label operator mengikuti sesi.
+- Smoke suite mendapat 87 pemeriksaan tambahan: perilaku skema 8–11 (keranjang, satuan, harga, utang/retur/refund pemasok, biaya, kerugian stok, saran belanja, akun operator), persistensi pengaturan pembaruan, batas daftar keranjang, opname bertahap, navigasi per peran, pencarian PO via SQL, serta command sidebar. Total 574 pemeriksaan lulus.
 
 ## [1.2.6] - 10 November 2026
 
