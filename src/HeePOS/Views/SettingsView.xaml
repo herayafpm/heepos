@@ -325,6 +325,7 @@
                                     <Button Content="Enkripsi Backup Lama" Command="{Binding EncryptLegacyBackupsCommand}" Margin="0,0,8,8" />
                                     <Button Content="Ekspor Kunci Backup" Command="{Binding ExportBackupKeyCommand}" Margin="0,0,0,8" />
                                 </WrapPanel>
+                                <TextBlock Text="{Binding BackupKeyStatus}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <TextBlock Text="{Binding LegacyBackupStatus}"
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <TextBlock Text="Backup baru dienkripsi AES-256-GCM. Simpan file backup.key hasil ekspor di tempat aman; file itu diperlukan untuk memulihkan backup di komputer lain."

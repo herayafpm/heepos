@@ -24,6 +24,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer. Teks laporan dapat dipilih/dicari; struk memakai PDF gambar. Tombol PDF juga tersedia untuk PO, opname, X/Z kas, dan struk.
 - **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.
 - **Struk**: profil 58 mm, 80 mm, kertas kustom, dan A4.
+- **Wizard kunci backup**: setelah masuk, pemilik diingatkan mengekspor `backup.key` (langkah, verifikasi salinan byte-per-byte, peringatan bila satu drive dengan data) sampai kunci saat ini diekspor; status tampil di Pengaturan → Backup.
 - **Backup**: interval otomatis 15–1440 menit (default 24 jam), dicek setiap menit saat aplikasi terbuka serta saat mulai/keluar, dengan batas kuota dan peringatan.
 - **Pulihkan data**: pemulihan langsung dari dalam aplikasi memakai file backup `.db`, dengan validasi, pencadangan data lama, dan penutupan aplikasi otomatis.
 - **Migrasi database**: skema data berversi; pembaruan aplikasi menjalankan migrasi otomatis dan mencadangkan database lama terlebih dahulu.

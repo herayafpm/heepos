@@ -153,6 +153,17 @@ public sealed class MainViewModel : ObservableObject
         return false;
     }
 
+    /// <summary>Owners are reminded at sign-in until backup.key has been exported.</summary>
+    public void PromptBackupKeyExport()
+    {
+        try
+        {
+            if (!OperatorSession.IsOwner || !BackupCrypto.HasKey || BackupKeyExport.IsExported(_settings)) return;
+            Views.BackupKeyWizard.Run(Owner, _settings, RequireOwnerAccess);
+        }
+        catch (Exception ex) { AppLog.Warning("security", "Pengingat ekspor kunci backup gagal: " + ex.Message); }
+    }
+
     private bool RequireOwnerAccess()
     {
         if (!OperatorSession.IsOwner)

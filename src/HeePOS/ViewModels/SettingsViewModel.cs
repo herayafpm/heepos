@@ -545,6 +545,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         catch (Exception ex) { _dialogs.Error(ex.Message, "Ekspor Database Plaintext"); }
     }
 
+    public string BackupKeyStatus => BackupKeyExport.StatusText(_settings);
+
     private void ExportBackupKey()
     {
         if (!_dialogs.RequireOwner()) return;
@@ -566,10 +568,12 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
                 _dialogs.Info("Pilih lokasi lain agar kunci asli tidak tertimpa.", "Ekspor Kunci Backup");
                 return;
             }
-            File.Copy(BackupCrypto.KeyPath, target, true);
-            _dialogs.Info("Kunci backup disimpan. Jaga kerahasiaan file ini karena bersama backup " +
-                "file ini diperlukan untuk memulihkan data di komputer lain.",
+            var sameDrive = BackupKeyExport.Export(target, _settings);
+            _dialogs.Info("Kunci backup disimpan dan salinannya sudah diverifikasi. Jaga kerahasiaan file ini karena bersama backup " +
+                "file ini diperlukan untuk memulihkan data di komputer lain." +
+                (sameDrive ? "\n\nPERHATIAN: lokasi ini satu drive dengan data HeePOS. Salin juga ke flashdisk atau komputer lain." : ""),
                 "Ekspor Kunci Backup");
+            OnPropertyChanged(nameof(BackupKeyStatus));
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Ekspor Kunci Backup"); }
     }
