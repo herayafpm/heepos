@@ -31,6 +31,7 @@ public sealed class CartItem : ObservableObject
     private long? _effectivePrice;
     public long UnitPrice => _effectivePrice ?? (Product.SaleUnit?.SellPrice ?? Product.SellPrice);
     private readonly long? _fixedUnitPrice;
+    public bool IsScalePrice => _fixedUnitPrice.HasValue;
     public void RefreshPrice(bool member)
     {
         if (_fixedUnitPrice.HasValue)
@@ -536,6 +537,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         try {
             if (!CommitCart()) return;
             var original = SelectedItem;
+            if (original.IsScalePrice) throw new InvalidOperationException("Barang timbangan tidak dapat diganti satuannya. Hapus lalu scan ulang.");
             var product = _products.GetById(SelectedItem.Product.Id) ?? throw new InvalidOperationException("Produk tidak ditemukan.");
             if (!product.IsActive) throw new InvalidOperationException("Produk sudah nonaktif.");
             var unit = Views.ProductUnitsDialog.Pick(product); if (unit is null) return;
@@ -557,6 +559,8 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         try
         {
             if (!CommitCart()) return;
+            if (Items.Any(i => i.IsScalePrice))
+                throw new InvalidOperationException("Keranjang berisi barang timbangan (harga dari barcode) dan tidak dapat disimpan. Selesaikan transaksi atau hapus barang timbangan terlebih dahulu.");
             var label = Views.TradingDialog.AskText("Simpan keranjang", "Nama pelanggan / penanda keranjang", string.IsNullOrEmpty(_heldCartLabel) ? $"Keranjang {DateTime.Now:HH:mm}" : _heldCartLabel);
             if (label is null) return;
             new HeldCartRepository().Save(new HeldCart {
@@ -867,7 +871,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                     Barcode = i.Barcode,
                     Name = i.Name,
                     Qty = i.Qty,
-                    UnitPrice = i.UnitPrice,
+                    UnitPrice = i.UnitPrice, IsScalePrice = i.IsScalePrice,
                     UnitId = i.Product.SaleUnit?.Id, UnitName = i.Unit, UnitFactor = i.UnitFactor,
                     UnitCost = checked(i.Product.CostPrice * i.UnitFactor),
                     DiscountAmount = i.DiscountAmount,

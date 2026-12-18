@@ -120,6 +120,8 @@ public sealed class SaleItem
     public long LineTotal { get; set; }
     public long ReturnedQty { get; set; }
     public long RefundedAmount { get; set; }
+    /// <summary>Price comes from a scale barcode (not persisted); validated against the product PLU.</summary>
+    public bool IsScalePrice { get; set; }
 
     public long Profit => LineTotal - (UnitCost * Qty);
     public long ReturnableQty => Math.Max(0, Qty - ReturnedQty);

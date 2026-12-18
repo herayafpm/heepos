@@ -264,7 +264,7 @@ status keamanan karena backup juga membawa pengaturan keamanan pada waktu snapsh
 
 **Penting:** file `tools/SupportKey/support-key.private.pem` adalah kunci privat pembuat aplikasi.
 Jangan pernah membagikannya atau menyertakannya dalam paket aplikasi. Cadangkan file tersebut di
-tempat aman. Aplikasi hanya membawa kunci publik `Resources/support-public.pem`.
+tempat aman. Aplikasi hanya membawa kunci publik `Resources/support-public.pem`, yang ditanam (embedded) ke dalam HeePOS.dll saat build; override lewat variabel lingkungan/file sudah dihapus.
 
 ## Catatan QRIS
 

@@ -121,6 +121,65 @@ public sealed class ScaleBarcodeTests
         }
     }
 
+    [Fact]
+    public void Price_mode_scale_item_can_be_paid_and_support_key_is_embedded()
+    {
+        var settings = new SettingsRepository();
+        var products = new ProductRepository();
+        var product = new Product
+        {
+            Barcode = "SCALE-PAY-" + Guid.NewGuid().ToString("N"),
+            ScalePlu = "888888",
+            Name = "Sayur timbang",
+            Unit = "pcs",
+            Stock = 100,
+            CostPrice = 500,
+            SellPrice = 2_000
+        };
+        products.Save(product);
+        try
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
+            var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
+                new MemberRepository(), new CashDrawerRepository());
+            cashier.ScanText = Ean13("2" + "888888" + "01250");
+            cashier.SubmitScan();
+            var item = Assert.Single(cashier.Items);
+            Assert.True(item.IsScalePrice);
+            Assert.Equal(1_250, item.UnitPrice);
+
+            var saleItem = new SaleItem
+            {
+                ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitPrice = 1_250, UnitCost = 500, LineTotal = 1_250, IsScalePrice = true
+            };
+            var sale = new Sale
+            {
+                Subtotal = 1_250, Total = 1_250, PaidAmount = 1_250, PaymentMethod = "QRIS",
+                Items = [saleItem]
+            };
+            new SaleRepository().CreateSale(sale);
+            Assert.Equal(1_250, sale.Total);
+
+            // Without the scale flag the same price must still be rejected.
+            var tampered = new Sale
+            {
+                Subtotal = 1_250, Total = 1_250, PaidAmount = 1_250, PaymentMethod = "QRIS",
+                Items = [new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name,
+                    Qty = 1, UnitPrice = 1_250, UnitCost = 500, LineTotal = 1_250 }]
+            };
+            Assert.Throws<InvalidOperationException>(() => new SaleRepository().CreateSale(tampered));
+            Assert.True(new SupportTokenService().IsConfigured);
+        }
+        finally
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
+                ("scale.mode", "price"), ("scale.value_digits", 5)]);
+        }
+    }
+
     private static string Ean13(string first12)
     {
         var sum = 0;
