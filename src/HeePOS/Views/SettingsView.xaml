@@ -68,9 +68,14 @@
                                             <ComboBoxItem Content="Harga (Rp)" Tag="price" />
                                             <ComboBoxItem Content="Berat (gram)" Tag="weight" />
                                         </ComboBox>
+                                        <TextBlock Text="Harga jual produk timbangan (mode Berat)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                        <ComboBox SelectedValue="{Binding ScalePricePer}" SelectedValuePath="Tag">
+                                            <ComboBoxItem Content="Per gram (bilangan bulat)" Tag="gram" />
+                                            <ComboBoxItem Content="Per kg (mis. 92.500/kg)" Tag="kg" />
+                                        </ComboBox>
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="Format EAN-13: prefix + PLU + 5 digit nilai + check digit. Mode Berat memakai satuan dasar gram dan harga jual per gram; mode Harga menambahkan satu unit dengan harga dari barcode."
+                                <TextBlock Text="Format EAN-13: prefix + PLU + 5 digit nilai + check digit. Mode Berat memakai satuan dasar gram; harga jual diisi per gram atau per kg sesuai pilihan di atas (per kg dibulatkan ke rupiah terdekat per label; harga beli tetap per gram); mode Harga menambahkan satu unit dengan harga dari barcode."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                 <TextBlock Text="Isi PLU timbangan pada editor produk. Barcode yang tidak cocok dengan PLU tetap diproses sebagai barcode biasa."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />

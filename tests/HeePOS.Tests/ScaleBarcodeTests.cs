@@ -180,6 +180,73 @@ public sealed class ScaleBarcodeTests
         }
     }
 
+    [Fact]
+    public void Weight_mode_per_kg_price_is_exact_and_deducts_grams()
+    {
+        Assert.Equal(115_625, ScaleBarcode.WeightLinePrice(1_250, 92_500));
+        Assert.Equal(46, ScaleBarcode.WeightLinePrice(500, 92)); // 46.0
+        Assert.Equal(93, ScaleBarcode.WeightLinePrice(1, 92_500)); // 92,5 -> 93
+
+        var settings = new SettingsRepository();
+        var products = new ProductRepository();
+        var product = new Product
+        {
+            Barcode = "SCALE-KG-" + Guid.NewGuid().ToString("N"),
+            ScalePlu = "555555",
+            Name = "Daging per kg",
+            Unit = "gram",
+            Stock = 5_000,
+            CostPrice = 80,
+            SellPrice = 92_500
+        };
+        products.Save(product);
+        try
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "weight"),
+                ("scale.value_digits", 5), (ScaleBarcode.PricePerSetting, "kg")]);
+            var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
+                new MemberRepository(), new CashDrawerRepository());
+            cashier.ScanText = Ean13("2" + "555555" + "01250");
+            cashier.SubmitScan();
+
+            var item = Assert.Single(cashier.Items);
+            Assert.Equal(1, item.Qty);
+            Assert.Equal(1_250, item.UnitFactor);
+            Assert.Equal(115_625, item.LineTotal);
+
+            var sale = new Sale
+            {
+                Subtotal = 115_625, Total = 115_625, PaidAmount = 115_625, PaymentMethod = "QRIS",
+                Items = [new SaleItem
+                {
+                    ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                    UnitFactor = 1_250, UnitName = "1.250 g", UnitPrice = 115_625, UnitCost = 80 * 1_250,
+                    LineTotal = 115_625, IsScalePrice = true
+                }]
+            };
+            new SaleRepository().CreateSale(sale);
+            Assert.Equal(3_750, products.GetById(product.Id)!.Stock);
+
+            var wrong = new Sale
+            {
+                Subtotal = 115_000, Total = 115_000, PaidAmount = 115_000, PaymentMethod = "QRIS",
+                Items = [new SaleItem
+                {
+                    ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                    UnitFactor = 1_250, UnitName = "1.250 g", UnitPrice = 115_000, UnitCost = 80 * 1_250,
+                    LineTotal = 115_000, IsScalePrice = true
+                }]
+            };
+            Assert.Throws<InvalidOperationException>(() => new SaleRepository().CreateSale(wrong));
+        }
+        finally
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price"),
+                ("scale.value_digits", 5), (ScaleBarcode.PricePerSetting, "gram")]);
+        }
+    }
+
     private static string Ean13(string first12)
     {
         var sum = 0;

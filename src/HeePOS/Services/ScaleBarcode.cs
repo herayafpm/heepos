@@ -15,6 +15,18 @@ public sealed record ScaleBarcodeData(string Plu, long Value, bool IsWeight, str
 public static class ScaleBarcode
 {
     public const int DefaultValueDigits = 5;
+    public const string PricePerSetting = "scale.price_per";
+
+    /// <summary>
+    /// "kg": in Berat mode the product's selling price is per kilogram (any whole-rupiah
+    /// price such as 92.500/kg) and each scanned label becomes one line whose price is
+    /// the rounded value for the weighed grams. "gram" (default): price per gram.
+    /// </summary>
+    public static bool IsKgPricing(string? setting)
+        => string.Equals((setting ?? "").Trim(), "kg", StringComparison.OrdinalIgnoreCase);
+
+    public static long WeightLinePrice(long grams, long pricePerKg)
+        => Money.Round(checked(grams * pricePerKg) / 1000m);
 
     public static bool TryParse(string? text, SettingsRepository settings, out ScaleBarcodeData data)
     {

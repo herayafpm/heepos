@@ -55,6 +55,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private string _scalePrefix = "2";
     private string _scaleMode = "price";
     private string _scaleValueDigits = "5";
+    private string _scalePricePer = "gram";
     private string _databaseCheckStatus = "";
     private string _updateSource = "";
     private bool _updateAutoCheck = true;
@@ -156,6 +157,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public string ScalePrefix { get => _scalePrefix; set => Set(ref _scalePrefix, value); }
     public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
     public string ScaleValueDigits { get => _scaleValueDigits; set => Set(ref _scaleValueDigits, value); }
+    public string ScalePricePer { get => _scalePricePer; set => Set(ref _scalePricePer, value); }
     public bool TaxEnabled { get => _taxEnabled; set => Set(ref _taxEnabled, value); }
     public string TaxRate { get => _taxRate; set => Set(ref _taxRate, value); }
     public bool TaxIncluded { get => _taxIncluded; set => Set(ref _taxIncluded, value); }
@@ -261,6 +263,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         ScalePrefix = _settings.Get("scale.prefix", "2");
         ScaleMode = _settings.Get("scale.mode", "price");
         ScaleValueDigits = _settings.Get("scale.value_digits", "5");
+        ScalePricePer = _settings.Get("scale.price_per", "gram");
         TaxEnabled = _settings.TaxEnabled;
         TaxRate = _settings.TaxRate.ToString("0.##");
         TaxIncluded = _settings.TaxIncluded;
@@ -340,8 +343,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
                 throw new InvalidOperationException("Mode timbangan harus Harga atau Berat.");
             if (!int.TryParse(ScaleValueDigits, out var valueDigits) || valueDigits is < 4 or > 6)
                 throw new InvalidOperationException("Digit nilai timbangan harus 4 sampai 6.");
+            if (ScalePricePer is not ("gram" or "kg"))
+                throw new InvalidOperationException("Satuan harga timbangan harus per gram atau per kg.");
             _settings.SetMany([("scale.enabled", ScaleEnabled), ("scale.prefix", prefix),
-                ("scale.mode", ScaleMode), ("scale.value_digits", valueDigits)],
+                ("scale.mode", ScaleMode), ("scale.value_digits", valueDigits), ("scale.price_per", ScalePricePer)],
                 "Pengaturan timbangan diperbarui");
             Status = "Pengaturan timbangan disimpan.";
         }

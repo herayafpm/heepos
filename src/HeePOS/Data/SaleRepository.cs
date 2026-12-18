@@ -10,6 +10,15 @@ public sealed class SaleRepository
     public string NextNumber(SqliteConnection conn, SqliteTransaction tx, DateTime? date = null)
         => DocumentNumbers.Next(conn, tx, "INV", date ?? DateTime.Now);
 
+    private static string? ReadSetting(SqliteConnection conn, SqliteTransaction tx, string key)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT value FROM settings WHERE key = $k";
+        cmd.AddParam("$k", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
     public Sale CreateSale(Sale sale)
     {
         if (sale.Total <= 0)
@@ -71,9 +80,18 @@ public sealed class SaleRepository
                 ?? throw new InvalidOperationException($"Produk \"{item.Name}\" tidak ditemukan.");
             if (!product.IsActive)
                 throw new InvalidOperationException($"Produk \"{product.Name}\" sudah nonaktif. Hapus dari keranjang.");
-            ProductUnitRepository.Validate(conn, tx, product, item.UnitId, item.UnitFactor, item.UnitName);
+            var hasPlu = item.IsScalePrice && !string.IsNullOrWhiteSpace(product.ScalePlu) && !item.UnitId.HasValue;
+            // Per-kg weighed label: price covers item.UnitFactor grams, stock is deducted in grams.
+            var kgScale = hasPlu && item.UnitFactor > 1 && ScaleBarcode.IsKgPricing(ReadSetting(conn, tx, ScaleBarcode.PricePerSetting));
+            if (kgScale)
+            {
+                if (item.UnitPrice != ScaleBarcode.WeightLinePrice(item.UnitFactor, product.SellPrice))
+                    throw new InvalidOperationException("Harga timbangan per kg berubah. Scan ulang label sebelum membayar.");
+            }
+            else
+                ProductUnitRepository.Validate(conn, tx, product, item.UnitId, item.UnitFactor, item.UnitName);
             var regularPrice = item.UnitId.HasValue ? ProductUnitRepository.Get(conn, tx, item.UnitId.Value)!.SellPrice : product.SellPrice;
-            var scalePriced = item.IsScalePrice && !string.IsNullOrWhiteSpace(product.ScalePlu) && !item.UnitId.HasValue && item.UnitPrice > 0;
+            var scalePriced = kgScale || hasPlu && item.UnitPrice > 0;
             if (!scalePriced && item.UnitPrice != RetailPricing.Price(conn, tx, product.Id, item.UnitId, item.Qty, sale.MemberId.HasValue, regularPrice, sale.CreatedAt.Date))
                 throw new InvalidOperationException("Harga grosir/promo berubah. Muat ulang keranjang sebelum membayar.");
             if (string.IsNullOrEmpty(item.UnitName)) item.UnitName = product.Unit;

@@ -14,8 +14,11 @@ public sealed class CartItem : ObservableObject
     private long _qty;
     private long _discountAmount;
 
-    public CartItem(Product product, CashierViewModel owner, long? fixedUnitPrice = null, long? qty = null)
+    private readonly long? _scaleGrams;
+
+    public CartItem(Product product, CashierViewModel owner, long? fixedUnitPrice = null, long? qty = null, long? scaleGrams = null)
     {
+        _scaleGrams = scaleGrams;
         Product = product;
         _owner = owner;
         _fixedUnitPrice = fixedUnitPrice;
@@ -26,8 +29,8 @@ public sealed class CartItem : ObservableObject
     public Product Product { get; }
     public string Name => Product.Name;
     public string Barcode => string.IsNullOrEmpty(Product.SaleUnit?.Barcode) ? Product.Barcode : Product.SaleUnit.Barcode;
-    public string Unit => Product.SaleUnit?.Name ?? Product.Unit;
-    public long UnitFactor => Product.SaleUnit?.Factor ?? 1;
+    public string Unit => _scaleGrams.HasValue ? $"{_scaleGrams.Value:N0} g" : Product.SaleUnit?.Name ?? Product.Unit;
+    public long UnitFactor => _scaleGrams ?? Product.SaleUnit?.Factor ?? 1;
     private long? _effectivePrice;
     public long UnitPrice => _effectivePrice ?? (Product.SaleUnit?.SellPrice ?? Product.SellPrice);
     private readonly long? _fixedUnitPrice;
@@ -441,8 +444,12 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     private void AddScaleProduct(Product product, ScaleBarcodeData scale)
     {
-        var qty = scale.IsWeight ? scale.Value : 1;
-        var price = scale.IsWeight ? product.SellPrice : scale.Value;
+        var kgPricing = scale.IsWeight && ScaleBarcode.IsKgPricing(_settings.Get(ScaleBarcode.PricePerSetting, "gram"));
+        // Per-kg pricing: one line per label whose price covers the weighed grams.
+        var grams = scale.IsWeight ? scale.Value : 1;
+        var qty = kgPricing ? 1 : grams;
+        var price = kgPricing ? ScaleBarcode.WeightLinePrice(grams, product.SellPrice)
+            : scale.IsWeight ? product.SellPrice : scale.Value;
         if (qty <= 0 || price <= 0)
         {
             Status = $"Barcode timbangan untuk \"{product.Name}\" tidak valid.";
@@ -450,19 +457,19 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
-        if (checked(inCart + qty) > product.Stock)
+        if (checked(inCart + grams) > product.Stock)
         {
             Status = $"Stok \"{product.Name}\" tidak cukup untuk barcode timbangan ini.";
             _dialogs.Info($"Stok \"{product.Name}\" tidak cukup untuk jumlah timbangan ini.", "Stok Tidak Cukup");
             return;
         }
 
-        var item = new CartItem(product, this, price, qty);
+        var item = new CartItem(product, this, price, qty, kgPricing ? grams : null);
         Items.Add(item);
         SelectedItem = item;
         Recalculate();
         Status = scale.IsWeight
-            ? $"{product.Name} · {qty:N0} g"
+            ? $"{product.Name} · {grams:N0} g" + (kgPricing ? $" · {Money.Format(price)}" : "")
             : $"{product.Name} · {Money.Format(price)}";
     }
 

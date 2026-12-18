@@ -14,7 +14,7 @@ public sealed class SettingsRepository
         "backup.folder", "backup.quota_gb", "backup.retention_enabled", "backup.retention_days",
         "backup.interval_minutes", "backup.encrypt", "backup.auto_encrypt_legacy",
         "member.earn_every", "member.redeem_value",
-        "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits",
+        "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits", "scale.price_per",
         "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts"
     };
