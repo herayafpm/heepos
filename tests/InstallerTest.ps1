@@ -56,12 +56,18 @@ function Check([string]$Name, [bool]$Passed, [string]$Detail = '') {
     if (-not $Passed) { throw "Kasus gagal; hentikan dan pertahankan lingkungan untuk pemeriksaan: $Name" }
 }
 
-function Run-Setup([string]$Executable, [string]$Name, [string]$Restore = '') {
+$keyFile = Join-Path $FixtureDirectory 'backup.key'
+if (-not (Test-Path -LiteralPath $keyFile)) { throw 'Fixture tanpa backup.key; buat ulang dengan --release-restore.' }
+
+function Run-Setup([string]$Executable, [string]$Name, [string]$Restore = '', [switch]$WithoutKey) {
     $log = Join-Path $OutputDirectory "$Name.log"
     $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"")
     if (-not ([IO.Path]::GetFileName($Executable)).StartsWith('unins', [StringComparison]::OrdinalIgnoreCase)) {
         $arguments += @("/DIR=`"$app`"", '/TASKS=')
-        if ($Restore) { $arguments += "/RESTOREFILE=`"$Restore`"" }
+        if ($Restore) {
+            $arguments += "/RESTOREFILE=`"$Restore`""
+            if (-not $WithoutKey) { $arguments += "/RESTOREKEY=`"$keyFile`"" }
+        }
     }
     $process = Start-Process -FilePath $Executable -ArgumentList $arguments -WindowStyle Hidden -PassThru
     $null = $process.Handle
@@ -81,6 +87,11 @@ function Database-Hash {
 }
 
 try {
+    # Simulasi pindah komputer: akun ini belum punya kunci, jadi backup terenkripsi harus ditolak.
+    $exitCode = Run-Setup $Installer 'encrypted-without-key' (Join-Path $FixtureDirectory "valid-v$($manifest.schema).db") -WithoutKey
+    Check 'Backup terenkripsi tanpa kunci ditolak' ($exitCode -ne 0 -and
+        -not (Test-Path -LiteralPath (Join-Path $app 'HeePOS.exe')) -and (Database-Hash) -eq 'missing') "exit=$exitCode"
+
     # Rejected input must not install binaries or initialize a live database.
     foreach ($name in @('not-sqlite', 'missing-table', 'future-schema', 'foreign-key', 'double-shift-v4')) {
         $exitCode = Run-Setup $Installer "invalid-$name" (Join-Path $FixtureDirectory "$name.db")

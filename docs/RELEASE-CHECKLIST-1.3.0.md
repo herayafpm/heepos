@@ -1,23 +1,25 @@
 # Checklist HeePOS 1.3.0 / skema 13
 
-Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
+Status: validasi otomatis dan uji installer di Windows Sandbox lulus; validasi perangkat, tampilan, dan signing belum.
 
 ## Sudah lulus
 
 - [x] Build Release (solusi, target Windows): 0 warning/0 error.
-- [x] 213 tes xUnit lulus di Windows (`tests/RunUnitTests.ps1`).
+- [x] 258 tes xUnit lulus di Windows (`tests/RunUnitTests.ps1`, 20 Desember 2026).
 - [x] 578 pemeriksaan smoke lulus di Windows (`tests/RunSmokeTest.ps1`).
 - [x] 201 tes non-WPF lulus di Linux dengan database SQLCipher asli.
 - [x] Checkout barcode timbangan mode Harga dan per-kg mode Berat (tes repository + `ScaleBarcodeTests`).
 - [x] Kunci publik token bantuan tertanam; override env/file ditolak.
 - [x] Impor Excel: satuan dasar produk lama tidak berubah; PLU bentrok dilewati per baris.
+- [x] `build-installer.ps1` menghasilkan `HeePOS-Setup-1.3.0.exe`; ukuran/SHA256 dicatat di `RELEASE-1.3.0.md`.
+- [x] Kompilasi `HeePOS.iss` dengan ISCC tanpa error (`Indonesian.isl`; pesan yang belum diterjemahkan memakai English).
+- [x] `tests/InstallerTest.ps1` di Windows Sandbox: 51 pemeriksaan lulus (termasuk restore skema 2–13 dengan `/RESTOREKEY`).
 
 ## Belum dijalankan
 
 ### Paket
-- [ ] `build-installer.ps1` menghasilkan `HeePOS-Setup-1.3.0.exe`; isi ukuran/SHA256 di `RELEASE-1.3.0.md`.
-- [ ] `tools/VerifyRelease.ps1` lulus; `SHA256SUMS.txt` cocok.
-- [ ] Upgrade 1.2.8 → 1.3.0 di VM Windows bersih: data utuh, aplikasi terbuka, uninstall tidak menghapus data.
+- [ ] `tools/VerifyRelease.ps1` lulus; `SHA256SUMS.txt` cocok. (Semua cek lulus kecuali `update.json` belum ada.)
+- [ ] Upgrade 1.2.8 → 1.3.0 di VM Windows bersih: data utuh, aplikasi terbuka, uninstall tidak menghapus data. (Sandbox: aplikasi terbuka, migrasi 12 → 13 selesai, uninstall aman; isi data belum dicek di layar.)
 
 ### Perangkat (di PC toko)
 - [ ] **Laci kas:** Pengaturan → Struk → pilih printer dan pin → *Uji Buka Laci* membuka laci.
@@ -43,7 +45,6 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 
 ## Tambahan (installer bahasa dan konversi gram)
 
-- [ ] Kompilasi `HeePOS.iss` dengan ISCC tanpa error (`Indonesian.isl` baru, belum pernah dikompilasi).
 - [ ] Jalankan installer di Windows berbahasa Indonesia dan Inggris; halaman Pulihkan Data dan Kunci Backup tampil benar.
 - [ ] Instalasi senyap `/LANG=en` dan `/LANG=id` dengan `/RESTOREFILE` + `/RESTOREKEY` tetap memulihkan data.
 - [ ] Label mode Harga pada produk satuan gram: stok berkurang sesuai gram, struk menampilkan berat.

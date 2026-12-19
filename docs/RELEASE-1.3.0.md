@@ -10,11 +10,10 @@ binary lama tidak dapat membuka database skema 13).
 
 ## Paket
 
-- Installer `installer/output/HeePOS-Setup-1.3.0.exe` **belum dibangun**; bangun di Windows
-  dengan `pwsh -NoProfile -File build-installer.ps1`.
-- Ukuran dan SHA256 dicatat di sini setelah build (`SHA256SUMS.txt` ikut diperbarui otomatis):
-  - Ukuran: _(isi setelah build)_
-  - SHA256: _(isi setelah build)_
+- Installer `installer/output/HeePOS-Setup-1.3.0.exe`, dibangun 20 Desember 2026 dengan
+  `pwsh -NoProfile -File build-installer.ps1`. Authenticode: `NotSigned`.
+  - Ukuran: 76.499.850 byte
+  - SHA256: `5faa33b337ba6789c090b23c17501847981beda19f091fce1f8aef4b6e9c9376`
 - Versi aplikasi, helper restore, dan installer: 1.3.0.0. Skema database: 13.
 
 Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
@@ -55,9 +54,15 @@ Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 ## Verifikasi
 
 - Build solusi Release: 0 warning, 0 error.
-- **213 tes xUnit lulus di Windows**; 201 tes yang tidak bergantung WPF juga lulus di Linux
+- **258 tes xUnit lulus di Windows** (20 Desember 2026); 201 tes yang tidak bergantung WPF juga lulus di Linux
   dengan database SQLCipher asli.
 - **578 pemeriksaan smoke lulus di Windows.**
+- **Uji installer di Windows Sandbox** (akun pengguna biasa, tanpa .NET, 20 Desember 2026):
+  51 pemeriksaan `tests/InstallerTest.ps1` lulus, meliputi instalasi baru, penolakan backup tidak valid,
+  restore senyap skema 2–13, uninstall tanpa menghapus data, dan pemasangan di atas 1.2.8.
+  Backup skema 13 dari komputer lain ditolak tanpa `backup.key` dan pulih dengan `/RESTOREKEY`.
+- Upgrade 1.2.8 → 1.3.0 dengan aplikasi dibuka (Sandbox): migrasi skema 12 → 13 selesai dan
+  backup pra-migrasi dibuat. Isi data setelah migrasi tidak diperiksa lewat layar.
 - Area baru tercakup tes: kunci publik/token, wizard `backup.key`, salinan USB, laci kas
   (pengirim disuntikkan), update, batch stok, Excel, PO, pemasok, keuangan pemasok, kas, member,
   biaya, kerugian stok, belanja ulang, riwayat harga, opname, dan pengaturan.
@@ -66,7 +71,8 @@ Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 
 - Perangkat fisik: pulsa laci kas pada printer sebenarnya, salinan ke USB nyata, label timbangan
   nyata (mode Berat per kg).
-- Installer 1.3.0, upgrade dari 1.2.8 di VM bersih, dan restore lintas mesin.
+- Tampilan wizard installer (halaman Pulihkan Data dan Kunci Backup, Indonesia/English) dan isi data
+  di layar aplikasi setelah upgrade.
 - Code signing produksi, `update.json.sig`, dan uji pembaruan end-to-end.
 
 ## Pembaruan dari 1.2.8
