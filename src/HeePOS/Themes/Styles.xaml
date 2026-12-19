@@ -197,12 +197,11 @@
                             CornerRadius="8" SnapsToDevicePixels="True">
                         <Grid>
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                          Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                                           VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" />
-                            <!-- The caret/text inside PART_ContentHost sits 2px right of its margin; the host border
-                                 adds the same 2px so placeholder and typed text start at the same x. -->
+                            <!-- PART_ContentHost sudah menerima Padding dari TextBoxBase (jangan beri Margin lagi).
+                                 Kursor berada 2px di kanan padding; host placeholder menambah 2px yang sama. -->
                             <Border x:Name="InputPlaceholderHost" Margin="{TemplateBinding Padding}" Padding="2,0,0,0"
                                     VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                     IsHitTestVisible="False" Visibility="Collapsed">
@@ -253,11 +252,24 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="8" SnapsToDevicePixels="True">
-                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                      Margin="{TemplateBinding Padding}"
-                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <Grid>
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Border x:Name="InputPlaceholderHost" Margin="{TemplateBinding Padding}" Padding="2,0,0,0"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    IsHitTestVisible="False" Visibility="Collapsed">
+                                <TextBlock x:Name="InputPlaceholder"
+                                           Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="{StaticResource PlaceholderBrush}"
+                                           FontSize="{TemplateBinding FontSize}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="infra:Placeholder.IsEmpty" Value="True">
+                            <Setter TargetName="InputPlaceholderHost" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource InputHoverBrush}" />
                         </Trigger>
@@ -275,6 +287,7 @@
     </Style>
 
     <Style TargetType="ComboBox">
+        <Setter Property="infra:Placeholder.Text" Value="Pilih" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="MinHeight" Value="38" />
         <Setter Property="Background" Value="White" />
@@ -297,17 +310,24 @@
                                     <ColumnDefinition Width="36" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox x:Name="PART_EditableTextBox" Grid.Column="0"
-                                         Margin="2,0,0,0" Padding="5,0"
+                                         Margin="5,0,0,0" Padding="5,0"
                                          Background="Transparent" BorderThickness="0"
                                          FontSize="{TemplateBinding FontSize}"
                                          VerticalContentAlignment="Center"
+                                         infra:Placeholder.Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
                                          Visibility="Collapsed" />
                                 <ContentPresenter x:Name="ContentSite" Grid.Column="0"
-                                                  Margin="6,0,4,0" VerticalAlignment="Center"
+                                                  Margin="9,0,4,0" VerticalAlignment="Center"
                                                   Content="{TemplateBinding SelectionBoxItem}"
                                                   ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                                   ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                                   IsHitTestVisible="False" />
+                                <TextBlock x:Name="InputPlaceholder" Grid.Column="0"
+                                           Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="{StaticResource PlaceholderBrush}"
+                                           Margin="12,0,4,0" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           IsHitTestVisible="False" Visibility="Collapsed" />
                                 <Path Grid.Column="1" Data="M 0 0 L 5 5 L 10 0"
                                       Stroke="{StaticResource MutedBrush}" StrokeThickness="1.5"
                                       HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -359,6 +379,13 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="SelectedIndex" Value="-1" />
+                                <Condition Property="IsEditable" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="InputPlaceholder" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
                         <Trigger Property="IsEditable" Value="True">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                             <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed" />
@@ -413,20 +440,32 @@
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="Padding" Value="10,0" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="DatePickerTextBox">
-                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                  Margin="{TemplateBinding Padding}"
-                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    <Grid>
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <TextBlock x:Name="InputPlaceholder"
+                                   Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource AncestorType=DatePicker}}"
+                                   Foreground="{StaticResource PlaceholderBrush}"
+                                   Margin="12,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                   IsHitTestVisible="False" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="InputPlaceholder" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
     <Style TargetType="DatePicker">
+        <Setter Property="infra:Placeholder.Text" Value="Pilih tanggal" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Height" Value="38" />
         <Setter Property="MinHeight" Value="38" />

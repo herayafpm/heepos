@@ -17,8 +17,8 @@ internal static class RetailDialogs
         d.Hint("Belum ada akun operator. Buat akun Pemilik pertama untuk mengunci akses tindakan sensitif. Kasir dapat ditambahkan setelahnya melalui Kelola Akun.");
         var username = d.Field("Username", new HintBox { Hint = "Contoh: pemilik", MaxLength = 50 });
         var name = d.Field("Nama pemilik", new HintBox { Hint = "Nama lengkap pemilik", MaxLength = 100 });
-        var password = d.Field("Kata sandi (minimal 8 karakter)", new PasswordBox());
-        var confirm = d.Field("Ulangi kata sandi", new PasswordBox());
+        var password = d.Field("Kata sandi (minimal 8 karakter)", HintPassword.Create("Minimal 8 karakter"));
+        var confirm = d.Field("Ulangi kata sandi", HintPassword.Create("Ketik ulang kata sandi"));
         d.Action("Buat akun", () =>
         {
             if (password.Password != confirm.Password)
@@ -33,7 +33,7 @@ internal static class RetailDialogs
     internal static bool Login(Window owner)
     {
         var d=new TradingDialog("Masuk operator",460,380){Owner=owner};
-        var user=d.Field("Username",new HintBox { Hint = "Username",MaxLength=50});var password=d.Field("Kata sandi",new PasswordBox());
+        var user=d.Field("Username",new HintBox { Hint = "Username",MaxLength=50});var password=d.Field("Kata sandi",HintPassword.Create("Kata sandi"));
         d.Action("Masuk",()=>{if(!OperatorSession.Login(user.Text,password.Password)) throw new InvalidOperationException("Username atau kata sandi salah."); d.DialogResult=true;});
         return d.ShowDialog()==true;
     }
@@ -49,7 +49,7 @@ internal static class RetailDialogs
             var username=e.Field("Username",new HintBox { Hint = "Contoh: kasir1",Text=account?.Username??"",MaxLength=50});
             var name=e.Field("Nama",new HintBox { Hint = "Nama lengkap kasir",Text=account?.Name??"",MaxLength=100});
             var role=e.Field("Peran",new ComboBox{ItemsSource=new[]{"Pemilik","Kasir"},SelectedItem=account?.Role??"Pemilik"});
-            var password=e.Field("Kata sandi (kosong = tetap untuk akun lama)",new PasswordBox());
+            var password=e.Field("Kata sandi (kosong = tetap untuk akun lama)",HintPassword.Create("Minimal 8 karakter"));
             var active=e.Field("Status",new CheckBox{Content="Aktif",IsChecked=account?.Active??true});
             e.Action("Simpan",()=>{OperatorSession.Save(new(account?.Id??0,username.Text,name.Text,(string)role.SelectedItem,active.IsChecked==true),password.Password);e.DialogResult=true;});
             if(e.ShowDialog()==true) Load();

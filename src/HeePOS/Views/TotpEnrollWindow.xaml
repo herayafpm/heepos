@@ -23,7 +23,7 @@
             </StackPanel>
 
             <TextBlock Text="Kode 6 angka" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
-            <TextBox x:Name="CodeBox" MaxLength="6" FontSize="18" HorizontalContentAlignment="Center" infra:Placeholder.Text="6 angka" />
+            <TextBox x:Name="CodeBox" MaxLength="6" FontSize="18" infra:Placeholder.Text="6 angka" />
             <TextBlock x:Name="ErrorText" Foreground="#B91C1C" FontSize="13" Margin="0,8,0,0"
                        TextWrapping="Wrap" />
 

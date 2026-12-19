@@ -11,21 +11,15 @@
                        Foreground="#64748B" TextWrapping="Wrap" Margin="0,4,0,18" />
 
             <TextBlock Text="Kode authenticator" Style="{StaticResource FieldLabelText}" />
-            <TextBox x:Name="CodeBox" MaxLength="6" FontSize="18" HorizontalContentAlignment="Center" infra:Placeholder.Text="6 angka" />
+            <TextBox x:Name="CodeBox" MaxLength="6" FontSize="18" infra:Placeholder.Text="6 angka" />
 
             <TextBlock Text="PIN baru (4–8 angka)" Style="{StaticResource FieldLabelText}" Margin="0,14,0,4" />
             <Grid>
-                <PasswordBox x:Name="PinBox" MaxLength="8" PasswordChanged="PinBox_PasswordChanged" />
-                <TextBlock x:Name="PinPlaceholder" Text="PIN baru" Foreground="{StaticResource PlaceholderBrush}"
-                           FontSize="16" Margin="12,0,12,0" VerticalAlignment="Center"
-                           IsHitTestVisible="False" />
+                <PasswordBox x:Name="PinBox" infra:Placeholder.Text="PIN baru" MaxLength="8" PasswordChanged="PinBox_PasswordChanged" />
             </Grid>
             <TextBlock Text="Ulangi PIN baru" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
             <Grid>
-                <PasswordBox x:Name="ConfirmBox" MaxLength="8" PasswordChanged="ConfirmBox_PasswordChanged" />
-                <TextBlock x:Name="ConfirmPlaceholder" Text="Ulangi PIN baru" Foreground="{StaticResource PlaceholderBrush}"
-                           FontSize="16" Margin="12,0,12,0" VerticalAlignment="Center"
-                           IsHitTestVisible="False" />
+                <PasswordBox x:Name="ConfirmBox" infra:Placeholder.Text="Ulangi PIN baru" MaxLength="8" PasswordChanged="ConfirmBox_PasswordChanged" />
             </Grid>
 
             <TextBlock x:Name="ErrorText" Foreground="#B91C1C" FontSize="13" Margin="0,8,0,0"
