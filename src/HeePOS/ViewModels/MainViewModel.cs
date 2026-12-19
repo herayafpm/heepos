@@ -51,10 +51,11 @@ public sealed class MainViewModel : ObservableObject
         Stock = new StockViewModel(products, dialogs);
         Purchasing = new PurchasingViewModel(suppliers, orders, products, dialogs, receipt);
         Opname = new StockOpnameViewModel(opnames, products, dialogs, receipt);
-        Members = new MembersViewModel(members, dialogs);
+        Members = new MembersViewModel(members, dialogs, receipt);
         Sales = new SalesViewModel(sales, receipt, dialogs);
         Reports = new ReportsViewModel(reports, receipt, dialogs);
         CashDrawer = new CashDrawerViewModel(cash, dialogs);
+        Dashboard = new DashboardViewModel(new DashboardRepository());
         Settings = new SettingsViewModel(_settings, auth, _backup, dialogs);
 
         Auth = auth;
@@ -66,6 +67,7 @@ public sealed class MainViewModel : ObservableObject
 
         NavItems = new ObservableCollection<NavItem>
         {
+            new() { Title = "Beranda", Glyph = "\uE80F", Subtitle = "Ringkasan toko hari ini", ViewModel = Dashboard },
             new() { Title = "Kasir", Glyph = "\uE7BF", Subtitle = "Scan, hitung, dan bayar", ViewModel = Cashier },
             new() { Title = "Produk", Glyph = "\uE8F1", Subtitle = "Kelola barang dan harga", ViewModel = Products },
             new() { Title = "Stok", Glyph = "\uE7B8", Subtitle = "Stok masuk dan koreksi", ViewModel = Stock },
@@ -128,6 +130,7 @@ public sealed class MainViewModel : ObservableObject
     public StockOpnameViewModel Opname { get; }
     public MembersViewModel Members { get; }
     public CashDrawerViewModel CashDrawer { get; }
+    public DashboardViewModel Dashboard { get; }
     public SettingsViewModel Settings { get; }
     public AuthService Auth { get; }
 
@@ -151,6 +154,35 @@ public sealed class MainViewModel : ObservableObject
         System.Windows.MessageBox.Show(Owner!, $"Simpan atau selesaikan keranjang sebelum {action}.",
             "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
         return false;
+    }
+
+    /// <summary>Owners are reminded at sign-in until backup.key has been exported.</summary>
+    public void PromptBackupKeyExport()
+    {
+        try
+        {
+            if (!OperatorSession.IsOwner || !BackupCrypto.HasKey || BackupKeyExport.IsExported(_settings)) return;
+            Views.BackupKeyWizard.Run(Owner, _settings, RequireOwnerAccess);
+        }
+        catch (Exception ex) { AppLog.Warning("security", "Pengingat ekspor kunci backup gagal: " + ex.Message); }
+    }
+
+    /// <summary>Reminds the owner to copy the newest backup to a USB drive when none was made recently.</summary>
+    public void PromptOffsiteBackup()
+    {
+        try
+        {
+            if (!OperatorSession.IsOwner || !OffsiteBackup.IsDue(_settings, DateTime.Now)) return;
+            var last = OffsiteBackup.LastCopy(_settings);
+            var age = last is null ? "belum pernah" : $"terakhir {(DateTime.Now - last.Value).Days} hari lalu";
+            var answer = System.Windows.MessageBox.Show(Owner!,
+                $"Backup {age} disalin ke USB atau komputer lain.\n\nBackup di komputer yang sama ikut hilang jika disk rusak, " +
+                "terbakar, atau dicuri. Salin sekarang?\n\nPilih Tidak untuk diingatkan lagi besok.",
+                "Pengingat Backup", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+            if (answer == System.Windows.MessageBoxResult.Yes) Settings.CopyBackupToExternal();
+            else OffsiteBackup.Snooze(_settings, DateTime.Now);
+        }
+        catch (Exception ex) { AppLog.Warning("backup", "Pengingat salin backup gagal: " + ex.Message); }
     }
 
     private bool RequireOwnerAccess()

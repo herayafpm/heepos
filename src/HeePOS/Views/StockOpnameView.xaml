@@ -1,4 +1,4 @@
-<UserControl x:Class="HeePOS.Views.StockOpnameView"
+<UserControl xmlns:infra="clr-namespace:HeePOS.Infrastructure" x:Class="HeePOS.Views.StockOpnameView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
@@ -23,7 +23,7 @@
 
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
+                <StackPanel infra:Gap.Spacing="8" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
                     <Button Content="Sebelumnya" Command="{Binding PreviousCommand}" />
                     <Button Content="Berikutnya" Command="{Binding NextCommand}" />
                 </StackPanel>

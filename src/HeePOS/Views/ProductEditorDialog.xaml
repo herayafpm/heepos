@@ -88,6 +88,8 @@
                         <TextBox x:Name="SellBox" infra:MoneyInput.IsEnabled="True" infra:Placeholder.Text="Harga jual" />
                     </StackPanel>
                 </Grid>
+                <TextBlock x:Name="ScaleCostHint" Visibility="Collapsed" Foreground="#B45309"
+                           TextWrapping="Wrap" Margin="0,6,0,0" />
 
                 <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>

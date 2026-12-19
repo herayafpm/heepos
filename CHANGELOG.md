@@ -1,5 +1,30 @@
 # Riwayat Perubahan
 
+## [1.3.0] - 19 Desember 2026
+
+Kandidat uji skema 13 (migrasi dari 12: kasbon pelanggan). Menambah kasbon pelanggan, laci kas otomatis, wizard ekspor kunci backup, pengingat salinan USB, harga per kg untuk barcode timbangan mode Berat, dan perbaikan checkout mode Harga serta keamanan token bantuan.
+
+- **Kasbon pelanggan** (skema 13): pemilik mengatur batas kasbon per member (menu Member → Batas Kasbon); kasir dapat memilih pembayaran **Kasbon** untuk member yang memiliki batas, juga sebagai salah satu baris **bayar terpisah** (satu baris kasbon, kembalian tetap hanya dari tunai; ditolak bila melebihi sisa batas). Pembayaran utang (Tunai/Transfer) lewat **Terima Kasbon**; tunai masuk laci shift terbuka. Setelah menerima pembayaran kasbon, bukti pembayaran dapat dicetak. Struk transaksi kasbon mencantumkan "Sisa utang kasbon" (juga saat dicetak ulang dari Riwayat, dihitung dari buku kasbon). Void membalik porsi kasbon; retur dikembalikan dulu ke tunai, sisanya menurunkan utang. Riwayat kasbon per member, Koreksi Kasbon (pemilik, diaudit), laporan **Piutang Kasbon**.
+- Perbaikan: barcode timbangan mode Harga kini dapat dibayar (harga barcode divalidasi terhadap PLU); barang timbangan tidak dapat disimpan di keranjang tersimpan atau diganti satuannya.
+- Mode Berat dapat memakai harga jual per kg (Pengaturan → Toko); editor produk menampilkan peringatan pembulatan harga beli per gram.
+- Keamanan: kunci publik token bantuan kini tertanam di aplikasi; override lewat variabel lingkungan/file dihapus.
+- Wizard ekspor `backup.key` (pengingat saat masuk, salinan diverifikasi) dan pengingat menyalin backup ke USB.
+- Laci kas otomatis lewat printer struk (ESC/POS) dan tombol Buka Laci manual yang diaudit.
+- Impor Excel: satuan dasar produk lama tidak diubah dari file dan PLU yang sudah dipakai produk lain dilewati per baris; sebelumnya keduanya menggagalkan seluruh impor dengan pesan database.
+- Installer tersedia dalam Bahasa Indonesia dan English (otomatis mengikuti bahasa Windows; `/LANG=id|en` untuk instalasi senyap).
+- Label timbangan mode Harga pada produk berstok gram kini mengurangi stok sebesar gram yang setara dengan harga label (sebelumnya hanya 1 satuan); harga/berat divalidasi ulang saat checkout.
+- Tampilan: tombol menu samping dan baris tombol laporan/stok/paginasi kini berjarak; kolom isian memakai padding lebih lega, placeholder sejajar dengan teks ketikan, redup saat fokus, serta efek hover/fokus; placeholder PIN diseragamkan.
+- Formulir yang dibuat lewat kode (pemasok, kas, akun, aturan harga, satuan, penerimaan PO, kerugian stok, dll.) kini memiliki placeholder dan label bergaya; tombol konfirmasi dialog memakai gaya utama.
+- Beranda (khusus pemilik): penjualan dan laba kotor hari ini dengan perbandingan kemarin, grafik 7 hari, jumlah stok menipis/habis, batch kedaluwarsa/segera kedaluwarsa (≤ 30 hari), utang pemasok dan yang lewat tempo, kas shift terbuka, serta daftar produk/batch yang perlu ditindaklanjuti.
+- Laporan baru **Laba per Produk**: pendapatan, modal, laba dan persen margin per produk dalam periode (bersih dari retur, void dikecualikan), urut laba terbesar.
+- Jendela laporan operasional (Pembelian, Member, Stok, Transfer, Stok Lambat, Laba per Produk, Piutang Kasbon) kini punya tombol **Simpan Excel**.
+- Tombol **Ingatkan via WA** (Member) membuka WhatsApp dengan pesan pengingat utang kasbon yang sudah terisi; nomor 08xx dinormalisasi ke 62xx, pengiriman tetap manual oleh pengguna.
+- Beranda memberi peringatan "Kasbon lama" untuk member berutang tanpa aktivitas lebih dari 30 hari (maks. 5 teratas).
+- Beranda juga menampilkan total piutang kasbon dan jumlah member berutang.
+- Laporan baru **Stok Lambat / Mati** (Laporan): produk aktif berstok yang tidak terjual dalam periode terpilih, diurut dari modal tertahan terbesar, dengan tanggal penjualan terakhir.
+- Log aplikasi kini mencatat pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal (berhasil/gagal).
+- Tes unit baru: 213 tes xUnit (lulus di Windows) dan 578 pemeriksaan smoke; mencakup retur, poin, nomor dokumen, stok, pembaruan, Excel, PO, pemasok, kas, member, biaya, kerugian, belanja ulang, opname, dan pengaturan.
+
 ## [1.2.8] - 11 November 2026
 
 Kandidat uji skema 12. Database utama kini dienkripsi SQLCipher dengan kunci `backup.key`; backup tetap memakai lapisan AES-256-GCM. Menambahkan barcode timbangan EAN-13 dan ekspor PDF langsung.
@@ -56,7 +81,9 @@ Kandidat paket dengan source skema 11 (sebelumnya installer 1.2.5 masih skema 7)
 - Saran belanja produk stok minimum dengan target yang dapat diatur, sisa PO termasuk draf dalam satuan dasar, pilihan qty/pemasok dan pembuatan draf PO. Data diperiksa ulang di transaksi penyimpanan untuk menolak snapshot lama.
 - Migrasi skema 11 disertakan pada aplikasi dan helper restore. Uji otomatis/runtime/migrasi/perangkat ditunda sesuai arahan pengguna; installer 1.2.5/skema 7 belum dibuat ulang. Panduan: docs/OPERATIONS-FEATURES.md.
 
-## [Belum dirilis] — skema 8
+## [1.3.0] - 19 Desember 2026
+
+Kandidat uji skema 12 (tanpa perubahan skema). Menambah laci kas otomatis, wizard ekspor kunci backup, pengingat salinan USB, harga per kg untuk barcode timbangan mode Berat, dan perbaikan checkout mode Harga serta keamanan token bantuan. — skema 8
 
 - Simpan/lanjutkan keranjang bernama dengan barang, satuan, diskon dan member; persisten setelah restart, validasi revisi dan penghapusan atomik saat checkout.
 - Satuan tambahan per produk dengan konversi stok dasar, barcode dan harga jual sendiri; pemilihan di kasir/PO, snapshot satuan, serta pengembalian stok/batch yang sesuai pada retur/void.

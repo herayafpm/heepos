@@ -61,8 +61,8 @@ internal static class OperationsDialogs
                 e.Hint(row.Method == "Tunai"
                     ? "Pastikan nominal kembali tersedia secara fisik di drawer. Pembatalan menambah kas shift aktif sebesar nominal asli."
                     : "Pembatalan hanya mencatat koreksi; aplikasi tidak mengirim atau menarik dana bank. Pastikan dana sudah kembali atau ini koreksi pencatatan yang salah.");
-                var reason = e.Field("Alasan pembatalan", new TextBox { MaxLength = 1000, AcceptsReturn = true, Height = 85, TextWrapping = TextWrapping.Wrap });
-                var reference = e.Field("Referensi pengembalian / koreksi (wajib untuk transfer)", new TextBox { MaxLength = 200 });
+                var reason = e.Field("Alasan pembatalan", new HintBox { Hint = "Tulis alasan pembatalan biaya", MaxLength = 1000, AcceptsReturn = true, Height = 85, TextWrapping = TextWrapping.Wrap });
+                var reference = e.Field("Referensi pengembalian / koreksi (wajib untuk transfer)", new HintBox { Hint = "Nomor bukti pengembalian transfer / catatan koreksi", MaxLength = 200 });
                 var confirmed = e.Field("Konfirmasi", new CheckBox { Content = "Nominal sudah kembali / pencatatan memang perlu dikoreksi" });
                 e.Action("Batalkan biaya", () =>
                 {
@@ -99,7 +99,7 @@ internal static class OperationsDialogs
         if (choices.Count == 0) throw new InvalidOperationException("Tidak ada batch tersedia untuk produk ini. Periksa data stok.");
         var batch = d.Field("Batch asal", new ComboBox { ItemsSource = choices, SelectedIndex = choices.Count > 0 ? 0 : -1 });
         var kind = d.Field("Jenis kerugian", new ComboBox { ItemsSource = new[] { "Rusak", "Hilang", "Kedaluwarsa" }, SelectedIndex = 0 });
-        var qty = d.Field($"Jumlah dalam satuan dasar ({fresh.Unit})", new TextBox { Text = "1" });
+        var qty = d.Field($"Jumlah dalam satuan dasar ({fresh.Unit})", new HintBox { Hint = "Jumlah barang yang hilang atau rusak", Text = "1" });
         var valuation = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 10) };
         d.Body.Children.Add(valuation);
         void Update()
@@ -110,7 +110,7 @@ internal static class OperationsDialogs
                 : "Isi jumlah bulat positif yang valid.";
         }
         qty.TextChanged += (_, _) => Update(); Update();
-        var reason = d.Field("Alasan / rincian kejadian", new TextBox { MaxLength = 1000, AcceptsReturn = true, Height = 85, TextWrapping = TextWrapping.Wrap });
+        var reason = d.Field("Alasan / rincian kejadian", new HintBox { Hint = "Jelaskan kejadiannya, mis. pecah saat bongkar muat", MaxLength = 1000, AcceptsReturn = true, Height = 85, TextWrapping = TextWrapping.Wrap });
         d.Hint("Tanggal batch yang belum diketahui perlu diperiksa dari barang fisik. Catatan kerugian disimpan permanen bersama nama barang, satuan, nilai dan identitas pemilik.");
         d.Action("Batal", () => d.DialogResult = false);
         d.Action("Catat kerugian", () =>
@@ -179,10 +179,10 @@ internal static class OperationsDialogs
         var repo = new ReorderRepository();
         var d = new TradingDialog("Saran belanja ulang", 1140, 810) { Owner = owner };
         d.Hint("Produk aktif dengan stok ≤ minimum. Target = minimum × pengali (minimum nol memakai target 1). Saran = target − stok − sisa PO, paling kecil nol. PO draf, dipesan dan diterima sebagian dari semua pemasok turut dihitung.");
-        var search = d.Field("Cari nama / barcode", new TextBox { MaxLength = 100 });
-        var multiplier = d.Field("Pengali target stok minimum (1–10)", new TextBox { Text = "2", MaxLength = 2 });
+        var search = d.Field("Cari nama / barcode", new HintBox { Hint = "Ketik nama atau barcode produk", MaxLength = 100 });
+        var multiplier = d.Field("Pengali target stok minimum (1–10)", new HintBox { Hint = "Contoh: 2", Text = "2", MaxLength = 2 });
         var supplier = d.Field("Pemasok untuk draf PO", new ComboBox { ItemsSource = new SupplierRepository().GetAll(), DisplayMemberPath = "Name" });
-        var note = d.Field("Catatan PO (opsional)", new TextBox { MaxLength = 1000 });
+        var note = d.Field("Catatan PO (opsional)", new HintBox { Hint = "Catatan untuk pemasok (opsional)", MaxLength = 1000 });
         d.Hint("Centang produk dan ubah kolom Jumlah beli bila perlu. Jumlah/harga memakai satuan dasar. Pilihan berlaku untuk halaman ini; muat ulang atau pindah halaman menghapus pilihan. Harga usulan memakai harga beli rata-rata, sesuaikan di draf PO bila berbeda dari harga pemasok.");
         var grid = Grid(editable: true); d.Body.Children.Add(grid);
         grid.Columns.Add(new DataGridCheckBoxColumn { Header = "Pilih", Width = 65,

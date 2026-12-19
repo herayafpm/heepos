@@ -68,9 +68,14 @@
                                             <ComboBoxItem Content="Harga (Rp)" Tag="price" />
                                             <ComboBoxItem Content="Berat (gram)" Tag="weight" />
                                         </ComboBox>
+                                        <TextBlock Text="Harga jual produk timbangan (mode Berat)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                        <ComboBox SelectedValue="{Binding ScalePricePer}" SelectedValuePath="Tag">
+                                            <ComboBoxItem Content="Per gram (bilangan bulat)" Tag="gram" />
+                                            <ComboBoxItem Content="Per kg (mis. 92.500/kg)" Tag="kg" />
+                                        </ComboBox>
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="Format EAN-13: prefix + PLU + 5 digit nilai + check digit. Mode Berat memakai satuan dasar gram dan harga jual per gram; mode Harga menambahkan satu unit dengan harga dari barcode."
+                                <TextBlock Text="Format EAN-13: prefix + PLU + 5 digit nilai + check digit. Mode Berat memakai satuan dasar gram; harga jual diisi per gram atau per kg sesuai pilihan di atas (per kg dibulatkan ke rupiah terdekat per label; harga beli tetap per gram); mode Harga menambahkan satu unit dengan harga dari barcode."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                 <TextBlock Text="Isi PLU timbangan pada editor produk. Barcode yang tidak cocok dengan PLU tetap diproses sebagai barcode biasa."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
@@ -149,6 +154,22 @@
                                           Margin="0,10,0,0" />
                                 <TextBlock Text="Printer dipilih saat pencetakan pertama dan diingat untuk berikutnya."
                                            Style="{StaticResource MutedText}" Margin="0,4,0,0" />
+                                <TextBlock Text="Laci kas otomatis" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
+                                <CheckBox Content="Buka laci kas otomatis saat pembayaran mengandung tunai"
+                                          IsChecked="{Binding DrawerEnabled}" />
+                                <TextBlock Text="Printer laci (kosong = printer struk)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                <ComboBox IsEditable="True" Text="{Binding DrawerPrinter}" ItemsSource="{Binding InstalledPrinters}" />
+                                <TextBlock Text="Pin laci pada konektor printer" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                <ComboBox SelectedValue="{Binding DrawerPin}" SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Pin 2 (umum)" Tag="0" />
+                                    <ComboBoxItem Content="Pin 5" Tag="1" />
+                                </ComboBox>
+                                <TextBlock Text="Laci disambung ke port RJ11/RJ12 printer struk thermal (perintah ESC/POS). Buka manual dari menu Kas tercatat di audit."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Simpan Laci" Command="{Binding SaveDrawerCommand}" Margin="0,0,8,0" />
+                                    <Button Content="Uji Buka Laci" Command="{Binding TestDrawerCommand}" />
+                                </WrapPanel>
                                 <TextBlock Text="Logo toko (opsional)" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding ReceiptLogoName}" VerticalAlignment="Center"
@@ -313,7 +334,8 @@
                                 </Grid>
                                 <StackPanel Margin="0,12,0,0">
                                     <TextBlock Text="Interval backup otomatis (menit)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Width="180" HorizontalAlignment="Left" Text="{Binding BackupIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Width="180" HorizontalAlignment="Left" Text="{Binding BackupIntervalMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                             infra:Placeholder.Text="Contoh: 60" />
                                     <TextBlock Text="15-1440 menit; 60 = 1 jam, 1440 = 24 jam. Simpan untuk menerapkan jadwal baru."
                                                Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
@@ -323,8 +345,13 @@
                                     <Button Content="Simpan Pengaturan Backup" Command="{Binding SaveBackupSettingsCommand}" Margin="0,0,8,8" />
                                     <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,8,8" />
                                     <Button Content="Enkripsi Backup Lama" Command="{Binding EncryptLegacyBackupsCommand}" Margin="0,0,8,8" />
-                                    <Button Content="Ekspor Kunci Backup" Command="{Binding ExportBackupKeyCommand}" Margin="0,0,0,8" />
+                                    <Button Content="Ekspor Kunci Backup" Command="{Binding ExportBackupKeyCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Salin Backup ke USB" Command="{Binding CopyToUsbCommand}" Margin="0,0,0,8" />
                                 </WrapPanel>
+                                <TextBlock Text="Ingatkan salin backup ke USB setiap (hari, 0 = nonaktif)" Style="{StaticResource FieldLabelText}" Margin="0,10,0,4" />
+                                <TextBox Width="120" HorizontalAlignment="Left" Text="{Binding OffsiteDays, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="7" />
+                                <TextBlock Text="{Binding OffsiteStatus}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding BackupKeyStatus}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <TextBlock Text="{Binding LegacyBackupStatus}"
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <TextBlock Text="Backup baru dienkripsi AES-256-GCM. Simpan file backup.key hasil ekspor di tempat aman; file itu diperlukan untuk memulihkan backup di komputer lain."

@@ -50,7 +50,29 @@ public partial class ProductEditorDialog : Window
             StockHint.Visibility = Visibility.Visible;
         }
 
+        ScalePluBox.TextChanged += (_, _) => UpdateScaleCostHint();
+        CostBox.TextChanged += (_, _) => UpdateScaleCostHint();
+        UnitBox.TextChanged += (_, _) => UpdateScaleCostHint();
+        UpdateScaleCostHint();
         Loaded += (_, _) => BarcodeBox.Focus();
+    }
+
+    // Cost is stored as whole rupiah per base unit, so a weighed (gram) product cannot
+    // hold a fractional per-gram cost such as Rp82,5/gram (Rp82.500/kg).
+    private void UpdateScaleCostHint()
+    {
+        var weighed = !string.IsNullOrWhiteSpace(ScalePluBox.Text) &&
+            string.Equals((UnitBox.Text ?? "").Trim(), "gram", StringComparison.OrdinalIgnoreCase);
+        if (!weighed) { ScaleCostHint.Visibility = Visibility.Collapsed; return; }
+
+        var text = "Produk timbangan: harga beli dihitung per gram dan harus bilangan bulat.";
+        if (Money.TryParse(CostBox.Text, out var cost) && cost > 0)
+            text += $" Harga beli ini setara {Money.Format(checked(cost * 1000))}/kg. Untuk harga per kg lain, " +
+                    "bagi 1.000 lalu bulatkan; selisih maksimum Rp500/kg (laba kotor ikut bergeser sebesar itu).";
+        else
+            text += " Harga beli per kg dibagi 1.000 lalu dibulatkan; selisih maksimum Rp500/kg.";
+        ScaleCostHint.Text = text;
+        ScaleCostHint.Visibility = Visibility.Visible;
     }
 
     public Product? SavedProduct { get; private set; }

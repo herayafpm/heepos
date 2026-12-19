@@ -3,7 +3,7 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.2.8"
+#define MyAppVersion "1.3.0"
 #endif
 #ifndef MyPublishDir
 #define MyPublishDir "..\publish"
@@ -54,10 +54,39 @@ UsePreviousTasks=yes
 UsePreviousGroup=no
 SetupLogging=yes
 InfoAfterFile=after-install.txt
-ShowLanguageDialog=no
+ShowLanguageDialog=auto
+LanguageDetectionMethod=uilanguage
+
+[Languages]
+Name: "id"; MessagesFile: "Indonesian.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+en.TaskDesktopIcon=Create a Desktop shortcut
+en.TaskGroupExtra=Additional shortcuts:
+en.RunApp=Launch %1
+en.RestoreEngineFailed=The restore engine could not run (code %1). Check the Application Control policy and the installer log.
+en.ValidateFailed=Backup validation failed: %1
+en.RestorePageTitle=Restore Data
+en.RestorePageSubtitle=Restore store data from a backup?
+en.RestorePageBody=Choose a .db backup file to restore transactions from a previous installation. Leave empty to keep existing data or start fresh.%n%nAn encrypted backup from another computer also needs its backup.key file on the next page.%nExisting data is backed up automatically before it is restored.%nData location: %1
+en.RestoreFileLabel=Backup file:
+en.RestoreFileFilter=HeePOS backup (*.db)|*.db|All files (*.*)|*.*
+en.KeyPageTitle=Backup Key
+en.KeyPageSubtitle=Choose the backup key if the backup came from another computer
+en.KeyPageBody=New backups are encrypted with AES-256-GCM. For an encrypted backup from the original computer, choose the backup.key file from that computer. Leave empty if the backup is not encrypted or the key is already in the HeePOS data folder.
+en.KeyFileLabel=Key file (optional):
+en.KeyFileFilter=Backup key|backup.key|All files (*.*)|*.*
+en.BackupMissing=The backup file was not found.
+en.KeyMissing=The backup key file was not found.
+en.ConfirmReplace=Existing store data will be backed up and then replaced with the data from the backup file. Continue?
+en.UnknownError=An unknown error occurred.
+en.RestoreFailedLog=Restore failed: %1
+en.RestoreFailedBox=Data restore failed: %1%n%nExisting data (if any) is unchanged unless the process had already reached the file replacement step. Check the data folder for a backup copy before trying again.
+en.RestoreFailed=Data restore failed: %1
 
 [Tasks]
-Name: "desktopicon"; Description: "Buat shortcut di Desktop"; GroupDescription: "Shortcut tambahan:"
+Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:TaskGroupExtra}"
 
 [Files]
 Source: "{#MyRestoreDir}\*"; DestDir: "{tmp}\RestoreEngine"; Flags: dontcopy recursesubdirs createallsubdirs; Excludes: "*.pdb"
@@ -78,7 +107,7 @@ Name: "{autoprograms}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Jalankan {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:RunApp,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 ; CATATAN KEAMANAN:
 ; Data toko sengaja TIDAK dihapus saat uninstall. Data tersimpan di:
@@ -128,8 +157,7 @@ begin
     if not Result then RestoreError := String(ReportText);
   end;
   if (not Result) and (RestoreError = '') then
-    RestoreError := 'Mesin restore gagal dijalankan (kode ' + IntToStr(ExitCode) +
-      '). Periksa kebijakan Application Control dan log installer.';
+    RestoreError := FmtMessage(CustomMessage('RestoreEngineFailed'), [IntToStr(ExitCode)]);
 end;
 
 function GetRestoreFile: String;
@@ -178,32 +206,24 @@ begin
   try
     if not RunRestoreEngine('validate', SourceFile, KeyFile) then Result := RestoreError;
   except
-    Result := 'Validasi backup gagal: ' + GetExceptionMessage;
+    Result := FmtMessage(CustomMessage('ValidateFailed'), [GetExceptionMessage]);
   end;
 end;
 
 procedure InitializeWizard;
 begin
   RestorePage := CreateInputFilePage(wpSelectDir,
-    'Pulihkan Data',
-    'Pulihkan data toko dari backup?',
-    'Pilih file backup .db jika ingin memulihkan transaksi dari pemasangan sebelumnya. ' +
-    'Kosongkan jika ingin memakai data yang ada atau memulai baru.' + #13#10 + #13#10 +
-    'Backup terenkripsi dari komputer lain juga memerlukan file backup.key pada halaman berikutnya.' + #13#10 +
-    'Data yang ada akan dicadangkan otomatis sebelum dipulihkan.' + #13#10 +
-    'Lokasi data: ' + ExpandConstant('{localappdata}\HeePOS'));
+    CustomMessage('RestorePageTitle'),
+    CustomMessage('RestorePageSubtitle'),
+    FmtMessage(CustomMessage('RestorePageBody'), [ExpandConstant('{localappdata}\HeePOS')]));
 
-  RestorePage.Add('File backup:',
-    'Backup HeePOS (*.db)|*.db|Semua file (*.*)|*.*', '.db');
+  RestorePage.Add(CustomMessage('RestoreFileLabel'), CustomMessage('RestoreFileFilter'), '.db');
 
   KeyPage := CreateInputFilePage(RestorePage.ID,
-    'Kunci Backup',
-    'Pilih kunci backup bila backup berasal dari komputer lain',
-    'Backup baru dienkripsi AES-256-GCM. Untuk backup terenkripsi dari komputer asal, ' +
-    'pilih file backup.key dari komputer tersebut. Kosongkan bila backup tidak terenkripsi ' +
-    'atau kunci sudah tersedia di folder data HeePOS.');
-  KeyPage.Add('File kunci (opsional):',
-    'Kunci backup|backup.key|Semua file (*.*)|*.*', 'backup.key');
+    CustomMessage('KeyPageTitle'),
+    CustomMessage('KeyPageSubtitle'),
+    CustomMessage('KeyPageBody'));
+  KeyPage.Add(CustomMessage('KeyFileLabel'), CustomMessage('KeyFileFilter'), 'backup.key');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -221,7 +241,7 @@ begin
 
     if not FileExists(FileName) then
     begin
-      if not WizardSilent then MsgBox('File backup tidak ditemukan.', mbError, MB_OK);
+      if not WizardSilent then MsgBox(CustomMessage('BackupMissing'), mbError, MB_OK);
       Result := False;
       Exit;
     end;
@@ -229,7 +249,7 @@ begin
     KeyFile := GetRestoreKey;
     if (KeyFile <> '') and (not FileExists(KeyFile)) then
     begin
-      if not WizardSilent then MsgBox('File kunci backup tidak ditemukan.', mbError, MB_OK);
+      if not WizardSilent then MsgBox(CustomMessage('KeyMissing'), mbError, MB_OK);
       Result := False;
       Exit;
     end;
@@ -243,7 +263,7 @@ begin
     end;
 
     if not WizardSilent then
-      if MsgBox('Data toko yang ada akan dicadangkan, lalu diganti dengan data dari file backup. Lanjutkan?',
+      if MsgBox(CustomMessage('ConfirmReplace'),
           mbConfirmation, MB_YESNO) <> IDYES then Result := False;
   end
   else if (KeyPage <> nil) and (CurPageID = KeyPage.ID) then
@@ -251,7 +271,7 @@ begin
     KeyFile := GetRestoreKey;
     if (KeyFile <> '') and (not FileExists(KeyFile)) then
     begin
-      if not WizardSilent then MsgBox('File kunci backup tidak ditemukan.', mbError, MB_OK);
+      if not WizardSilent then MsgBox(CustomMessage('KeyMissing'), mbError, MB_OK);
       Result := False;
     end;
   end;
@@ -265,14 +285,12 @@ begin
       DoRestore;
     except
       if RestoreError = '' then
-        RestoreError := 'Terjadi kesalahan yang tidak diketahui.';
-      Log('Restore gagal: ' + RestoreError);
+        RestoreError := CustomMessage('UnknownError');
+      Log(FmtMessage(CustomMessage('RestoreFailedLog'), [RestoreError]));
       if not WizardSilent then
-        MsgBox('Pemulihan data gagal: ' + RestoreError + #13#10 + #13#10 +
-               'Data lama (jika ada) tidak diubah, kecuali proses sudah mencapai penggantian file. ' +
-               'Periksa folder data untuk file cadangan sebelum mencoba lagi.',
+        MsgBox(FmtMessage(CustomMessage('RestoreFailedBox'), [RestoreError]),
                mbError, MB_OK);
-      RaiseException('Pemulihan data gagal: ' + RestoreError);
+      RaiseException(FmtMessage(CustomMessage('RestoreFailed'), [RestoreError]));
     end;
   end;
 end;

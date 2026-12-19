@@ -101,6 +101,11 @@ public sealed class ExcelService
         var existingByBarcode = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         foreach (var product in _products.GetAll(includeInactive: true))
             existingByBarcode[product.Barcode] = product;
+        // PLU is unique in the database; catch clashes with existing products per row instead of
+        // letting the whole batch fail on the constraint.
+        var pluOwner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var product in existingByBarcode.Values)
+            if (!string.IsNullOrWhiteSpace(product.ScalePlu)) pluOwner[product.ScalePlu.Trim()] = product.Barcode;
         var toSave = new List<Product>();
 
         for (var row = 2; row <= lastRow; row++)
@@ -162,6 +167,14 @@ public sealed class ExcelService
                 result.Skipped++;
                 continue;
             }
+            if (scalePlu.Length > 0 && pluOwner.TryGetValue(scalePlu, out var owner) &&
+                !string.Equals(owner, barcode, StringComparison.OrdinalIgnoreCase))
+            {
+                result.Errors.Add($"Baris {row}: PLU timbangan {scalePlu} sudah dipakai produk lain ({owner}).");
+                result.Skipped++;
+                continue;
+            }
+
             if (scalePlu.Length > 0 && !seenPlu.Add(scalePlu))
             {
                 result.Errors.Add($"Baris {row}: PLU timbangan {scalePlu} ganda di file.");
@@ -171,16 +184,24 @@ public sealed class ExcelService
 
             if (existingByBarcode.TryGetValue(barcode, out var existing))
             {
+                if (pluCol > 0 && !string.IsNullOrWhiteSpace(existing.ScalePlu)) pluOwner.Remove(existing.ScalePlu.Trim());
                 existing.Name = name;
                 existing.Category = categoryCol > 0 ? sheet.Cell(row, categoryCol).GetString().Trim() : existing.Category;
-                existing.Unit = unitCol > 0 && sheet.Cell(row, unitCol).GetString().Trim().Length > 0
-                    ? sheet.Cell(row, unitCol).GetString().Trim()
-                    : existing.Unit;
+                // The base unit of an existing product is locked once it has stock or history
+                // (database trigger); changing it here would abort the whole import.
+                var fileUnit = unitCol > 0 ? sheet.Cell(row, unitCol).GetString().Trim() : "";
+                if (fileUnit.Length > 0 && !string.Equals(fileUnit, existing.Unit, StringComparison.Ordinal))
+                    result.Notes.Add($"Baris {row}: satuan dasar produk lama tidak diubah dari file ({existing.Unit}). " +
+                                     "Tambahkan satuan konversi di editor produk.");
                 if (costPrice > 0) existing.CostPrice = costPrice;
                 existing.SellPrice = sellPrice;
                 existing.MinStock = minStock;
                 existing.TrackExpiry = trackExpiry;
-                if (pluCol > 0) existing.ScalePlu = scalePlu;
+                if (pluCol > 0)
+                {
+                    existing.ScalePlu = scalePlu;
+                    if (scalePlu.Length > 0) pluOwner[scalePlu] = barcode;
+                }
                 toSave.Add(existing);
                 result.Updated++;
             }
@@ -202,6 +223,7 @@ public sealed class ExcelService
                     ScalePlu = scalePlu
                 };
                 existingByBarcode[barcode] = product;
+                if (scalePlu.Length > 0) pluOwner[scalePlu] = barcode;
                 toSave.Add(product);
                 result.Added++;
             }

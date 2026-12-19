@@ -10,6 +10,15 @@ public sealed class SaleRepository
     public string NextNumber(SqliteConnection conn, SqliteTransaction tx, DateTime? date = null)
         => DocumentNumbers.Next(conn, tx, "INV", date ?? DateTime.Now);
 
+    private static string? ReadSetting(SqliteConnection conn, SqliteTransaction tx, string key)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT value FROM settings WHERE key = $k";
+        cmd.AddParam("$k", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
     public Sale CreateSale(Sale sale)
     {
         if (sale.Total <= 0)
@@ -71,9 +80,27 @@ public sealed class SaleRepository
                 ?? throw new InvalidOperationException($"Produk \"{item.Name}\" tidak ditemukan.");
             if (!product.IsActive)
                 throw new InvalidOperationException($"Produk \"{product.Name}\" sudah nonaktif. Hapus dari keranjang.");
-            ProductUnitRepository.Validate(conn, tx, product, item.UnitId, item.UnitFactor, item.UnitName);
+            var hasPlu = item.IsScalePrice && !string.IsNullOrWhiteSpace(product.ScalePlu) && !item.UnitId.HasValue;
+            // Per-kg weighed label: price covers item.UnitFactor grams, stock is deducted in grams.
+            var kgScale = hasPlu && item.UnitFactor > 1 && ScaleBarcode.IsKgPricing(ReadSetting(conn, tx, ScaleBarcode.PricePerSetting));
+            // Price-mode label on a gram-based product: stock is deducted in the grams the price buys.
+            var priceScale = hasPlu && !kgScale && item.UnitFactor > 1 && ScaleBarcode.IsGramUnit(product.Unit);
+            if (kgScale)
+            {
+                if (item.UnitPrice != ScaleBarcode.WeightLinePrice(item.UnitFactor, product.SellPrice))
+                    throw new InvalidOperationException("Harga timbangan per kg berubah. Scan ulang label sebelum membayar.");
+            }
+            else if (priceScale)
+            {
+                var kgSetting = ScaleBarcode.IsKgPricing(ReadSetting(conn, tx, ScaleBarcode.PricePerSetting));
+                if (item.UnitFactor != ScaleBarcode.GramsForPrice(item.UnitPrice, product.SellPrice, kgSetting))
+                    throw new InvalidOperationException("Harga atau berat timbangan berubah. Scan ulang label sebelum membayar.");
+            }
+            else
+                ProductUnitRepository.Validate(conn, tx, product, item.UnitId, item.UnitFactor, item.UnitName);
             var regularPrice = item.UnitId.HasValue ? ProductUnitRepository.Get(conn, tx, item.UnitId.Value)!.SellPrice : product.SellPrice;
-            if (item.UnitPrice != RetailPricing.Price(conn, tx, product.Id, item.UnitId, item.Qty, sale.MemberId.HasValue, regularPrice, sale.CreatedAt.Date))
+            var scalePriced = kgScale || priceScale || hasPlu && item.UnitPrice > 0;
+            if (!scalePriced && item.UnitPrice != RetailPricing.Price(conn, tx, product.Id, item.UnitId, item.Qty, sale.MemberId.HasValue, regularPrice, sale.CreatedAt.Date))
                 throw new InvalidOperationException("Harga grosir/promo berubah. Muat ulang keranjang sebelum membayar.");
             if (string.IsNullOrEmpty(item.UnitName)) item.UnitName = product.Unit;
             if (item.UnitCost != checked(product.CostPrice * item.UnitFactor))
@@ -194,6 +221,13 @@ public sealed class SaleRepository
                 sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now), validateRedemption: true, reference: sale.Number, kind: "Penjualan");
         }
 
+        if (sale.Payments.Any(p => p.Method == "Kasbon"))
+        {
+            if (!sale.MemberId.HasValue) throw new InvalidOperationException("Kasbon memerlukan member pelanggan.");
+            MemberCreditRepository.Charge(conn, tx, sale.MemberId.Value, saleId, sale.Payments.Where(p => p.Method == "Kasbon").Sum(p => p.Amount));
+            sale.CreditBalanceAfter = MemberCreditRepository.GetBalance(conn, tx, sale.MemberId.Value);
+        }
+
         if (cashToDrawer > 0)
         {
             CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId!.Value, "sale",
@@ -283,6 +317,18 @@ public sealed class SaleRepository
             }
         }
 
+        // Cetak ulang struk kasbon: saldo utang member tepat setelah transaksi ini.
+        if (sale.MemberId.HasValue && sale.Payments.Any(p => p.Method == "Kasbon"))
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT COALESCE(SUM(amount),0) FROM member_credit_entries
+                WHERE member_id=$member AND id <= (SELECT MIN(id) FROM member_credit_entries WHERE sale_id=$id AND kind='Kasbon')
+                """;
+            cmd.AddParam("$member", sale.MemberId.Value); cmd.AddParam("$id", id);
+            sale.CreditBalanceAfter = Convert.ToInt64(cmd.ExecuteScalar());
+        }
+
         return sale;
     }
 
@@ -338,6 +384,8 @@ public sealed class SaleRepository
                 CashDrawerRepository.AddMovement(conn, tx, shiftId.Value, "refund",
                     -Math.Min(cash, sale.Total), "Void " + sale.Number, Db.Iso(DateTime.Now));
         }
+        if (sale.MemberId.HasValue)
+            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, KasbonPaid(conn, tx, saleId), "Pembatalan", "Void " + sale.Number);
         if (sale.MemberId.HasValue)
         {
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
@@ -483,6 +531,15 @@ public sealed class SaleRepository
         if (sale.MemberId.HasValue)
             MemberRepository.ReverseReturnBenefits(conn, tx, sale, quantitiesBySaleItemId, previousRefund + refund);
 
+        if (sale.MemberId.HasValue && refund > 0)
+        {
+            // Retur dikembalikan dulu ke tunai, sisanya mengurangi utang kasbon (bagian QRIS/transfer manual).
+            var kasbonPaid = KasbonPaid(conn, tx, saleId);
+            long Credited(long cumulative) => Math.Clamp(cumulative - netCash, 0, kasbonPaid);
+            var reduce = Credited(previousRefund + refund) - Credited(previousRefund);
+            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, reduce, "Retur", "Retur " + sale.Number);
+        }
+
         var returnShift = CashDrawerRepository.GetOpenShiftId(conn, tx);
         if (returnShift.HasValue && refund > 0)
         {
@@ -559,6 +616,15 @@ public sealed class SaleRepository
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT last_insert_rowid()";
         return (long)(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    private static long KasbonPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COALESCE(SUM(amount),0) FROM sale_payments WHERE sale_id=$id AND method='Kasbon'";
+        cmd.AddParam("$id", saleId);
+        return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
     private static long CashPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)

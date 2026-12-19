@@ -14,8 +14,11 @@ public sealed class CartItem : ObservableObject
     private long _qty;
     private long _discountAmount;
 
-    public CartItem(Product product, CashierViewModel owner, long? fixedUnitPrice = null, long? qty = null)
+    private readonly long? _scaleGrams;
+
+    public CartItem(Product product, CashierViewModel owner, long? fixedUnitPrice = null, long? qty = null, long? scaleGrams = null)
     {
+        _scaleGrams = scaleGrams;
         Product = product;
         _owner = owner;
         _fixedUnitPrice = fixedUnitPrice;
@@ -26,11 +29,12 @@ public sealed class CartItem : ObservableObject
     public Product Product { get; }
     public string Name => Product.Name;
     public string Barcode => string.IsNullOrEmpty(Product.SaleUnit?.Barcode) ? Product.Barcode : Product.SaleUnit.Barcode;
-    public string Unit => Product.SaleUnit?.Name ?? Product.Unit;
-    public long UnitFactor => Product.SaleUnit?.Factor ?? 1;
+    public string Unit => _scaleGrams.HasValue ? $"{_scaleGrams.Value:N0} g" : Product.SaleUnit?.Name ?? Product.Unit;
+    public long UnitFactor => _scaleGrams ?? Product.SaleUnit?.Factor ?? 1;
     private long? _effectivePrice;
     public long UnitPrice => _effectivePrice ?? (Product.SaleUnit?.SellPrice ?? Product.SellPrice);
     private readonly long? _fixedUnitPrice;
+    public bool IsScalePrice => _fixedUnitPrice.HasValue;
     public void RefreshPrice(bool member)
     {
         if (_fixedUnitPrice.HasValue)
@@ -267,7 +271,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             _pointsToRedeem = 0;
             MemberMessage = value is null
                 ? ""
-                : $"{value.Name} · {value.Points:N0} poin · belanja {Money.Format(value.TotalSpend)}";
+                : $"{value.Name} · {value.Points:N0} poin · belanja {Money.Format(value.TotalSpend)}"
+                  + (value.CreditLimit > 0 ? $" · sisa kasbon {Money.Format(value.CreditAvailable)}" : "");
+            SyncKasbonOption();
             OnPropertyChanged(nameof(HasMember));
             OnPropertyChanged(nameof(MemberName));
             OnPropertyChanged(nameof(MemberPoints));
@@ -342,6 +348,20 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
     }
 
+    // Kasbon hanya tersedia bila member terpilih memiliki batas kasbon.
+    private void SyncKasbonOption()
+    {
+        var existing = PaymentOptions.FirstOrDefault(p => p.Name == "Kasbon");
+        var wanted = _selectedMember is { IsActive: true, CreditLimit: > 0 };
+        if (wanted && existing is null) PaymentOptions.Add(new PaymentOption { Name = "Kasbon", IsEnabled = true });
+        else if (!wanted && existing is not null)
+        {
+            var wasSelected = ReferenceEquals(SelectedPayment, existing);
+            PaymentOptions.Remove(existing);
+            if (wasSelected) SelectedPayment = PaymentOptions.FirstOrDefault();
+        }
+    }
+
     public bool IsCash => SelectedPayment?.Name == "Tunai";
     public bool IsQris => SelectedPayment?.Name == "QRIS";
     public bool IsTransfer => SelectedPayment?.Name == "Transfer";
@@ -368,6 +388,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         foreach (var account in _settings.PaymentAccounts) PaymentAccounts.Add(account);
 
         var previous = SelectedPayment?.Name;
+        SyncKasbonOption();
         SelectedPayment = PaymentOptions.FirstOrDefault(p => p.Name == previous)
                           ?? PaymentOptions.FirstOrDefault();
 
@@ -440,29 +461,47 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     private void AddScaleProduct(Product product, ScaleBarcodeData scale)
     {
-        var qty = scale.IsWeight ? scale.Value : 1;
-        var price = scale.IsWeight ? product.SellPrice : scale.Value;
+        var kgPricing = scale.IsWeight && ScaleBarcode.IsKgPricing(_settings.Get(ScaleBarcode.PricePerSetting, "gram"));
+        // Per-kg pricing: one line per label whose price covers the weighed grams.
+        var grams = scale.IsWeight ? scale.Value : 1;
+        var qty = kgPricing ? 1 : grams;
+        var price = kgPricing ? ScaleBarcode.WeightLinePrice(grams, product.SellPrice)
+            : scale.IsWeight ? product.SellPrice : scale.Value;
         if (qty <= 0 || price <= 0)
         {
             Status = $"Barcode timbangan untuk \"{product.Name}\" tidak valid.";
             return;
         }
 
+        long? scaleGrams = kgPricing ? grams : null;
+        if (!scale.IsWeight && ScaleBarcode.IsGramUnit(product.Unit))
+        {
+            // Label with a fixed price on a gram-based product: deduct the grams that price buys.
+            grams = ScaleBarcode.GramsForPrice(price, product.SellPrice,
+                ScaleBarcode.IsKgPricing(_settings.Get(ScaleBarcode.PricePerSetting, "gram")));
+            if (grams <= 0)
+            {
+                Status = $"Barcode timbangan untuk \"{product.Name}\" tidak valid.";
+                return;
+            }
+            if (grams > 1) scaleGrams = grams;
+        }
+
         var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
-        if (checked(inCart + qty) > product.Stock)
+        if (checked(inCart + grams) > product.Stock)
         {
             Status = $"Stok \"{product.Name}\" tidak cukup untuk barcode timbangan ini.";
             _dialogs.Info($"Stok \"{product.Name}\" tidak cukup untuk jumlah timbangan ini.", "Stok Tidak Cukup");
             return;
         }
 
-        var item = new CartItem(product, this, price, qty);
+        var item = new CartItem(product, this, price, qty, scaleGrams);
         Items.Add(item);
         SelectedItem = item;
         Recalculate();
         Status = scale.IsWeight
-            ? $"{product.Name} · {qty:N0} g"
-            : $"{product.Name} · {Money.Format(price)}";
+            ? $"{product.Name} · {grams:N0} g" + (kgPricing ? $" · {Money.Format(price)}" : "")
+            : $"{product.Name} · {Money.Format(price)}" + (scaleGrams.HasValue ? $" · {grams:N0} g" : "");
     }
 
     public void AddProduct(Product product)
@@ -536,6 +575,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         try {
             if (!CommitCart()) return;
             var original = SelectedItem;
+            if (original.IsScalePrice) throw new InvalidOperationException("Barang timbangan tidak dapat diganti satuannya. Hapus lalu scan ulang.");
             var product = _products.GetById(SelectedItem.Product.Id) ?? throw new InvalidOperationException("Produk tidak ditemukan.");
             if (!product.IsActive) throw new InvalidOperationException("Produk sudah nonaktif.");
             var unit = Views.ProductUnitsDialog.Pick(product); if (unit is null) return;
@@ -557,6 +597,8 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         try
         {
             if (!CommitCart()) return;
+            if (Items.Any(i => i.IsScalePrice))
+                throw new InvalidOperationException("Keranjang berisi barang timbangan (harga dari barcode) dan tidak dapat disimpan. Selesaikan transaksi atau hapus barang timbangan terlebih dahulu.");
             var label = Views.TradingDialog.AskText("Simpan keranjang", "Nama pelanggan / penanda keranjang", string.IsNullOrEmpty(_heldCartLabel) ? $"Keranjang {DateTime.Now:HH:mm}" : _heldCartLabel);
             if (label is null) return;
             new HeldCartRepository().Save(new HeldCart {
@@ -770,6 +812,16 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         var method = SelectedPayment?.Name ?? "Tunai";
+        if (method == "Kasbon")
+        {
+            if (SelectedMember is null || SelectedMember.CreditLimit <= 0) { _dialogs.Info("Pilih member dengan batas kasbon.", "Kasbon"); return; }
+            if (Total > SelectedMember.CreditAvailable)
+            {
+                _dialogs.Info($"Melebihi sisa batas kasbon {Money.Format(SelectedMember.CreditAvailable)}. Kurangi belanja atau minta pelunasan.", "Kasbon");
+                return;
+            }
+            if (!_dialogs.Confirm($"Catat {Money.Format(Total)} sebagai utang kasbon {SelectedMember.Name}?", "Kasbon")) return;
+        }
         if (method == "QRIS" && string.IsNullOrWhiteSpace(_settings.QrisPayload))
         {
             if (!_dialogs.Confirm("QRIS belum diatur. Tetap catat pembayaran QRIS secara manual?",
@@ -785,6 +837,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         var detail = method switch
         {
             "QRIS" => "QRIS (dikonfirmasi manual)",
+            "Kasbon" => $"Kasbon {SelectedMember?.Name}",
             "Transfer" => SelectedAccount is null
                 ? "Transfer (dikonfirmasi manual)"
                 : $"{SelectedAccount.Bank} {SelectedAccount.AccountNumber} a.n. {SelectedAccount.AccountName}",
@@ -812,7 +865,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        var dialog = new Views.SplitPaymentDialog(Total, _settings)
+        var dialog = new Views.SplitPaymentDialog(Total, _settings, SelectedMember)
         {
             Owner = System.Windows.Application.Current.MainWindow
         };
@@ -867,7 +920,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                     Barcode = i.Barcode,
                     Name = i.Name,
                     Qty = i.Qty,
-                    UnitPrice = i.UnitPrice,
+                    UnitPrice = i.UnitPrice, IsScalePrice = i.IsScalePrice,
                     UnitId = i.Product.SaleUnit?.Id, UnitName = i.Unit, UnitFactor = i.UnitFactor,
                     UnitCost = checked(i.Product.CostPrice * i.UnitFactor),
                     DiscountAmount = i.DiscountAmount,
@@ -880,8 +933,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                 ? _dialogs.ApproveAction("discount-checkout",$"Sahkan diskon transaksi. Total akhir {Money.Format(sale.Total)}; diskon manual {Money.Format(sale.TransactionDiscount + sale.Items.Sum(i=>i.DiscountAmount))}.") : null;
             if(!OperatorSession.IsOwner && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0)) && approval is null) return;
             _sales.CreateSale(sale);
+            var drawerError = sale.Payments.Any(p => p.Method == "Tunai" && p.Amount > 0) ? _dialogs.OpenDrawerForSale() : null;
             ClearCart();
-            Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}.";
+            Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}." + (drawerError is null ? "" : " " + drawerError);
             _dialogs.ShowPaymentSuccess(sale);
             FocusScanRequested?.Invoke();
         }

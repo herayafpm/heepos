@@ -30,6 +30,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         SavePdfXCommand = new RelayCommand(() => SaveShiftPdf(false), () => CurrentShift is not null);
         SavePdfZCommand = new RelayCommand(() => SaveShiftPdf(true), () => SelectedShift is { IsOpen: false });
         RefreshCommand = new RelayCommand(Refresh);
+        OpenDrawerCommand = new RelayCommand(OpenDrawer, () => CurrentShift is not null && _dialogs.DrawerEnabled);
 
         Refresh();
     }
@@ -78,6 +79,15 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
     public RelayCommand CashInCommand { get; }
     public RelayCommand CashOutCommand { get; }
     public RelayCommand RefreshCommand { get; }
+    public RelayCommand OpenDrawerCommand { get; }
+
+    private void OpenDrawer()
+    {
+        var who = OperatorSession.Current?.Name ?? "Pemilik lokal";
+        var error = _dialogs.OpenDrawerManual($"Laci dibuka manual oleh {who} tanpa transaksi");
+        if (error is null) Status = "Laci kas dibuka (dicatat di audit).";
+        else _dialogs.Error(error, "Laci Kas");
+    }
 
     public CashShift? CurrentShift
     {

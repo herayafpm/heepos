@@ -22,6 +22,9 @@
     <SolidColorBrush x:Key="SuccessSoftBrush" Color="#DCFCE7" />
     <SolidColorBrush x:Key="WarningBrush" Color="#B45309" />
     <SolidColorBrush x:Key="WarningSoftBrush" Color="#FEF3C7" />
+    <SolidColorBrush x:Key="PlaceholderBrush" Color="#A59DBF" />
+    <SolidColorBrush x:Key="InputHoverBrush" Color="#CDBFF0" />
+    <DropShadowEffect x:Key="FocusGlow" Color="#7C3AED" Opacity="0.28" BlurRadius="7" ShadowDepth="0" />
     <SolidColorBrush x:Key="SidebarBrush" Color="#2E1065" />
     <SolidColorBrush x:Key="SidebarTextBrush" Color="#EDE9FE" />
     <SolidColorBrush x:Key="SidebarMutedBrush" Color="#C4B5FD" />
@@ -158,6 +161,15 @@
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
     </Style>
 
+    <Style x:Key="SidebarButton" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="Background" Value="#22FFFFFF" />
+        <Setter Property="BorderBrush" Value="#33FFFFFF" />
+        <Setter Property="Foreground" Value="{StaticResource SidebarTextBrush}" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+
     <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
         <Setter Property="Padding" Value="10,5" />
         <Setter Property="MinHeight" Value="32" />
@@ -167,7 +179,7 @@
     <!-- ============ Inputs ============ -->
     <Style TargetType="TextBox">
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Padding" Value="4,7" />
+        <Setter Property="Padding" Value="10,7" />
         <Setter Property="MinHeight" Value="38" />
         <Setter Property="Background" Value="White" />
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -175,6 +187,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="CaretBrush" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
@@ -188,29 +201,32 @@
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                                           VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" />
-                            <TextBlock x:Name="InputPlaceholder"
-                                       Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       FontSize="{TemplateBinding FontSize}"
-                                       Margin="{TemplateBinding Padding}"
-                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                       TextWrapping="{TemplateBinding TextWrapping}"
-                                       TextTrimming="CharacterEllipsis"
-                                       IsHitTestVisible="False"
-                                       Visibility="Collapsed">
-                                <TextBlock.RenderTransform>
-                                    <TranslateTransform X="4" />
-                                </TextBlock.RenderTransform>
-                            </TextBlock>
+                            <!-- The caret/text inside PART_ContentHost sits 2px right of its margin; the host border
+                                 adds the same 2px so placeholder and typed text start at the same x. -->
+                            <Border x:Name="InputPlaceholderHost" Margin="{TemplateBinding Padding}" Padding="2,0,0,0"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    IsHitTestVisible="False" Visibility="Collapsed">
+                                <TextBlock x:Name="InputPlaceholder"
+                                           Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="{StaticResource PlaceholderBrush}"
+                                           FontSize="{TemplateBinding FontSize}"
+                                           FontStyle="Normal"
+                                           TextWrapping="{TemplateBinding TextWrapping}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Text" Value="">
-                            <Setter TargetName="InputPlaceholder" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="InputPlaceholderHost" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource InputHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="InputBorder" Property="BorderBrush"
-                                    Value="{StaticResource PrimaryBrush}" />
+                            <Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                            <Setter TargetName="InputBorder" Property="Effect" Value="{StaticResource FocusGlow}" />
+                            <Setter TargetName="InputPlaceholderHost" Property="Opacity" Value="0.55" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="InputBorder" Property="Background" Value="#FAF8FF" />
@@ -224,7 +240,7 @@
 
     <Style TargetType="PasswordBox">
         <Setter Property="FontSize" Value="16" />
-        <Setter Property="Padding" Value="4,7" />
+        <Setter Property="Padding" Value="10,7" />
         <Setter Property="MinHeight" Value="38" />
         <Setter Property="Background" Value="White" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
@@ -242,9 +258,12 @@
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource InputHoverBrush}" />
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="InputBorder" Property="BorderBrush"
-                                    Value="{StaticResource PrimaryBrush}" />
+                            <Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                            <Setter TargetName="InputBorder" Property="Effect" Value="{StaticResource FocusGlow}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="InputBorder" Property="Background" Value="#FAF8FF" />

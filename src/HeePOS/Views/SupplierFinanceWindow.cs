@@ -75,11 +75,11 @@ public sealed class SupplierFinanceWindow : Window
         dialog.Hint("Masukkan sisa utang yang belum dicatat. Tidak menambah stok. Jangan mencatat ulang tagihan yang sudah dibuat otomatis saat penerimaan PO.");
         var suppliers=new SupplierRepository().GetAll();
         var supplier=dialog.Field("Pemasok",new ComboBox {ItemsSource=suppliers,DisplayMemberPath="Name",SelectedIndex=0});
-        var reference=dialog.Field("Nomor faktur pemasok (wajib, unik)",new TextBox {MaxLength=100});
+        var reference=dialog.Field("Nomor faktur pemasok (wajib, unik)",new HintBox { Hint = "Nomor faktur dari pemasok",MaxLength=100});
         var date=dialog.Field("Tanggal faktur",new DatePicker {SelectedDate=DateTime.Today});
         var due=dialog.Field("Jatuh tempo",new DatePicker {SelectedDate=DateTime.Today});
-        var amount=dialog.Field("Sisa utang (Rp)",new TextBox());
-        var note=dialog.Field("Keterangan saldo awal / faktur lain (wajib)",new TextBox {MaxLength=1000});
+        var amount=dialog.Field("Sisa utang (Rp)",new HintBox { Hint = "Contoh: 1500000" });
+        var note=dialog.Field("Keterangan saldo awal / faktur lain (wajib)",new HintBox { Hint = "Contoh: Saldo utang sebelum memakai HeePOS",MaxLength=1000});
         dialog.Action("Batal",()=>dialog.DialogResult=false);
         dialog.Action("Simpan tagihan",()=>{
             if(supplier.SelectedItem is not Supplier s || !Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Pilih pemasok dan isi nominal utang.");
@@ -93,9 +93,9 @@ public sealed class SupplierFinanceWindow : Window
         if(invoice.Balance<=0)throw new InvalidOperationException("Tagihan sudah lunas.");
         var dialog=new TradingDialog("Bayar pemasok · "+invoice.Number,570,470){Owner=this};
         dialog.Hint($"{invoice.SupplierName}\nSisa utang {Money.Format(invoice.Balance)}. Isi sebagian untuk cicilan. Transfer dikonfirmasi manual setelah dana dikirim.");
-        var amount=dialog.Field("Nominal pembayaran (Rp)",new TextBox {Text=invoice.Balance.ToString("N0")});
+        var amount=dialog.Field("Nominal pembayaran (Rp)",new HintBox { Hint = "Contoh: 500000",Text=invoice.Balance.ToString("N0")});
         var method=dialog.Field("Metode pembayaran",new ComboBox {ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
-        var reference=dialog.Field("Referensi / bukti transfer",new TextBox {MaxLength=200});
+        var reference=dialog.Field("Referensi / bukti transfer",new HintBox { Hint = "Nomor referensi transfer (wajib untuk transfer)",MaxLength=200});
         dialog.Action("Batal",()=>dialog.DialogResult=false);
         dialog.Action("Catat pembayaran",()=>{
             if(!Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Nominal tidak valid.");
@@ -108,9 +108,9 @@ public sealed class SupplierFinanceWindow : Window
         var invoice=_repo.GetInvoice(selected.Id);
         var d=new TradingDialog("Terima refund · "+invoice.Number,600,500){Owner=this};
         d.Hint($"Menunggu refund {Money.Format(invoice.PendingRefund)}. Catat hanya dana yang sudah diterima; boleh sebagian.");
-        var amount=d.Field("Nominal diterima",new TextBox{Text=invoice.PendingRefund.ToString("N0")});
+        var amount=d.Field("Nominal diterima",new HintBox { Hint = "Contoh: 100000",Text=invoice.PendingRefund.ToString("N0")});
         var method=d.Field("Metode",new ComboBox{ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
-        var reference=d.Field("Referensi transfer",new TextBox{MaxLength=200});
+        var reference=d.Field("Referensi transfer",new HintBox { Hint = "Nomor referensi transfer yang diterima",MaxLength=200});
         d.Action("Catat penerimaan",()=>{
             if(!Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Nominal tidak valid.");
             if(MessageBox.Show(d,"Dana sudah diterima?","Konfirmasi refund",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
@@ -126,7 +126,7 @@ public sealed class SupplierFinanceWindow : Window
         var inputs=new List<(SupplierReturnLine Line,TextBox Input)>();
         foreach(var line in lines)
         {
-            var qty=dialog.Field($"{line.Name} · kedaluwarsa {line.ExpiryLabel}\nDiterima {line.ReceivedQty:N0} {line.Unit} (isi {line.Factor:N0}), sudah diretur {line.ReturnedQty:N0} {line.BaseUnit}\nDapat diretur {line.ReturnableQty:N0} {line.BaseUnit} · harga beli {Money.Format(line.UnitCost)}/{line.Unit}",new TextBox {Text="0",IsEnabled=line.ReturnableQty>0});
+            var qty=dialog.Field($"{line.Name} · kedaluwarsa {line.ExpiryLabel}\nDiterima {line.ReceivedQty:N0} {line.Unit} (isi {line.Factor:N0}), sudah diretur {line.ReturnedQty:N0} {line.BaseUnit}\nDapat diretur {line.ReturnableQty:N0} {line.BaseUnit} · harga beli {Money.Format(line.UnitCost)}/{line.Unit}",new HintBox { Hint = "Jumlah yang diretur",Text="0",IsEnabled=line.ReturnableQty>0});
             inputs.Add((line,qty));
         }
         var preview=new TextBlock {TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)}; dialog.Body.Children.Add(preview);
@@ -140,8 +140,8 @@ public sealed class SupplierFinanceWindow : Window
         }
         foreach(var input in inputs) input.Input.TextChanged+=(_,_)=>UpdatePreview(); UpdatePreview();
         var method=dialog.Field("Metode refund kelebihan (jika ada)",new ComboBox {ItemsSource=new[]{"Belum diterima","Tunai","Transfer"},SelectedIndex=0});
-        var reference=dialog.Field("Referensi refund transfer (wajib jika ada refund transfer)",new TextBox {MaxLength=200});
-        var note=dialog.Field("Alasan retur (wajib)",new TextBox {MaxLength=700});
+        var reference=dialog.Field("Referensi refund transfer (wajib jika ada refund transfer)",new HintBox { Hint = "Nomor referensi refund yang diterima",MaxLength=200});
+        var note=dialog.Field("Alasan retur (wajib)",new HintBox { Hint = "Tulis alasan retur, mis. barang rusak",MaxLength=700});
         dialog.Action("Batal",()=>dialog.DialogResult=false);
         dialog.Action("Simpan retur",()=>{
             var requests=new List<SupplierReturnRequest>();

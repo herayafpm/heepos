@@ -3,7 +3,7 @@ using HeePOS.Services;
 
 namespace HeePOS.Data;
 
-public enum OperationalReportKind { Purchases, Members, Stock, Transfers }
+public enum OperationalReportKind { Purchases, Members, Stock, Transfers, SlowMoving, Credit, Margin }
 public sealed record OperationalReport(string Title, string Body);
 
 public sealed class OperationalReportRepository
@@ -67,6 +67,46 @@ public sealed class OperationalReportRepository
                     WHERE p.method='Transfer' AND s.status='Completed' AND s.created_at >= $from AND s.created_at < $to ORDER BY s.created_at,s.id,p.id
                     """;
                 break;
+            case OperationalReportKind.SlowMoving:
+                title = "LAPORAN STOK LAMBAT / MATI";
+                text.AppendLine($"Produk aktif yang masih berstok tetapi tidak terjual {from:dd/MM/yyyy} s.d. {to:dd/MM/yyyy} (penjualan selesai; void dikecualikan).");
+                text.AppendLine("Modal tertahan = stok × harga beli rata-rata saat ini. Urut dari modal terbesar. Gunakan periode yang cukup panjang (mis. 30–90 hari).");
+                cmd.CommandText = """
+                    SELECT p.barcode,p.name,p.stock,p.unit,p.cost_price,
+                        (SELECT MAX(s.created_at) FROM sale_items si JOIN sales s ON s.id=si.sale_id
+                         WHERE si.product_id=p.id AND s.status='Completed')
+                    FROM products p
+                    WHERE p.is_active=1 AND p.stock>0 AND NOT EXISTS(
+                        SELECT 1 FROM sale_items si JOIN sales s ON s.id=si.sale_id
+                        WHERE si.product_id=p.id AND s.status='Completed' AND s.created_at >= $from AND s.created_at < $to)
+                    ORDER BY p.stock*p.cost_price DESC,p.name COLLATE NOCASE,p.id
+                    """;
+                break;
+            case OperationalReportKind.Margin:
+                title = "LAPORAN LABA PER PRODUK";
+                text.AppendLine($"Penjualan selesai {from:dd/MM/yyyy} s.d. {to:dd/MM/yyyy}, bersih dari retur. Void dikecualikan.");
+                text.AppendLine("Pendapatan = nilai baris setelah diskon barang (sebelum diskon transaksi/pajak). Modal = jumlah bersih × harga beli saat transaksi. Urut dari laba terbesar.");
+                cmd.CommandText = """
+                    SELECT MAX(si.barcode),MAX(si.name),
+                        SUM(si.qty-si.returned_qty),
+                        SUM(si.line_total-COALESCE((SELECT SUM(r.amount) FROM sale_return_items r WHERE r.sale_item_id=si.id),0)),
+                        SUM((si.qty-si.returned_qty)*si.unit_cost)
+                    FROM sale_items si JOIN sales s ON s.id=si.sale_id
+                    WHERE s.status='Completed' AND s.created_at >= $from AND s.created_at < $to
+                    GROUP BY si.product_id
+                    HAVING SUM(si.qty-si.returned_qty)>0
+                    ORDER BY SUM(si.line_total-COALESCE((SELECT SUM(r.amount) FROM sale_return_items r WHERE r.sale_item_id=si.id),0))-SUM((si.qty-si.returned_qty)*si.unit_cost) DESC,MAX(si.name)
+                    """;
+                break;
+            case OperationalReportKind.Credit:
+                title = "LAPORAN PIUTANG KASBON";
+                text.AppendLine("Saldo kasbon per member saat laporan dimuat; filter periode tidak berlaku. Positif = berutang ke toko, negatif = kelebihan bayar.");
+                cmd.CommandText = """
+                    SELECT m.code,m.name,SUM(e.amount) balance,m.credit_limit,MAX(e.created_at)
+                    FROM members m JOIN member_credit_entries e ON e.member_id=m.id
+                    GROUP BY m.id HAVING SUM(e.amount)<>0 ORDER BY balance DESC,m.name COLLATE NOCASE
+                    """;
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
         text.AppendLine($"Dimuat: {now:dd/MM/yyyy HH:mm:ss}"); text.AppendLine();
@@ -90,6 +130,20 @@ public sealed class OperationalReportRepository
                     var value = checked(row.GetInt64(3)*row.GetInt64(5)); total = checked(total + value);
                     text.AppendLine($"{row.GetString(0)} · {row.GetString(1)} · {(row.GetInt64(2)==1 ? "Aktif" : "Nonaktif")}\nStok {row.GetInt64(3):N0} {row.GetString(6)} · Minimum {row.GetInt64(4):N0}{(row.GetInt64(3)<=row.GetInt64(4) ? " · STOK RENDAH" : "")} · Kedaluwarsa {row.GetInt64(7):N0} · Nilai {Money.Format(value)}");
                     break;
+                case OperationalReportKind.SlowMoving:
+                    var tied = checked(row.GetInt64(2)*row.GetInt64(4)); total = checked(total + tied);
+                    var last = row.IsDBNull(5) ? "belum pernah terjual" : "terakhir terjual " + Db.ParseDate(row.GetString(5)).ToString("dd/MM/yyyy");
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\nStok {row.GetInt64(2):N0} {row.GetString(3)} · Modal tertahan {Money.Format(tied)} · {last}");
+                    break;
+                case OperationalReportKind.Margin:
+                    var revenue = row.GetInt64(3); var cost = row.GetInt64(4); var profit = checked(revenue - cost);
+                    total = checked(total + profit);
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\nTerjual {row.GetInt64(2):N0} · Pendapatan {Money.Format(revenue)} · Modal {Money.Format(cost)} · Laba {Money.Format(profit)}" + (revenue > 0 ? $" ({profit * 100m / revenue:0.#}%)" : ""));
+                    break;
+                case OperationalReportKind.Credit:
+                    total = checked(total + row.GetInt64(2));
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\n{(row.GetInt64(2) >= 0 ? "Utang" : "Kelebihan bayar")} {Money.Format(Math.Abs(row.GetInt64(2)))} · Batas {Money.Format(row.GetInt64(3))} · aktivitas terakhir {Db.ParseDate(row.GetString(4)):dd/MM/yyyy}");
+                    break;
                 case OperationalReportKind.Transfers:
                     total = checked(total + row.GetInt64(3));
                     var account = string.IsNullOrWhiteSpace(row.GetString(2)) ? "Rekening belum tercatat" : row.GetString(2);
@@ -109,6 +163,9 @@ public sealed class OperationalReportRepository
             OperationalReportKind.Members => $"Total saldo: {total:N0} poin",
             OperationalReportKind.Stock => "Total nilai persediaan: " + Money.Format(total),
             OperationalReportKind.Purchases => "Total pesanan selain batal: " + Money.Format(total),
+            OperationalReportKind.SlowMoving => "Total modal tertahan: " + Money.Format(total),
+            OperationalReportKind.Margin => "Total laba kotor produk: " + Money.Format(total),
+            OperationalReportKind.Credit => "Total piutang bersih: " + Money.Format(total),
             _ => "Total transfer bruto: " + Money.Format(total) });
         tx.Commit(); return new(title, text.ToString());
     }

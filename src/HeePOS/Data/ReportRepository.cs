@@ -96,7 +96,7 @@ public sealed class ReportRepository
         return ReadDaily(conn, null, from, to);
     }
 
-    private static List<DailyPoint> ReadDaily(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
+    internal static List<DailyPoint> ReadDaily(SqliteConnection conn, SqliteTransaction? tx, DateTime from, DateTime to)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;

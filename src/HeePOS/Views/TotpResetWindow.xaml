@@ -16,15 +16,15 @@
             <TextBlock Text="PIN baru (4–8 angka)" Style="{StaticResource FieldLabelText}" Margin="0,14,0,4" />
             <Grid>
                 <PasswordBox x:Name="PinBox" MaxLength="8" PasswordChanged="PinBox_PasswordChanged" />
-                <TextBlock x:Name="PinPlaceholder" Text="PIN baru" Foreground="{StaticResource MutedBrush}"
-                           FontSize="13" Margin="12,0,30,0" VerticalAlignment="Center"
+                <TextBlock x:Name="PinPlaceholder" Text="PIN baru" Foreground="{StaticResource PlaceholderBrush}"
+                           FontSize="16" Margin="12,0,12,0" VerticalAlignment="Center"
                            IsHitTestVisible="False" />
             </Grid>
             <TextBlock Text="Ulangi PIN baru" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
             <Grid>
                 <PasswordBox x:Name="ConfirmBox" MaxLength="8" PasswordChanged="ConfirmBox_PasswordChanged" />
-                <TextBlock x:Name="ConfirmPlaceholder" Text="Ulangi PIN baru" Foreground="{StaticResource MutedBrush}"
-                           FontSize="13" Margin="12,0,30,0" VerticalAlignment="Center"
+                <TextBlock x:Name="ConfirmPlaceholder" Text="Ulangi PIN baru" Foreground="{StaticResource PlaceholderBrush}"
+                           FontSize="16" Margin="12,0,12,0" VerticalAlignment="Center"
                            IsHitTestVisible="False" />
             </Grid>
 

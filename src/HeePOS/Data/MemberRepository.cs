@@ -6,12 +6,14 @@ namespace HeePOS.Data;
 
 public sealed class MemberRepository
 {
+    private const string Columns = "m.*, COALESCE((SELECT SUM(c.amount) FROM member_credit_entries c WHERE c.member_id=m.id),0) AS credit_balance";
+
     public List<Member> Search(string query, int limit = 50)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT * FROM members
+        cmd.CommandText = $"""
+            SELECT {Columns} FROM members m
             WHERE is_active = 1 AND (code LIKE $q OR name LIKE $q OR phone LIKE $q)
             ORDER BY name COLLATE NOCASE LIMIT $limit
             """;
@@ -27,7 +29,7 @@ public sealed class MemberRepository
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM members" +
+        cmd.CommandText = $"SELECT {Columns} FROM members m" +
                           (includeInactive ? "" : " WHERE is_active = 1") +
                           " ORDER BY name COLLATE NOCASE";
         using var reader = cmd.ExecuteReader();
@@ -40,7 +42,7 @@ public sealed class MemberRepository
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM members WHERE id = $id";
+        cmd.CommandText = $"SELECT {Columns} FROM members m WHERE id = $id";
         cmd.AddParam("$id", id);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? Map(reader) : null;
@@ -52,8 +54,8 @@ public sealed class MemberRepository
         if (text.Length == 0) return null;
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT * FROM members
+        cmd.CommandText = $"""
+            SELECT {Columns} FROM members m
             WHERE is_active = 1 AND (code = $q COLLATE NOCASE OR phone = $q)
             LIMIT 1
             """;
@@ -253,7 +255,9 @@ public sealed class MemberRepository
         IsActive = r.GetInt64(r.GetOrdinal("is_active")) != 0,
         Note = r.GetString(r.GetOrdinal("note")),
         CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at"))),
-        UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))
+        UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at"))),
+        CreditLimit = r.GetInt64(r.GetOrdinal("credit_limit")),
+        CreditBalance = r.GetInt64(r.GetOrdinal("credit_balance"))
     };
 
 }

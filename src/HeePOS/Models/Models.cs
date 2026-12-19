@@ -82,6 +82,8 @@ public sealed class Sale
     public Services.LoyaltyRules? LoyaltyPolicy { get; set; }
     public long PointsEarned { get; set; }
     public long PointsRedeemed { get; set; }
+    /// <summary>Saldo utang kasbon member setelah transaksi ini; hanya terisi untuk transaksi baru berkasbon (tidak disimpan).</summary>
+    public long? CreditBalanceAfter { get; set; }
     public long? ShiftId { get; set; }
     public long CostTotal { get; set; }
     public string Status { get; set; } = "Completed";
@@ -120,6 +122,8 @@ public sealed class SaleItem
     public long LineTotal { get; set; }
     public long ReturnedQty { get; set; }
     public long RefundedAmount { get; set; }
+    /// <summary>Price comes from a scale barcode (not persisted); validated against the product PLU.</summary>
+    public bool IsScalePrice { get; set; }
 
     public long Profit => LineTotal - (UnitCost * Qty);
     public long ReturnableQty => Math.Max(0, Qty - ReturnedQty);
@@ -300,6 +304,11 @@ public sealed class Member
     public string Note { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>Batas kasbon (rupiah). 0 berarti kasbon tidak diizinkan.</summary>
+    public long CreditLimit { get; set; }
+    /// <summary>Saldo kasbon (positif = member berutang, negatif = kelebihan bayar).</summary>
+    public long CreditBalance { get; set; }
+    public long CreditAvailable => Math.Max(0, CreditLimit - Math.Max(0, CreditBalance));
 
     public string DisplayName => string.IsNullOrWhiteSpace(Phone) ? Name : $"{Name} · {Phone}";
     public string PointsLabel => $"{Points:N0} poin";
@@ -340,6 +349,7 @@ public sealed class CashMovement
         "supplier-refund" => "Refund Pemasok",
         "operating-expense" => "Biaya Operasional",
         "expense-cancel" => "Pembatalan Biaya",
+        "credit-payment" => "Pembayaran Kasbon",
         _ => Type
     };
 }

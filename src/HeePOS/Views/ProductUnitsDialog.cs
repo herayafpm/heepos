@@ -14,10 +14,10 @@ internal static class ProductUnitsDialog
         var dialog = new TradingDialog("Satuan tambahan · " + product.Name, 720, 690) { Owner = owner };
         dialog.Hint($"Stok disimpan dalam {product.Unit}. Contoh: dus, isi 12 berarti 1 dus = 12 {product.Unit}. Harga jual diisi per satuan tambahan. Nonaktifkan satuan yang tidak dipakai.");
         var list = dialog.Field("Satuan tersimpan", new ListBox { Height = 130, DisplayMemberPath = "Label" });
-        var name = dialog.Field("Nama satuan", new TextBox { MaxLength = 40 });
-        var factor = dialog.Field($"Isi dalam {product.Unit}", new TextBox { Text = "1" });
-        var barcode = dialog.Field("Barcode satuan (opsional)", new TextBox { MaxLength = 100 });
-        var price = dialog.Field("Harga jual per satuan (Rp)", new TextBox { Text = "0" });
+        var name = dialog.Field("Nama satuan", new HintBox { Hint = "Contoh: Dus, Karton, Lusin", MaxLength = 40 });
+        var factor = dialog.Field($"Isi dalam {product.Unit}", new HintBox { Hint = "Jumlah satuan dasar dalam 1 satuan ini, mis. 12", Text = "1" });
+        var barcode = dialog.Field("Barcode satuan (opsional)", new HintBox { Hint = "Scan atau ketik barcode kemasan (opsional)", MaxLength = 100 });
+        var price = dialog.Field("Harga jual per satuan (Rp)", new HintBox { Hint = "Contoh: 55000", Text = "0" });
         var active = dialog.Field("Status", new CheckBox { Content = "Aktif", IsChecked = true });
         long id = 0;
         void Load() { list.ItemsSource = repo.GetAll(product.Id, true); }

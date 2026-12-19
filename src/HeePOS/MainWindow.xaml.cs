@@ -45,6 +45,8 @@ public partial class MainWindow : Window
                 MessageBox.Show(this, vm.StartupMessage, "Backup",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            vm.PromptBackupKeyExport();
+            vm.PromptOffsiteBackup();
         }
     }
 }

@@ -53,12 +53,11 @@
 
                 <StackPanel Grid.Row="2" Margin="4,12,4,0">
                     <TextBlock Text="{Binding OperatorLabel}" Foreground="White" TextWrapping="Wrap" Margin="8,0,0,6" />
-                    <Button Content="Ganti Operator" Command="{Binding SwitchOperatorCommand}" />
-                    <Button Content="Kelola Akun" Command="{Binding ManageAccountsCommand}" />
-                    <Button Content="Label Harga / Barcode" Command="{Binding PriceLabelsCommand}" />
-                    <Button Content="Harga Grosir / Promo" Command="{Binding PricingRulesCommand}" />
-                    <Button Content="Backup Sekarang" Style="{StaticResource GhostButton}"
-                            Foreground="{StaticResource SidebarTextBrush}" HorizontalAlignment="Left"
+                    <Button Content="Ganti Operator" Style="{StaticResource SidebarButton}" Command="{Binding SwitchOperatorCommand}" />
+                    <Button Content="Kelola Akun" Style="{StaticResource SidebarButton}" Command="{Binding ManageAccountsCommand}" />
+                    <Button Content="Label Harga / Barcode" Style="{StaticResource SidebarButton}" Command="{Binding PriceLabelsCommand}" />
+                    <Button Content="Harga Grosir / Promo" Style="{StaticResource SidebarButton}" Command="{Binding PricingRulesCommand}" />
+                    <Button Content="Backup Sekarang" Style="{StaticResource SidebarButton}"
                             Command="{Binding BackupNowCommand}" />
                     <TextBlock Text="{Binding AppVersion, StringFormat=Versi {0} - Data lokal}" Foreground="{StaticResource SidebarMutedBrush}"
                                FontSize="11.5" Margin="8,8,0,0" />

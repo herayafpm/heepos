@@ -30,6 +30,7 @@
                             Command="{Binding OpenShiftCommand}" Margin="0,0,6,6" />
                     <Button Content="Kas Masuk" Command="{Binding CashInCommand}" Margin="0,0,6,6" />
                     <Button Content="Kas Keluar" Command="{Binding CashOutCommand}" Margin="0,0,6,6" />
+                    <Button Content="Buka Laci" Command="{Binding OpenDrawerCommand}" Margin="0,0,6,6" />
                     <Button Content="Cetak X" Command="{Binding PrintXCommand}" Margin="0,0,6,6" />
                     <Button Content="PDF X" Command="{Binding SavePdfXCommand}" Margin="0,0,6,6" />
                     <Button Content="Tutup Kas" Style="{StaticResource DangerButton}"

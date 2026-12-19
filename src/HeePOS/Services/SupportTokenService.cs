@@ -20,29 +20,14 @@ public sealed class SupportTokenService
 
     public SupportTokenService(string publicKeyPem) => _publicKeyPem = publicKeyPem;
 
+    // The key is embedded in the assembly so a user cannot swap it through an
+    // environment variable or by editing a file in the (user-writable) install folder.
     public SupportTokenService()
     {
-        var overridePath = Environment.GetEnvironmentVariable("HEEPOS_SUPPORT_KEY");
-        if (string.IsNullOrWhiteSpace(overridePath))
-            overridePath = Environment.GetEnvironmentVariable("MINIMARKETPOS_SUPPORT_KEY");
-        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
-        {
-            _publicKeyPem = File.ReadAllText(overridePath);
-            return;
-        }
-
-        var candidates = new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, "Resources", "support-public.pem"),
-            Path.Combine(AppContext.BaseDirectory, "support-public.pem")
-        };
-
-        foreach (var path in candidates)
-        {
-            if (!File.Exists(path)) continue;
-            _publicKeyPem = File.ReadAllText(path);
-            break;
-        }
+        using var resource = typeof(SupportTokenService).Assembly.GetManifestResourceStream("HeePOS.SupportPublicKey");
+        if (resource is null) return;
+        using var reader = new StreamReader(resource);
+        _publicKeyPem = reader.ReadToEnd();
     }
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_publicKeyPem);

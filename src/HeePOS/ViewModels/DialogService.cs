@@ -55,6 +55,29 @@ public sealed class DialogService
         catch (Exception ex) { Error(ex.Message, "Simpan Struk PDF"); }
     }
 
+    private CashDrawerService? _drawer;
+    private CashDrawerService Drawer => _drawer ??= new CashDrawerService(_settings);
+
+    public bool DrawerEnabled => Drawer.Enabled;
+
+    /// <summary>Opens the drawer after a sale with cash. Returns an error text, or null on success/disabled.</summary>
+    public string? OpenDrawerForSale() => Drawer.TryOpen();
+
+    /// <summary>Manual "no sale" opening; audited because it is a common fraud vector.</summary>
+    public string? OpenDrawerManual(string reason)
+    {
+        var error = Drawer.TryOpen(force: true);
+        try
+        {
+            using var conn = Db.Open();
+            using var tx = conn.BeginTransaction();
+            AuditLog.Write(conn, tx, "drawer.open", error is null ? reason : reason + " (gagal: " + error + ")");
+            tx.Commit();
+        }
+        catch (Exception ex) { AppLog.Warning("drawer", "Audit laci kas gagal: " + ex.Message); }
+        return error;
+    }
+
     public bool RequireOwner()
     {
         if (!OperatorSession.IsOwner) { Error("Masuk sebagai pemilik untuk tindakan ini."); return false; }
