@@ -56,3 +56,4 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Placeholder PIN (Masukkan PIN, PIN baru, Ulangi PIN) sejajar dengan titik PIN yang diketik.
 - [ ] Dialog bentukan kode (Pemasok, Utang, Akun, Aturan Harga, Satuan, Penerimaan PO, Kerugian Stok): placeholder muncul, label bergaya, tombol terakhir berwarna utama.
 - [ ] Menu **Beranda** (akun pemilik): kartu angka, grafik 7 hari, dan daftar peringatan tampil benar; kasir tidak melihat menu ini.
+- [ ] Laporan → **Stok Lambat / Mati**: pilih periode 30–90 hari; daftar, modal tertahan, dan tombol Cetak/PDF di jendela laporan tampil benar.

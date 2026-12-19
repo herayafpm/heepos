@@ -42,6 +42,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         MemberReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Members));
         StockReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Stock));
         TransferReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Transfers));
+        SlowMovingReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.SlowMoving));
         RefreshCommand = new RelayCommand(Refresh);
         PrintCommand = new RelayCommand(Print);
         SavePdfCommand = new RelayCommand(SavePdf);
@@ -102,6 +103,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     public RelayCommand MemberReportCommand { get; }
     public RelayCommand StockReportCommand { get; }
     public RelayCommand TransferReportCommand { get; }
+    public RelayCommand SlowMovingReportCommand { get; }
     private void ShowOperational(OperationalReportKind kind)
     {
         var from = FromDate.Date; var to = ToDate.Date;
