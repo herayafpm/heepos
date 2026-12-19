@@ -3,7 +3,7 @@ using HeePOS.Services;
 
 namespace HeePOS.Data;
 
-public enum OperationalReportKind { Purchases, Members, Stock, Transfers, SlowMoving }
+public enum OperationalReportKind { Purchases, Members, Stock, Transfers, SlowMoving, Credit }
 public sealed record OperationalReport(string Title, string Body);
 
 public sealed class OperationalReportRepository
@@ -82,6 +82,15 @@ public sealed class OperationalReportRepository
                     ORDER BY p.stock*p.cost_price DESC,p.name COLLATE NOCASE,p.id
                     """;
                 break;
+            case OperationalReportKind.Credit:
+                title = "LAPORAN PIUTANG KASBON";
+                text.AppendLine("Saldo kasbon per member saat laporan dimuat; filter periode tidak berlaku. Positif = berutang ke toko, negatif = kelebihan bayar.");
+                cmd.CommandText = """
+                    SELECT m.code,m.name,SUM(e.amount) balance,m.credit_limit,MAX(e.created_at)
+                    FROM members m JOIN member_credit_entries e ON e.member_id=m.id
+                    GROUP BY m.id HAVING SUM(e.amount)<>0 ORDER BY balance DESC,m.name COLLATE NOCASE
+                    """;
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
         text.AppendLine($"Dimuat: {now:dd/MM/yyyy HH:mm:ss}"); text.AppendLine();
@@ -110,6 +119,10 @@ public sealed class OperationalReportRepository
                     var last = row.IsDBNull(5) ? "belum pernah terjual" : "terakhir terjual " + Db.ParseDate(row.GetString(5)).ToString("dd/MM/yyyy");
                     text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\nStok {row.GetInt64(2):N0} {row.GetString(3)} · Modal tertahan {Money.Format(tied)} · {last}");
                     break;
+                case OperationalReportKind.Credit:
+                    total = checked(total + row.GetInt64(2));
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\n{(row.GetInt64(2) >= 0 ? "Utang" : "Kelebihan bayar")} {Money.Format(Math.Abs(row.GetInt64(2)))} · Batas {Money.Format(row.GetInt64(3))} · aktivitas terakhir {Db.ParseDate(row.GetString(4)):dd/MM/yyyy}");
+                    break;
                 case OperationalReportKind.Transfers:
                     total = checked(total + row.GetInt64(3));
                     var account = string.IsNullOrWhiteSpace(row.GetString(2)) ? "Rekening belum tercatat" : row.GetString(2);
@@ -130,6 +143,7 @@ public sealed class OperationalReportRepository
             OperationalReportKind.Stock => "Total nilai persediaan: " + Money.Format(total),
             OperationalReportKind.Purchases => "Total pesanan selain batal: " + Money.Format(total),
             OperationalReportKind.SlowMoving => "Total modal tertahan: " + Money.Format(total),
+            OperationalReportKind.Credit => "Total piutang bersih: " + Money.Format(total),
             _ => "Total transfer bruto: " + Money.Format(total) });
         tx.Commit(); return new(title, text.ToString());
     }

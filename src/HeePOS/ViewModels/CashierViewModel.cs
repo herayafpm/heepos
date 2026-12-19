@@ -271,7 +271,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             _pointsToRedeem = 0;
             MemberMessage = value is null
                 ? ""
-                : $"{value.Name} · {value.Points:N0} poin · belanja {Money.Format(value.TotalSpend)}";
+                : $"{value.Name} · {value.Points:N0} poin · belanja {Money.Format(value.TotalSpend)}"
+                  + (value.CreditLimit > 0 ? $" · sisa kasbon {Money.Format(value.CreditAvailable)}" : "");
+            SyncKasbonOption();
             OnPropertyChanged(nameof(HasMember));
             OnPropertyChanged(nameof(MemberName));
             OnPropertyChanged(nameof(MemberPoints));
@@ -346,6 +348,20 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
     }
 
+    // Kasbon hanya tersedia bila member terpilih memiliki batas kasbon.
+    private void SyncKasbonOption()
+    {
+        var existing = PaymentOptions.FirstOrDefault(p => p.Name == "Kasbon");
+        var wanted = _selectedMember is { IsActive: true, CreditLimit: > 0 };
+        if (wanted && existing is null) PaymentOptions.Add(new PaymentOption { Name = "Kasbon", IsEnabled = true });
+        else if (!wanted && existing is not null)
+        {
+            var wasSelected = ReferenceEquals(SelectedPayment, existing);
+            PaymentOptions.Remove(existing);
+            if (wasSelected) SelectedPayment = PaymentOptions.FirstOrDefault();
+        }
+    }
+
     public bool IsCash => SelectedPayment?.Name == "Tunai";
     public bool IsQris => SelectedPayment?.Name == "QRIS";
     public bool IsTransfer => SelectedPayment?.Name == "Transfer";
@@ -372,6 +388,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         foreach (var account in _settings.PaymentAccounts) PaymentAccounts.Add(account);
 
         var previous = SelectedPayment?.Name;
+        SyncKasbonOption();
         SelectedPayment = PaymentOptions.FirstOrDefault(p => p.Name == previous)
                           ?? PaymentOptions.FirstOrDefault();
 
@@ -795,6 +812,16 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         var method = SelectedPayment?.Name ?? "Tunai";
+        if (method == "Kasbon")
+        {
+            if (SelectedMember is null || SelectedMember.CreditLimit <= 0) { _dialogs.Info("Pilih member dengan batas kasbon.", "Kasbon"); return; }
+            if (Total > SelectedMember.CreditAvailable)
+            {
+                _dialogs.Info($"Melebihi sisa batas kasbon {Money.Format(SelectedMember.CreditAvailable)}. Kurangi belanja atau minta pelunasan.", "Kasbon");
+                return;
+            }
+            if (!_dialogs.Confirm($"Catat {Money.Format(Total)} sebagai utang kasbon {SelectedMember.Name}?", "Kasbon")) return;
+        }
         if (method == "QRIS" && string.IsNullOrWhiteSpace(_settings.QrisPayload))
         {
             if (!_dialogs.Confirm("QRIS belum diatur. Tetap catat pembayaran QRIS secara manual?",
@@ -810,6 +837,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         var detail = method switch
         {
             "QRIS" => "QRIS (dikonfirmasi manual)",
+            "Kasbon" => $"Kasbon {SelectedMember?.Name}",
             "Transfer" => SelectedAccount is null
                 ? "Transfer (dikonfirmasi manual)"
                 : $"{SelectedAccount.Bank} {SelectedAccount.AccountNumber} a.n. {SelectedAccount.AccountName}",

@@ -80,7 +80,7 @@ public static partial class Db
     private static string _connectionString = "";
     private static string? _databaseKeySql;
 
-    public const int CurrentSchemaVersion = 12;
+    public const int CurrentSchemaVersion = 13;
 
     public static string? DatabaseKeySql => _databaseKeySql;
 
@@ -319,7 +319,7 @@ public static partial class Db
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12, Migration13 };
 
     // Diekspos untuk harness pengujian agar dapat membangun database skema lama dari nol.
     internal static IReadOnlyList<string> MigrationScripts => Migrations;

@@ -1,6 +1,6 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.3.0 / skema 12** ([RELEASE-1.3.0.md](docs/RELEASE-1.3.0.md)), 19 Desember 2026 (installer 1.3.0 belum dibangun; bangun dengan `build-installer.ps1`). Riwayat 1.2.8: 11 November 2026. Paket 1.2.8 (`HeePOS-Setup-1.2.8.exe`, 76.471.458 byte, SHA256 `c2fc5c95687a0f7740dd6dafe27fd48dd617404cdb9058c977b2f52ec61a8483`) memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 67 unit test, 578 smoke, 102 matriks restore, uji VM Windows 10 (install 1.2.7 → upgrade 1.2.8 → uninstall), dan uji `PosRestoreTool` self-contained serta restore lewat installer lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat toko fisik, restore lintas mesin, dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
+Kandidat installer terbaru: **1.3.0 / skema 13** ([RELEASE-1.3.0.md](docs/RELEASE-1.3.0.md)), 19 Desember 2026 (installer 1.3.0 belum dibangun; bangun dengan `build-installer.ps1`). Riwayat 1.2.8: 11 November 2026. Paket 1.2.8 (`HeePOS-Setup-1.2.8.exe`, 76.471.458 byte, SHA256 `c2fc5c95687a0f7740dd6dafe27fd48dd617404cdb9058c977b2f52ec61a8483`) memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 67 unit test, 578 smoke, 102 matriks restore, uji VM Windows 10 (install 1.2.7 → upgrade 1.2.8 → uninstall), dan uji `PosRestoreTool` self-contained serta restore lewat installer lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat toko fisik, restore lintas mesin, dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
 
 **Skema 12** menambahkan PLU timbangan di atas fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Database utama dienkripsi SQLCipher; backup memakai AES-256-GCM. Uji otomatis lulus: **67 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–12, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **102 pemeriksaan matriks restore skema 2–12**; uji VM Windows 10 (install/upgrade/uninstall) lulus, uji printer/scanner fisik dan restore lintas mesin belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
@@ -296,7 +296,7 @@ oleh kasir.
 
 ## Backup dan data
 
-Kandidat **1.3.0** memakai **skema 12**. Skema 12 menambah PLU timbangan;
+Kandidat **1.3.0** memakai **skema 13**. Skema 13 menambah kasbon pelanggan (batas kasbon member dan ledger `member_credit_entries`); skema 12 menambah PLU timbangan;
 skema 11 membatasi satu shift terbuka dan menolak migrasi jika data lama memiliki
 beberapa shift terbuka; rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
 Setiap mutasi stok mencatat batch;
@@ -304,7 +304,7 @@ penjualan mengambil batch FEFO dan menyimpan asalnya untuk retur/void. Tanggal y
 tidak tersedia ditampilkan sebagai **Belum diketahui**, termasuk batch lama dan
 penerimaan PO tanpa tanggal. Migrasi menyelaraskan jumlah batch dengan stok
 produk dan membuat backup lebih dulu; tanggal historis yang hilang tetap perlu
-diperiksa dari barang fisik. Binary skema 11 tidak dapat membuka database skema 12.
+diperiksa dari barang fisik. Binary skema 12 atau lebih lama tidak dapat membuka database skema 13; rollback memerlukan backup pra-migrasi.
 
 - Backup otomatis memakai interval 15–1440 menit (default 24 jam), diperiksa setiap menit
   selama aplikasi terbuka, saat mulai, dan saat keluar. Simpan interval melalui

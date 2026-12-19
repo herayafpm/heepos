@@ -2,8 +2,9 @@
 
 ## [1.3.0] - 19 Desember 2026
 
-Kandidat uji skema 12 (tanpa perubahan skema). Menambah laci kas otomatis, wizard ekspor kunci backup, pengingat salinan USB, harga per kg untuk barcode timbangan mode Berat, dan perbaikan checkout mode Harga serta keamanan token bantuan.
+Kandidat uji skema 13 (migrasi dari 12: kasbon pelanggan). Menambah kasbon pelanggan, laci kas otomatis, wizard ekspor kunci backup, pengingat salinan USB, harga per kg untuk barcode timbangan mode Berat, dan perbaikan checkout mode Harga serta keamanan token bantuan.
 
+- **Kasbon pelanggan** (skema 13): pemilik mengatur batas kasbon per member (menu Member → Batas Kasbon); kasir dapat memilih pembayaran **Kasbon** untuk member yang memiliki batas (harus melunasi seluruh total, tidak dapat digabung metode lain, ditolak bila melebihi sisa batas). Pembayaran utang (Tunai/Transfer) lewat **Terima Kasbon**; tunai masuk laci shift terbuka. Void dan retur menurunkan utang, bukan kas. Riwayat kasbon per member, Koreksi Kasbon (pemilik, diaudit), laporan **Piutang Kasbon**.
 - Perbaikan: barcode timbangan mode Harga kini dapat dibayar (harga barcode divalidasi terhadap PLU); barang timbangan tidak dapat disimpan di keranjang tersimpan atau diganti satuannya.
 - Mode Berat dapat memakai harga jual per kg (Pengaturan → Toko); editor produk menampilkan peringatan pembulatan harga beli per gram.
 - Keamanan: kunci publik token bantuan kini tertanam di aplikasi; override lewat variabel lingkungan/file dihapus.

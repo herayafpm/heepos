@@ -23,3 +23,15 @@ public sealed class DashboardSnapshot
     public decimal? SalesChangePercent => Yesterday.NetSales <= 0 ? null
         : Math.Round((Today.NetSales - Yesterday.NetSales) * 100m / Yesterday.NetSales, 1);
 }
+
+public sealed record MemberCreditEntry(long Id, DateTime CreatedAt, string Kind, long Amount, string SaleNumber,
+    string Method, string Reference, string Note, string OperatorName)
+{
+    public string KindLabel => Kind switch
+    {
+        "Kasbon" => "Belanja kasbon", "Pembayaran" => "Pembayaran", "Retur" => "Retur barang",
+        "Pembatalan" => "Pembatalan transaksi", "Koreksi" => "Koreksi saldo", _ => Kind
+    };
+}
+
+public sealed record MemberDebtor(long MemberId, string Code, string Name, string Phone, long Balance, long Limit, DateTime? LastActivity);

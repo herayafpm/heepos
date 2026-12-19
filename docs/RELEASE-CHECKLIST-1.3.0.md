@@ -1,4 +1,4 @@
-# Checklist HeePOS 1.3.0 / skema 12
+# Checklist HeePOS 1.3.0 / skema 13
 
 Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 
@@ -57,3 +57,7 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Dialog bentukan kode (Pemasok, Utang, Akun, Aturan Harga, Satuan, Penerimaan PO, Kerugian Stok): placeholder muncul, label bergaya, tombol terakhir berwarna utama.
 - [ ] Menu **Beranda** (akun pemilik): kartu angka, grafik 7 hari, dan daftar peringatan tampil benar; kasir tidak melihat menu ini.
 - [ ] Laporan → **Stok Lambat / Mati**: pilih periode 30–90 hari; daftar, modal tertahan, dan tombol Cetak/PDF di jendela laporan tampil benar.
+- [ ] Kasbon: Member → **Batas Kasbon** (pemilik) isi mis. 100.000; di Kasir pilih member itu → opsi pembayaran **Kasbon** muncul dan sisa batas tampil; transaksi melebihi sisa batas ditolak.
+- [ ] Kasbon: **Terima Kasbon** Tunai (butuh shift terbuka; muncul sebagai "Pembayaran Kasbon" di Kas) dan Transfer (wajib referensi); nominal melebihi utang ditolak.
+- [ ] Kasbon: void transaksi kasbon dan retur sebagian menurunkan utang; **Riwayat Kasbon** dan laporan **Piutang Kasbon** cocok dengan saldo; struk mencantumkan metode Kasbon.
+- [ ] Upgrade database skema 12 → 13 di VM: data lama utuh, kolom **Utang Kasbon** di Member bernilai 0.

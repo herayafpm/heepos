@@ -1,11 +1,12 @@
-# Kandidat HeePOS 1.3.0 / skema 12
+# Kandidat HeePOS 1.3.0 / skema 13
 
 Tanggal: 19 Desember 2026.
 
 Kandidat uji, bukan rilis produksi. Menambahkan laci kas otomatis, wizard ekspor
 `backup.key`, pengingat salinan backup ke USB, harga jual per kg untuk barcode timbangan
-mode Berat, serta perbaikan checkout mode Harga dan kunci token bantuan. **Tidak ada
-perubahan skema database** (tetap skema 12).
+mode Berat, serta perbaikan checkout mode Harga dan kunci token bantuan. Skema database naik ke **13**
+(kasbon pelanggan: kolom `members.credit_limit` dan tabel `member_credit_entries`; backup pra-migrasi otomatis,
+binary lama tidak dapat membuka database skema 13).
 
 ## Paket
 
@@ -14,7 +15,7 @@ perubahan skema database** (tetap skema 12).
 - Ukuran dan SHA256 dicatat di sini setelah build (`SHA256SUMS.txt` ikut diperbarui otomatis):
   - Ukuran: _(isi setelah build)_
   - SHA256: _(isi setelah build)_
-- Versi aplikasi, helper restore, dan installer: 1.3.0.0. Skema database: 12.
+- Versi aplikasi, helper restore, dan installer: 1.3.0.0. Skema database: 13.
 
 Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 
@@ -70,6 +71,6 @@ Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 
 ## Pembaruan dari 1.2.8
 
-Jalankan installer 1.3.0 di atas 1.2.8; data tidak berubah dan tidak ada migrasi skema.
+Jalankan installer 1.3.0 di atas 1.2.8; data dimigrasi otomatis dari skema 12 ke 13 (backup pra-migrasi dibuat lebih dulu; member lama berbatas kasbon 0 = kasbon tidak aktif).
 Pengaturan baru memakai nilai bawaan: laci nonaktif, harga timbangan per gram (perilaku lama),
 pengingat USB tiap 7 hari.

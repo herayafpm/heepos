@@ -221,6 +221,12 @@ public sealed class SaleRepository
                 sale.PointsEarned, sale.PointsRedeemed, sale.Total, Db.Iso(DateTime.Now), validateRedemption: true, reference: sale.Number, kind: "Penjualan");
         }
 
+        if (sale.Payments.Any(p => p.Method == "Kasbon"))
+        {
+            if (!sale.MemberId.HasValue) throw new InvalidOperationException("Kasbon memerlukan member pelanggan.");
+            MemberCreditRepository.Charge(conn, tx, sale.MemberId.Value, saleId, sale.Total);
+        }
+
         if (cashToDrawer > 0)
         {
             CashDrawerRepository.AddMovement(conn, tx, sale.ShiftId!.Value, "sale",
@@ -365,6 +371,8 @@ public sealed class SaleRepository
                 CashDrawerRepository.AddMovement(conn, tx, shiftId.Value, "refund",
                     -Math.Min(cash, sale.Total), "Void " + sale.Number, Db.Iso(DateTime.Now));
         }
+        if (sale.MemberId.HasValue && IsKasbonSale(conn, tx, saleId))
+            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, sale.Total, "Pembatalan", "Void " + sale.Number);
         if (sale.MemberId.HasValue)
         {
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
@@ -510,6 +518,9 @@ public sealed class SaleRepository
         if (sale.MemberId.HasValue)
             MemberRepository.ReverseReturnBenefits(conn, tx, sale, quantitiesBySaleItemId, previousRefund + refund);
 
+        if (sale.MemberId.HasValue && refund > 0 && IsKasbonSale(conn, tx, saleId))
+            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, refund, "Retur", "Retur " + sale.Number);
+
         var returnShift = CashDrawerRepository.GetOpenShiftId(conn, tx);
         if (returnShift.HasValue && refund > 0)
         {
@@ -586,6 +597,15 @@ public sealed class SaleRepository
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT last_insert_rowid()";
         return (long)(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    private static bool IsKasbonSale(SqliteConnection conn, SqliteTransaction tx, long saleId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COUNT(*) FROM sale_payments WHERE sale_id=$id AND method='Kasbon'";
+        cmd.AddParam("$id", saleId);
+        return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
     }
 
     private static long CashPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)

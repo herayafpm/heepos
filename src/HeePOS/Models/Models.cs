@@ -302,6 +302,11 @@ public sealed class Member
     public string Note { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>Batas kasbon (rupiah). 0 berarti kasbon tidak diizinkan.</summary>
+    public long CreditLimit { get; set; }
+    /// <summary>Saldo kasbon (positif = member berutang, negatif = kelebihan bayar).</summary>
+    public long CreditBalance { get; set; }
+    public long CreditAvailable => Math.Max(0, CreditLimit - Math.Max(0, CreditBalance));
 
     public string DisplayName => string.IsNullOrWhiteSpace(Phone) ? Name : $"{Name} · {Phone}";
     public string PointsLabel => $"{Points:N0} poin";
@@ -342,6 +347,7 @@ public sealed class CashMovement
         "supplier-refund" => "Refund Pemasok",
         "operating-expense" => "Biaya Operasional",
         "expense-cancel" => "Pembatalan Biaya",
+        "credit-payment" => "Pembayaran Kasbon",
         _ => Type
     };
 }

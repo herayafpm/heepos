@@ -9,8 +9,10 @@ public static class PaymentSettlement
     {
         if (total <= 0) throw new InvalidOperationException("Total transaksi harus lebih dari nol.");
         if (payments.Count == 0 || payments.Any(p =>
-                p.Amount <= 0 || p.Method is not ("Tunai" or "QRIS" or "Transfer")))
+                p.Amount <= 0 || p.Method is not ("Tunai" or "QRIS" or "Transfer" or "Kasbon")))
             throw new InvalidOperationException("Metode atau nominal pembayaran tidak valid.");
+        if (payments.Any(p => p.Method == "Kasbon") && (payments.Count != 1 || payments.First().Amount != total))
+            throw new InvalidOperationException("Kasbon harus melunasi seluruh total transaksi dan tidak dapat digabung metode lain.");
 
         var paid = payments.Sum(p => p.Amount);
         if (paid < total)

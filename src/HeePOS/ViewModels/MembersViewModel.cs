@@ -22,6 +22,10 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
         _dialogs = dialogs;
         PointHistoryCommand = new RelayCommand(PointHistory, () => SelectedMember is not null);
         RulesCommand = new RelayCommand(Rules);
+        CreditLimitCommand = new RelayCommand(() => RunCredit("Batas kasbon", m => MemberCreditDialogs.SetLimit(m, _credit), owner: true), () => SelectedMember is not null);
+        CreditPaymentCommand = new RelayCommand(() => RunCredit("Pembayaran kasbon", m => MemberCreditDialogs.ReceivePayment(m, _credit)), () => SelectedMember is not null);
+        CreditHistoryCommand = new RelayCommand(() => RunCredit("Riwayat kasbon", m => { MemberCreditDialogs.History(m, _credit); return false; }), () => SelectedMember is not null);
+        CreditAdjustCommand = new RelayCommand(() => RunCredit("Koreksi kasbon", m => MemberCreditDialogs.Adjust(m, _credit), owner: true), () => SelectedMember is not null);
         RefreshCommand = new RelayCommand(Refresh);
         NewCommand = new RelayCommand(NewMember);
         EditCommand = new RelayCommand(EditMember, () => SelectedMember is not null);
@@ -32,6 +36,22 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     public ObservableCollection<Member> Members { get; } = new();
     public RelayCommand PointHistoryCommand { get; }
     public RelayCommand RulesCommand { get; }
+    public RelayCommand CreditLimitCommand { get; }
+    public RelayCommand CreditPaymentCommand { get; }
+    public RelayCommand CreditHistoryCommand { get; }
+    public RelayCommand CreditAdjustCommand { get; }
+    private readonly MemberCreditRepository _credit = new();
+    private void RunCredit(string title, Func<Member, bool> action, bool owner = false)
+    {
+        if (SelectedMember is null) return;
+        if (owner && !_dialogs.RequireOwner()) return;
+        try
+        {
+            var id = SelectedMember.Id;
+            if (action(SelectedMember)) { Refresh(); SelectedMember = Members.FirstOrDefault(m => m.Id == id); }
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, title); }
+    }
     private void PointHistory()
     {
         if (SelectedMember is null) return;

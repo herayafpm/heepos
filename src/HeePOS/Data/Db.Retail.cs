@@ -2,6 +2,25 @@ namespace HeePOS.Data;
 
 public static partial class Db
 {
+    // Kasbon pelanggan: saldo = SUM(amount); positif berarti member berutang ke toko.
+    private const string Migration13 = """
+        ALTER TABLE members ADD COLUMN credit_limit INTEGER NOT NULL DEFAULT 0 CHECK(credit_limit>=0);
+        CREATE TABLE member_credit_entries(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL REFERENCES members(id),
+            kind TEXT NOT NULL CHECK(kind IN ('Kasbon','Pembayaran','Retur','Pembatalan','Koreksi')),
+            amount INTEGER NOT NULL CHECK(amount<>0),
+            sale_id INTEGER REFERENCES sales(id),
+            method TEXT NOT NULL DEFAULT '',
+            reference TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            shift_id INTEGER REFERENCES cash_shifts(id),
+            operator_name TEXT NOT NULL DEFAULT '');
+        CREATE INDEX ix_member_credit_member ON member_credit_entries(member_id,id DESC);
+        CREATE INDEX ix_member_credit_sale ON member_credit_entries(sale_id);
+        """;
+
     private const string Migration12 = """
         ALTER TABLE products ADD COLUMN scale_plu TEXT NULL;
         CREATE UNIQUE INDEX ix_products_scale_plu ON products(scale_plu)
