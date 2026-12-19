@@ -1,0 +1,40 @@
+# 7. Member, poin, dan kasbon
+
+[Daftar panduan](README.md) · [Sebelumnya](06-pembelian.md) · [Berikutnya: Kas](08-kas.md)
+
+![Daftar member](../images/member.png)
+
+## Data member
+
+Klik **Member Baru** atau **Ubah Member**. Kode member dibuat otomatis.
+
+![Ubah member](../images/member-ubah.png)
+
+## Poin
+
+Awalnya: setiap belanja Rp10.000 mendapat 1 poin, dan 1 poin bernilai potongan Rp100. Poin dihitung dari total akhir (setelah diskon, termasuk pajak). Ubah lewat **Aturan Poin**.
+
+![Aturan poin](../images/member-aturan-poin.png)
+
+**Riwayat Poin** menampilkan perolehan dan pemakaian.
+
+![Riwayat poin](../images/member-riwayat-poin.png)
+
+## Kasbon (utang pelanggan)
+
+| Langkah | Tombol | Catatan |
+| --- | --- | --- |
+| 1. Izinkan kasbon | **Batas Kasbon** | Khusus pemilik. Isi 0 untuk menutup |
+| 2. Jual secara kasbon | di [Kasir](03-kasir.md#pembayaran) | Tidak boleh melewati batas |
+| 3. Terima pembayaran | **Terima Kasbon** | Tunai masuk ke laci shift yang terbuka |
+| 4. Lihat catatan | **Riwayat Kasbon** | 100 transaksi terbaru |
+| 5. Tagih | **Ingatkan via WA** | Pesan pengingat ke nomor member |
+| 6. Perbaiki salah catat | **Koreksi Kasbon** | Khusus pemilik, alasan wajib; angka negatif mengurangi |
+
+Saldo positif berarti pelanggan masih berutang; negatif berarti kelebihan bayar.
+
+![Batas kasbon](../images/member-batas-kasbon.png)
+
+![Terima pembayaran kasbon](../images/member-bayar-kasbon.png)
+
+![Riwayat kasbon](../images/member-riwayat-kasbon.png)

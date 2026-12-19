@@ -96,12 +96,10 @@ public partial class PinSetupWindow : Window
 
     private void PinBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        PinPlaceholder.Visibility = PinBox.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ConfirmBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        ConfirmPlaceholder.Visibility = ConfirmBox.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

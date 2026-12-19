@@ -21,3 +21,14 @@ internal sealed class HintBox : TextBox
         set => Placeholder.SetText(this, value);
     }
 }
+
+/// <summary>PasswordBox untuk form yang dibangun lewat kode, dengan teks placeholder.</summary>
+internal static class HintPassword
+{
+    public static PasswordBox Create(string hint)
+    {
+        var box = new PasswordBox();
+        Placeholder.SetText(box, hint);
+        return box;
+    }
+}

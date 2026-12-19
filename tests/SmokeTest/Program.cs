@@ -128,6 +128,7 @@ internal static partial class Program
         Check("Kolom stok fisik opname dapat diedit", !grid.IsReadOnly && !grid.Columns[3].IsReadOnly &&
             grid.Columns[0].IsReadOnly && grid.Columns[2].IsReadOnly, $"readonly={grid.IsReadOnly}");
         opname.Close();
+        CheckInputPlaceholders();
     }
 
     private static void TestDateFormat()

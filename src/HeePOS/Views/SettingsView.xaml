@@ -158,7 +158,7 @@
                                 <CheckBox Content="Buka laci kas otomatis saat pembayaran mengandung tunai"
                                           IsChecked="{Binding DrawerEnabled}" />
                                 <TextBlock Text="Printer laci (kosong = printer struk)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
-                                <ComboBox IsEditable="True" Text="{Binding DrawerPrinter}" ItemsSource="{Binding InstalledPrinters}" />
+                                <ComboBox IsEditable="True" infra:Placeholder.Text="Pilih atau ketik printer" Text="{Binding DrawerPrinter}" ItemsSource="{Binding InstalledPrinters}" />
                                 <TextBlock Text="Pin laci pada konektor printer" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
                                 <ComboBox SelectedValue="{Binding DrawerPin}" SelectedValuePath="Tag">
                                     <ComboBoxItem Content="Pin 2 (umum)" Tag="0" />

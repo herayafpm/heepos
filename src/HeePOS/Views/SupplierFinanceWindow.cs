@@ -28,6 +28,7 @@ public sealed class SupplierFinanceWindow : Window
         var top=new StackPanel(); DockPanel.SetDock(top,Dock.Top); root.Children.Add(top);
         top.Children.Add(new TextBlock { Text="UTANG & RETUR PEMASOK",FontSize=20,FontWeight=FontWeights.Bold });
         top.Children.Add(new TextBlock { Text="Tagihan otomatis berasal dari barang yang diterima. Saldo utang lama dicatat manual tanpa menambah stok. Pembayaran tunai memakai kas shift aktif.", TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,12) });
+        Infrastructure.Placeholder.SetText(_search,"Pemasok, nomor faktur, atau PO");
         var filters=new WrapPanel { Margin=new Thickness(0,0,0,12) }; filters.Children.Add(_search); filters.Children.Add(_unpaid); top.Children.Add(filters);
         AddButton(filters,"Cari / muat ulang",()=> { _page=0; Load(); });
         AddButton(filters,"Saldo awal / faktur lain",()=> { if(!_dialogs.RequireOwner())return; OpeningInvoice(); Load(); });

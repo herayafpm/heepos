@@ -1,0 +1,45 @@
+# Panduan Pengguna HeePOS
+
+Panduan pemakaian HeePOS 1.3.0 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
+
+![Beranda HeePOS](../images/beranda.png)
+
+## Daftar isi
+
+| No | Panduan | Isi |
+| --- | --- | --- |
+| 1 | [Instalasi dan langkah pertama](01-instalasi.md) | Pasang aplikasi, buat akun, siapkan toko |
+| 2 | [Akun dan keamanan](02-akun-keamanan.md) | Pemilik, kasir, PIN, authenticator |
+| 3 | [Kasir](03-kasir.md) | Scan, diskon, member, pembayaran, struk, pintasan |
+| 4 | [Produk](04-produk.md) | Barang, kategori, satuan, label, grosir, Excel, timbangan |
+| 5 | [Stok dan opname](05-stok-opname.md) | Stok masuk, koreksi, kerugian, hitung fisik |
+| 6 | [Pembelian](06-pembelian.md) | Pemasok, purchase order, penerimaan, utang, retur |
+| 7 | [Member, poin, kasbon](07-member-kasbon.md) | Pelanggan, poin, piutang |
+| 8 | [Kas](08-kas.md) | Buka dan tutup shift, kas masuk/keluar |
+| 9 | [Riwayat dan retur](09-riwayat-retur.md) | Cetak ulang, retur, pembatalan |
+| 10 | [Laporan dan biaya](10-laporan.md) | Penjualan, laba, biaya operasional |
+| 11 | [Pengaturan](11-pengaturan.md) | Toko, pajak, struk, pembayaran, QRIS |
+| 12 | [Backup, pemulihan, pembaruan](12-backup-pembaruan.md) | Melindungi data dan memperbarui aplikasi |
+| 13 | [Pemecahan masalah](13-pemecahan-masalah.md) | Pesan yang sering muncul dan solusinya |
+
+## Menu dan hak akses
+
+| Menu | Fungsi | Pemilik | Kasir |
+| --- | --- | :-: | :-: |
+| Beranda | Ringkasan toko hari ini | ✔ | |
+| Kasir | Scan, hitung, dan bayar | ✔ | ✔ |
+| Produk | Kelola barang dan harga | ✔ | |
+| Stok | Stok masuk dan koreksi | ✔ | |
+| Pembelian | Pemasok dan purchase order | ✔ | |
+| Opname | Hitung stok fisik | ✔ | |
+| Member | Pelanggan dan poin | ✔ | |
+| Riwayat | Transaksi dan retur | ✔ | ✔ |
+| Laporan | Penjualan dan laba | ✔ | |
+| Kas | Buka, tutup, dan selisih kas | ✔ | ✔ |
+| Pengaturan | Toko, pajak, QRIS, backup | ✔ | |
+
+## Beranda
+
+Beranda menampilkan penjualan dan laba kotor hari ini, hal yang perlu perhatian (stok menipis, kedaluwarsa, utang pemasok, kas shift), serta grafik penjualan 7 hari. Klik **Muat Ulang** untuk menyegarkan angka.
+
+[Kembali ke README utama](../../README.md)

@@ -1,0 +1,49 @@
+# 1. Instalasi dan langkah pertama
+
+[Daftar panduan](README.md) · [Berikutnya: Akun dan keamanan](02-akun-keamanan.md)
+
+## Yang dibutuhkan
+
+- Windows 10 atau 11 (64-bit).
+- Printer struk/nota yang sudah terpasang di Windows.
+- Scanner barcode USB yang bekerja seperti keyboard.
+- Internet tidak diperlukan untuk berjualan.
+
+## Memasang aplikasi
+
+1. Jalankan `HeePOS-Setup-1.3.0.exe`. Pemasangan tidak memerlukan hak administrator.
+2. Jika pindah dari komputer lama, pilih file backup `.db` di halaman **Pulihkan Data**. Untuk backup terenkripsi, pilih juga `backup.key` di halaman **Kunci Backup**. Toko baru cukup melewati halaman ini.
+3. Buka HeePOS dari shortcut di Desktop atau Start Menu.
+
+> Installer belum ditandatangani secara digital. Bila **Smart App Control** Windows aktif, aplikasi dapat diblokir. Lihat [Pemecahan masalah](13-pemecahan-masalah.md).
+
+## Membuat akun Pemilik
+
+Saat pertama dibuka, isi username, nama, dan kata sandi (minimal 8 karakter).
+
+![Membuat akun pemilik](../images/akun-pemilik-pertama.png)
+
+Setelah itu, setiap kali aplikasi dibuka Anda diminta masuk.
+
+![Masuk](../images/akun-masuk.png)
+
+## Menyiapkan toko
+
+Kerjakan berurutan:
+
+| No | Yang dilakukan | Di mana |
+| --- | --- | --- |
+| 1 | Isi nama, alamat, telepon toko | [Pengaturan → Toko](11-pengaturan.md#toko) |
+| 2 | Aktifkan pajak bila dipakai (awalnya nonaktif) | [Pengaturan → Pajak](11-pengaturan.md#pajak) |
+| 3 | Pilih ukuran kertas struk | [Pengaturan → Struk](11-pengaturan.md#struk) |
+| 4 | Pilih metode bayar dan isi rekening | [Pengaturan → Bayar](11-pengaturan.md#bayar) |
+| 5 | Unggah QRIS lalu uji dengan nominal kecil | [Pengaturan → QRIS](11-pengaturan.md#qris) |
+| 6 | Pilih folder backup dan ekspor kunci backup | [Backup](12-backup-pembaruan.md) |
+| 7 | (Opsional) aktifkan PIN + Authenticator | [Keamanan](02-akun-keamanan.md) |
+| 8 | Masukkan produk, satu per satu atau lewat Excel | [Produk](04-produk.md) |
+| 9 | Catat stok awal | [Stok](05-stok-opname.md) |
+| 10 | Buka kas sebelum menerima tunai | [Kas](08-kas.md) |
+
+## Lokasi data
+
+Data tersimpan di `%LOCALAPPDATA%\HeePOS`. Buka lewat **Pengaturan → Data → Buka Folder Data**. Data dari nama aplikasi lama (`MinimarketPos`) disalin otomatis saat pertama dibuka.

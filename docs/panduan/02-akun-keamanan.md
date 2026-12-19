@@ -1,0 +1,65 @@
+# 2. Akun dan keamanan
+
+[Daftar panduan](README.md) · [Sebelumnya](01-instalasi.md) · [Berikutnya: Kasir](03-kasir.md)
+
+## Akun operator
+
+Ada dua peran:
+
+- **Pemilik**: semua menu dan tindakan.
+- **Kasir**: hanya Kasir, Riwayat, dan Kas.
+
+Pemilik menambah akun lewat **Kelola Akun**.
+
+![Kelola akun](../images/akun-operator.png)
+
+Aturannya:
+
+- Kata sandi minimal 8 karakter.
+- Harus selalu ada minimal satu pemilik aktif.
+- Ganti operator hanya bisa saat keranjang kosong.
+- Lima kali gagal masuk mengunci sementara selama 2 menit.
+
+## Persetujuan pemilik
+
+Bila kasir melakukan tindakan berikut, muncul dialog **Persetujuan pemilik**:
+
+- diskon pada transaksi yang akan dibayar,
+- retur,
+- pembatalan transaksi.
+
+Pemilik mengisi username dan kata sandinya lalu klik **Setujui**. Persetujuan berlaku hanya untuk satu tindakan itu. Diskon manual hanya dapat diberikan oleh pemilik.
+
+## PIN dan authenticator (opsional)
+
+PIN menambah konfirmasi untuk tindakan sensitif: ubah harga, koreksi stok, retur, pembatalan, dan pengaturan. Penjualan biasa tidak meminta PIN.
+
+![Pengaturan keamanan](../images/pengaturan-keamanan.png)
+
+**Mengaktifkan:**
+
+1. Buka **Pengaturan → Keamanan → Aktifkan PIN + Authenticator**.
+2. Buat PIN.
+3. Pindai QR dengan Google Authenticator, Microsoft Authenticator, Aegis, atau sejenisnya.
+4. Masukkan kode 6 digit dari ponsel.
+
+**Lupa PIN:** pakai **Reset PIN dengan Authenticator**. Lima kode salah mengunci verifikasi 2 menit.
+
+**Ganti ponsel** (PIN masih diingat): pakai **Ganti Authenticator**, daftarkan QR di ponsel baru, konfirmasi kodenya, baru hapus akun lama.
+
+**Authenticator hilang:**
+
+1. Buka **Pengaturan → Keamanan → Bantuan Reset**, salin kode permintaan.
+2. Kirim kode itu ke pembuat aplikasi.
+3. Masukkan token balasan. Token berlaku 24 jam dan hanya sekali pakai.
+4. Buat PIN baru dan daftarkan authenticator baru.
+
+Bila setup terputus, lanjutkan dengan **Lanjutkan Pemulihan PIN**.
+
+> Authenticator terikat pada akun Windows ini. Setelah pindah komputer, daftarkan ulang.
+
+## Riwayat aktivitas
+
+Perubahan produk, harga, stok, retur, backup, dan keamanan tercatat di **Pengaturan → Aktivitas** (500 catatan terbaru).
+
+![Aktivitas](../images/pengaturan-aktivitas.png)

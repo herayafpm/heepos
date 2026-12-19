@@ -30,7 +30,6 @@ public partial class PinDialog : Window
 
     private void PinBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        PinPlaceholder.Visibility = PinBox.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void TryAccept()

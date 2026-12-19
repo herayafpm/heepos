@@ -50,7 +50,7 @@
                     <StackPanel>
                         <TextBlock Text="Kategori" Style="{StaticResource FieldLabelText}" />
                         <Grid>
-                            <ComboBox x:Name="CategoryBox" IsEditable="True" IsTextSearchEnabled="True" />
+                            <ComboBox x:Name="CategoryBox" infra:Placeholder.Text="Pilih atau ketik kategori" IsEditable="True" IsTextSearchEnabled="True" />
                             <TextBlock Text="Pilih atau ketik kategori" Foreground="{StaticResource MutedBrush}"
                                        FontSize="13" Margin="7,0,34,0" VerticalAlignment="Center"
                                        IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
