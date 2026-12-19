@@ -1,0 +1,42 @@
+# Checklist HeePOS 1.3.0 / skema 12
+
+Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
+
+## Sudah lulus
+
+- [x] Build Release (solusi, target Windows): 0 warning/0 error.
+- [x] 213 tes xUnit lulus di Windows (`tests/RunUnitTests.ps1`).
+- [x] 578 pemeriksaan smoke lulus di Windows (`tests/RunSmokeTest.ps1`).
+- [x] 201 tes non-WPF lulus di Linux dengan database SQLCipher asli.
+- [x] Checkout barcode timbangan mode Harga dan per-kg mode Berat (tes repository + `ScaleBarcodeTests`).
+- [x] Kunci publik token bantuan tertanam; override env/file ditolak.
+- [x] Impor Excel: satuan dasar produk lama tidak berubah; PLU bentrok dilewati per baris.
+
+## Belum dijalankan
+
+### Paket
+- [ ] `build-installer.ps1` menghasilkan `HeePOS-Setup-1.3.0.exe`; isi ukuran/SHA256 di `RELEASE-1.3.0.md`.
+- [ ] `tools/VerifyRelease.ps1` lulus; `SHA256SUMS.txt` cocok.
+- [ ] Upgrade 1.2.8 → 1.3.0 di VM Windows bersih: data utuh, aplikasi terbuka, uninstall tidak menghapus data.
+
+### Perangkat (di PC toko)
+- [ ] **Laci kas:** Pengaturan → Struk → pilih printer dan pin → *Uji Buka Laci* membuka laci.
+- [ ] Bayar tunai di kasir: laci terbuka otomatis; bayar QRIS/transfer: laci tidak terbuka.
+- [ ] Tombol *Buka Laci* di layar kas membuka laci dan tercatat di audit (`drawer.open`).
+- [ ] Printer tanpa laci/printer mati: kasir menampilkan pesan, penjualan tetap tersimpan.
+- [ ] **USB:** *Salin ke USB* menyalin backup terbaru; berkas cocok SHA-256; pengingat 7 hari muncul dan dapat ditunda.
+- [ ] **Timbangan mode Berat per kg:** atur `scale.price_per` = kg, scan label nyata; harga di keranjang dan struk = gram × harga/kg ÷ 1000.
+- [ ] **Timbangan mode Harga:** scan label berisi harga; transaksi dapat dibayar tunai dan QRIS.
+- [ ] Peringatan pembulatan harga beli muncul untuk produk timbangan (PLU terisi, satuan gram).
+- [ ] **Wizard `backup.key`:** muncul saat masuk di mesin bersih, ekspor ke USB berhasil dan diverifikasi, pengingat berhenti setelah selesai.
+
+### Keamanan dan rilis
+- [ ] Authenticode produksi untuk aplikasi, helper restore, dan installer; uji SmartScreen/SAC.
+- [ ] Buat `update.json.sig` (`tools/SignUpdate.ps1`) dan uji update end-to-end.
+- [ ] Re-run CI GitHub.
+- [ ] Tag/release GitHub + lampiran installer dan checksum.
+
+## Catatan
+
+- Harga beli produk timbangan tetap rupiah bulat per gram (selisih maksimum sekitar Rp500/kg); keputusan disengaja.
+- `backup.key` membuka database utama dan backup; simpan salinannya terpisah dari komputer.
