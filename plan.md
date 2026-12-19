@@ -1,6 +1,6 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.8 / skema 12.
+Status pekerjaan: 20 Desember 2026. Kandidat terbaru 1.3.0 / skema 13 (installer belum dibangun; [catatan rilis](docs/RELEASE-1.3.0.md)). Bagian di bawah mencatat riwayat sesuai versinya.
 
 ## Penguatan otorisasi, instance tunggal, enkripsi backup, tes dan signing
 

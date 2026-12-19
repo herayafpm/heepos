@@ -23,7 +23,7 @@ Kandidat uji skema 13 (migrasi dari 12: kasbon pelanggan). Menambah kasbon pelan
 - Beranda juga menampilkan total piutang kasbon dan jumlah member berutang.
 - Laporan baru **Stok Lambat / Mati** (Laporan): produk aktif berstok yang tidak terjual dalam periode terpilih, diurut dari modal tertahan terbesar, dengan tanggal penjualan terakhir.
 - Log aplikasi kini mencatat pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal (berhasil/gagal).
-- Tes unit baru: 213 tes xUnit (lulus di Windows) dan 578 pemeriksaan smoke; mencakup retur, poin, nomor dokumen, stok, pembaruan, Excel, PO, pemasok, kas, member, biaya, kerugian, belanja ulang, opname, dan pengaturan.
+- Tes unit baru: 258 tes xUnit (lulus di Windows) dan 578 pemeriksaan smoke; mencakup retur, poin, nomor dokumen, stok, pembaruan, Excel, PO, pemasok, kas, member, biaya, kerugian, belanja ulang, opname, dan pengaturan.
 
 ## [1.2.8] - 11 November 2026
 

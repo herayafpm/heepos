@@ -5,7 +5,7 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 ## Sudah lulus
 
 - [x] Build Release (solusi, target Windows): 0 warning/0 error.
-- [x] 213 tes xUnit lulus di Windows (`tests/RunUnitTests.ps1`).
+- [x] 258 tes xUnit lulus di Windows (`tests/RunUnitTests.ps1`, 20 Desember 2026).
 - [x] 578 pemeriksaan smoke lulus di Windows (`tests/RunSmokeTest.ps1`).
 - [x] 201 tes non-WPF lulus di Linux dengan database SQLCipher asli.
 - [x] Checkout barcode timbangan mode Harga dan per-kg mode Berat (tes repository + `ScaleBarcodeTests`).

@@ -55,7 +55,7 @@ Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 ## Verifikasi
 
 - Build solusi Release: 0 warning, 0 error.
-- **213 tes xUnit lulus di Windows**; 201 tes yang tidak bergantung WPF juga lulus di Linux
+- **258 tes xUnit lulus di Windows** (20 Desember 2026); 201 tes yang tidak bergantung WPF juga lulus di Linux
   dengan database SQLCipher asli.
 - **578 pemeriksaan smoke lulus di Windows.**
 - Area baru tercakup tes: kunci publik/token, wizard `backup.key`, salinan USB, laci kas
