@@ -11,19 +11,21 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
 {
     private readonly MemberRepository _members;
     private readonly DialogService _dialogs;
+    private readonly ReceiptService? _receipt;
     private string _searchText = "";
     private bool _includeInactive;
     private Member? _selectedMember;
     private string _status = "";
 
-    public MembersViewModel(MemberRepository members, DialogService dialogs)
+    public MembersViewModel(MemberRepository members, DialogService dialogs, ReceiptService? receipt = null)
     {
+        _receipt = receipt;
         _members = members;
         _dialogs = dialogs;
         PointHistoryCommand = new RelayCommand(PointHistory, () => SelectedMember is not null);
         RulesCommand = new RelayCommand(Rules);
         CreditLimitCommand = new RelayCommand(() => RunCredit("Batas kasbon", m => MemberCreditDialogs.SetLimit(m, _credit), owner: true), () => SelectedMember is not null);
-        CreditPaymentCommand = new RelayCommand(() => RunCredit("Pembayaran kasbon", m => MemberCreditDialogs.ReceivePayment(m, _credit)), () => SelectedMember is not null);
+        CreditPaymentCommand = new RelayCommand(() => RunCredit("Pembayaran kasbon", ReceiveAndOfferReceipt), () => SelectedMember is not null);
         CreditHistoryCommand = new RelayCommand(() => RunCredit("Riwayat kasbon", m => { MemberCreditDialogs.History(m, _credit); return false; }), () => SelectedMember is not null);
         CreditAdjustCommand = new RelayCommand(() => RunCredit("Koreksi kasbon", m => MemberCreditDialogs.Adjust(m, _credit), owner: true), () => SelectedMember is not null);
         RefreshCommand = new RelayCommand(Refresh);
@@ -41,6 +43,27 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     public RelayCommand CreditHistoryCommand { get; }
     public RelayCommand CreditAdjustCommand { get; }
     private readonly MemberCreditRepository _credit = new();
+    private bool ReceiveAndOfferReceipt(Member member)
+    {
+        var before = _credit.GetBalance(member.Id);
+        if (!MemberCreditDialogs.ReceivePayment(member, _credit)) return false;
+        var after = _credit.GetBalance(member.Id);
+        var last = _credit.GetEntries(member.Id, 0, 1).FirstOrDefault(e => e.Kind == "Pembayaran");
+        if (_receipt is not null && last is not null && _dialogs.Confirm("Pembayaran kasbon dicatat. Cetak bukti pembayaran?", "Kasbon"))
+        {
+            var body = string.Join(Environment.NewLine,
+                $"Member: {member.Name} ({member.Code})",
+                $"Tanggal: {last.CreatedAt:dd/MM/yyyy HH:mm}",
+                $"Dibayar: {Money.Format(-last.Amount)} ({last.Method})",
+                last.Reference.Length > 0 ? $"Referensi: {last.Reference}" : "",
+                $"Utang sebelumnya: {Money.Format(before)}",
+                $"Sisa utang: {Money.Format(Math.Max(0, after))}",
+                $"Petugas: {last.OperatorName}");
+            _receipt.PrintReport("BUKTI PEMBAYARAN KASBON", body);
+        }
+        return true;
+    }
+
     private void RunCredit(string title, Func<Member, bool> action, bool owner = false)
     {
         if (SelectedMember is null) return;
