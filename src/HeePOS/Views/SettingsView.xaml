@@ -154,6 +154,22 @@
                                           Margin="0,10,0,0" />
                                 <TextBlock Text="Printer dipilih saat pencetakan pertama dan diingat untuk berikutnya."
                                            Style="{StaticResource MutedText}" Margin="0,4,0,0" />
+                                <TextBlock Text="Laci kas otomatis" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
+                                <CheckBox Content="Buka laci kas otomatis saat pembayaran mengandung tunai"
+                                          IsChecked="{Binding DrawerEnabled}" />
+                                <TextBlock Text="Printer laci (kosong = printer struk)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                <ComboBox IsEditable="True" Text="{Binding DrawerPrinter}" ItemsSource="{Binding InstalledPrinters}" />
+                                <TextBlock Text="Pin laci pada konektor printer" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                <ComboBox SelectedValue="{Binding DrawerPin}" SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Pin 2 (umum)" Tag="0" />
+                                    <ComboBoxItem Content="Pin 5" Tag="1" />
+                                </ComboBox>
+                                <TextBlock Text="Laci disambung ke port RJ11/RJ12 printer struk thermal (perintah ESC/POS). Buka manual dari menu Kas tercatat di audit."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Simpan Laci" Command="{Binding SaveDrawerCommand}" Margin="0,0,8,0" />
+                                    <Button Content="Uji Buka Laci" Command="{Binding TestDrawerCommand}" />
+                                </WrapPanel>
                                 <TextBlock Text="Logo toko (opsional)" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding ReceiptLogoName}" VerticalAlignment="Center"

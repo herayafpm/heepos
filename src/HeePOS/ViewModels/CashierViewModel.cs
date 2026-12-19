@@ -891,8 +891,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                 ? _dialogs.ApproveAction("discount-checkout",$"Sahkan diskon transaksi. Total akhir {Money.Format(sale.Total)}; diskon manual {Money.Format(sale.TransactionDiscount + sale.Items.Sum(i=>i.DiscountAmount))}.") : null;
             if(!OperatorSession.IsOwner && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0)) && approval is null) return;
             _sales.CreateSale(sale);
+            var drawerError = sale.Payments.Any(p => p.Method == "Tunai" && p.Amount > 0) ? _dialogs.OpenDrawerForSale() : null;
             ClearCart();
-            Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}.";
+            Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}." + (drawerError is null ? "" : " " + drawerError);
             _dialogs.ShowPaymentSuccess(sale);
             FocusScanRequested?.Invoke();
         }

@@ -19,7 +19,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Stok opname**: input stok fisik, selisih otomatis, penyesuaian stok, dan riwayat sesi opname.
 - **Member**: pelanggan dengan kode otomatis, poin belanja (1 poin per Rp10.000), penukaran poin (1 poin = Rp100), dan total belanja.
 - **Pembayaran terpisah**: satu transaksi dapat dibayar dengan kombinasi tunai, QRIS, dan transfer.
-- **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas. Penjualan yang memuat tunai wajib memakai shift terbuka dan langsung tercatat ke drawer; QRIS/transfer tetap dapat dibayar tanpa shift.
+- **Kas/drawer**: shift buka-tutup, kas masuk/keluar, kas seharusnya, dan selisih kas. Penjualan yang memuat tunai wajib memakai shift terbuka dan langsung tercatat ke drawer; QRIS/transfer tetap dapat dibayar tanpa shift. Laci kas dapat dibuka otomatis lewat printer struk thermal (ESC/POS, pin 2/5) saat pembayaran mengandung tunai; tombol Buka Laci manual di menu Kas tercatat di audit; diatur di Pengaturan → Struk.
 - **Riwayat**: cari transaksi, cetak ulang struk, retur sebagian dengan pilihan barang kembali ke stok, dan pembatalan transaksi.
 - **Laporan**: penjualan harian, laba kotor, metode pembayaran, produk terlaris, retur; dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer. Teks laporan dapat dipilih/dicari; struk memakai PDF gambar. Tombol PDF juga tersedia untuk PO, opname, X/Z kas, dan struk.
 - **Pembayaran QRIS**: unggah QRIS statis, aplikasi membuat QR bernominal sesuai total transaksi, konfirmasi pembayaran manual.

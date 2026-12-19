@@ -56,6 +56,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private string _scaleMode = "price";
     private string _scaleValueDigits = "5";
     private string _scalePricePer = "gram";
+    private bool _drawerEnabled;
+    private string _drawerPrinter = "";
+    private string _drawerPin = "0";
     private string _databaseCheckStatus = "";
     private string _updateSource = "";
     private bool _updateAutoCheck = true;
@@ -77,6 +80,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
         SaveStoreCommand = new RelayCommand(SaveStore);
         SaveScaleCommand = new RelayCommand(SaveScale);
+        SaveDrawerCommand = new RelayCommand(SaveDrawer);
+        TestDrawerCommand = new RelayCommand(TestDrawer);
         SaveTaxCommand = new RelayCommand(SaveTax);
         SaveReceiptCommand = new RelayCommand(SaveReceipt);
         ChooseBackupFolderCommand = new RelayCommand(ChooseBackupFolder);
@@ -157,6 +162,45 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public string ScalePrefix { get => _scalePrefix; set => Set(ref _scalePrefix, value); }
     public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
     public string ScaleValueDigits { get => _scaleValueDigits; set => Set(ref _scaleValueDigits, value); }
+    public bool DrawerEnabled { get => _drawerEnabled; set => Set(ref _drawerEnabled, value); }
+    public string DrawerPrinter { get => _drawerPrinter; set => Set(ref _drawerPrinter, value); }
+    public string DrawerPin { get => _drawerPin; set => Set(ref _drawerPin, value); }
+    public IReadOnlyList<string> InstalledPrinters { get; } = ListPrinters();
+    public RelayCommand SaveDrawerCommand { get; }
+    public RelayCommand TestDrawerCommand { get; }
+
+    private static IReadOnlyList<string> ListPrinters()
+    {
+        try
+        {
+            using var server = new System.Printing.LocalPrintServer();
+            return server.GetPrintQueues().Select(q => q.FullName).OrderBy(n => n).ToList();
+        }
+        catch { return []; }
+    }
+
+    private void SaveDrawer()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            if (DrawerPin is not ("0" or "1")) throw new InvalidOperationException("Pin laci harus 2 atau 5.");
+            _settings.SetMany([("drawer.enabled", DrawerEnabled), ("drawer.printer", (DrawerPrinter ?? "").Trim()),
+                ("drawer.pin", DrawerPin)], "Pengaturan laci kas diperbarui");
+            Status = "Pengaturan laci kas disimpan.";
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Laci Kas"); }
+    }
+
+    private void TestDrawer()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        SaveDrawer();
+        var error = _dialogs.OpenDrawerManual("Uji buka laci dari Pengaturan");
+        if (error is null) Status = "Perintah buka laci dikirim. Jika laci tidak terbuka, coba pin lain atau periksa kabel RJ11 ke printer.";
+        else _dialogs.Error(error, "Laci Kas");
+    }
+
     public string ScalePricePer { get => _scalePricePer; set => Set(ref _scalePricePer, value); }
     public bool TaxEnabled { get => _taxEnabled; set => Set(ref _taxEnabled, value); }
     public string TaxRate { get => _taxRate; set => Set(ref _taxRate, value); }
@@ -264,6 +308,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         ScaleMode = _settings.Get("scale.mode", "price");
         ScaleValueDigits = _settings.Get("scale.value_digits", "5");
         ScalePricePer = _settings.Get("scale.price_per", "gram");
+        DrawerEnabled = _settings.GetBool("drawer.enabled", false);
+        DrawerPrinter = _settings.Get("drawer.printer", "");
+        DrawerPin = _settings.Get("drawer.pin", "0");
         TaxEnabled = _settings.TaxEnabled;
         TaxRate = _settings.TaxRate.ToString("0.##");
         TaxIncluded = _settings.TaxIncluded;
