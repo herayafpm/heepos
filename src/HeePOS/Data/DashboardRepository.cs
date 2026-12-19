@@ -97,6 +97,9 @@ public sealed class DashboardRepository
             }
         }
         var debtors = MemberCreditRepository.ReadDebtors(conn, tx).Where(d => d.Balance > 0).ToList();
+        var asOf = now ?? DateTime.Now;
+        foreach (var d in debtors.Where(d => d.LastActivity is { } last && last < asOf.AddDays(-30)).OrderByDescending(d => d.Balance).Take(5))
+            alerts.Add(new DashboardAlert("Kasbon lama: " + d.Name, $"Utang {Money.Format(d.Balance)} · tanpa aktivitas sejak {d.LastActivity:dd/MM/yyyy}"));
         tx.Commit();
 
         return new DashboardSnapshot

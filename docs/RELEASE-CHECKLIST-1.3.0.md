@@ -64,3 +64,4 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Kasbon bayar terpisah: member berbatas, Bayar Terpisah → isi Kasbon + Tunai; kolom Kasbon hanya muncul untuk member berbatas; kasbon melebihi sisa batas ditolak; utang bertambah sebesar porsi kasbon saja.
 - [ ] Terima Kasbon: setelah berhasil, dialog menawarkan cetak bukti pembayaran; isi (member, nominal, sisa utang) benar.
 - [ ] Laporan → **Laba per Produk**: pendapatan, modal, laba, dan persen margin per produk cocok dengan hitungan manual untuk beberapa transaksi (termasuk satu retur).
+- [ ] Beranda: member berutang tanpa aktivitas >30 hari muncul sebagai peringatan "Kasbon lama".

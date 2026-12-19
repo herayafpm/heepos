@@ -212,4 +212,21 @@ public sealed class MemberCreditTests
         _sales.VoidSale(other.Id, "batal");
         Assert.Equal(3_000, _credit.GetBalance(m.Id));
     }
+
+    [Fact]
+    public void Dashboard_flags_debtors_without_activity_for_over_30_days()
+    {
+        var m = NewMember(100_000_000);
+        var p = new Product { Barcode = $"KB-{_tag}", Name = $"Mahal {_tag}", Unit = "pcs", CostPrice = 1_000, SellPrice = 50_000_000, Stock = 5 };
+        _products.Save(p);
+        var sale = KasbonSale(p, m, 1);
+        sale.Subtotal = sale.Total = 50_000_000; sale.Payments[0].Amount = 50_000_000;
+        sale.Items[0].UnitCost = 1_000; sale.Items[0].UnitPrice = 50_000_000; sale.Items[0].LineTotal = 50_000_000;
+        _sales.CreateSale(sale);
+        var dash = new DashboardRepository();
+        Assert.DoesNotContain(dash.GetSnapshot().Alerts, a => a.Title == "Kasbon lama: " + m.Name);
+        var later = dash.GetSnapshot(DateTime.Now.AddDays(40));
+        Assert.Contains(later.Alerts, a => a.Title == "Kasbon lama: " + m.Name);
+        Assert.True(later.CustomerCredit >= 50_000_000);
+    }
 }
