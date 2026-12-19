@@ -12,7 +12,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 ## Fitur
 
 - **Kasir**: scan barcode, cari nama barang, ubah jumlah, diskon per barang dan per transaksi, pajak opsional (termasuk/eksklusif), pembayaran tunai, QRIS, dan transfer bank dengan konfirmasi manual.
-- **Barcode timbangan**: EAN-13 prefix + PLU + 5 digit nilai + check digit, mode harga atau berat gram, prefix dan aktif/nonaktif diatur di Pengaturan → Toko; PLU dapat diisi di editor produk atau kolom `PLU` pada impor Excel. Mode Berat dapat memakai harga jual per kg (mis. 92.500/kg): tiap label menjadi satu baris dengan harga dibulatkan ke rupiah terdekat dan stok berkurang sebesar gram; harga beli tetap per gram.
+- **Barcode timbangan**: EAN-13 prefix + PLU + 5 digit nilai + check digit, mode harga atau berat gram, prefix dan aktif/nonaktif diatur di Pengaturan → Toko; PLU dapat diisi di editor produk atau kolom `PLU` pada impor Excel. Mode Berat dapat memakai harga jual per kg (mis. 92.500/kg): tiap label menjadi satu baris dengan harga dibulatkan ke rupiah terdekat dan stok berkurang sebesar gram; harga beli tetap per gram bulat (editor produk menampilkan peringatan pembulatan, selisih maksimum Rp500/kg).
 - **Produk**: tambah/ubah/nonaktifkan produk, barcode, kategori, satuan, harga beli/jual, stok minimum, opsi pelacakan kedaluwarsa.
 - **Stok**: stok masuk dengan pemasok dan tanggal kedaluwarsa opsional, koreksi stok fisik, riwayat pergerakan, daftar batch mendekati kedaluwarsa.
 - **Pembelian**: data pemasok dan purchase order, status PO, penerimaan barang, penambahan stok, dan pembaruan harga rata-rata.
