@@ -81,9 +81,7 @@ Kandidat paket dengan source skema 11 (sebelumnya installer 1.2.5 masih skema 7)
 - Saran belanja produk stok minimum dengan target yang dapat diatur, sisa PO termasuk draf dalam satuan dasar, pilihan qty/pemasok dan pembuatan draf PO. Data diperiksa ulang di transaksi penyimpanan untuk menolak snapshot lama.
 - Migrasi skema 11 disertakan pada aplikasi dan helper restore. Uji otomatis/runtime/migrasi/perangkat ditunda sesuai arahan pengguna; installer 1.2.5/skema 7 belum dibuat ulang. Panduan: docs/OPERATIONS-FEATURES.md.
 
-## [1.3.0] - 19 Desember 2026
-
-Kandidat uji skema 12 (tanpa perubahan skema). Menambah laci kas otomatis, wizard ekspor kunci backup, pengingat salinan USB, harga per kg untuk barcode timbangan mode Berat, dan perbaikan checkout mode Harga serta keamanan token bantuan. — skema 8
+## [Belum dirilis] — skema 8
 
 - Simpan/lanjutkan keranjang bernama dengan barang, satuan, diskon dan member; persisten setelah restart, validasi revisi dan penghapusan atomik saat checkout.
 - Satuan tambahan per produk dengan konversi stok dasar, barcode dan harga jual sendiri; pemilihan di kasir/PO, snapshot satuan, serta pengembalian stok/batch yang sesuai pada retur/void.
