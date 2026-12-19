@@ -55,6 +55,7 @@ public sealed class MainViewModel : ObservableObject
         Sales = new SalesViewModel(sales, receipt, dialogs);
         Reports = new ReportsViewModel(reports, receipt, dialogs);
         CashDrawer = new CashDrawerViewModel(cash, dialogs);
+        Dashboard = new DashboardViewModel(new DashboardRepository());
         Settings = new SettingsViewModel(_settings, auth, _backup, dialogs);
 
         Auth = auth;
@@ -66,6 +67,7 @@ public sealed class MainViewModel : ObservableObject
 
         NavItems = new ObservableCollection<NavItem>
         {
+            new() { Title = "Beranda", Glyph = "\uE80F", Subtitle = "Ringkasan toko hari ini", ViewModel = Dashboard },
             new() { Title = "Kasir", Glyph = "\uE7BF", Subtitle = "Scan, hitung, dan bayar", ViewModel = Cashier },
             new() { Title = "Produk", Glyph = "\uE8F1", Subtitle = "Kelola barang dan harga", ViewModel = Products },
             new() { Title = "Stok", Glyph = "\uE7B8", Subtitle = "Stok masuk dan koreksi", ViewModel = Stock },
@@ -128,6 +130,7 @@ public sealed class MainViewModel : ObservableObject
     public StockOpnameViewModel Opname { get; }
     public MembersViewModel Members { get; }
     public CashDrawerViewModel CashDrawer { get; }
+    public DashboardViewModel Dashboard { get; }
     public SettingsViewModel Settings { get; }
     public AuthService Auth { get; }
 

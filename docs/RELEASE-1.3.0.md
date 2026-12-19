@@ -48,6 +48,7 @@ Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 - **Installer dwibahasa** (Indonesia/English), mengikuti bahasa Windows; `/LANG=id|en` untuk instalasi senyap.
 - **Konversi gram untuk label mode Harga:** pada produk berstok satuan gram, stok berkurang sebesar
   gram yang setara dengan harga label (harga ÷ harga per gram, atau × 1000 ÷ harga per kg).
+- **Beranda** (pemilik): ringkasan penjualan, laba kotor, stok menipis, kedaluwarsa, utang pemasok, kas shift, dan grafik 7 hari.
 - **Log:** pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal dicatat di `AppLog`.
 
 ## Verifikasi

@@ -55,3 +55,4 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Kolom isian: placeholder dan teks ketikan mulai di posisi horizontal yang sama; tampilan fokus (border ungu + glow) dan hover.
 - [ ] Placeholder PIN (Masukkan PIN, PIN baru, Ulangi PIN) sejajar dengan titik PIN yang diketik.
 - [ ] Dialog bentukan kode (Pemasok, Utang, Akun, Aturan Harga, Satuan, Penerimaan PO, Kerugian Stok): placeholder muncul, label bergaya, tombol terakhir berwarna utama.
+- [ ] Menu **Beranda** (akun pemilik): kartu angka, grafik 7 hari, dan daftar peringatan tampil benar; kasir tidak melihat menu ini.

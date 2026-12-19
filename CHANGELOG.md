@@ -14,6 +14,7 @@ Kandidat uji skema 12 (tanpa perubahan skema). Menambah laci kas otomatis, wizar
 - Label timbangan mode Harga pada produk berstok gram kini mengurangi stok sebesar gram yang setara dengan harga label (sebelumnya hanya 1 satuan); harga/berat divalidasi ulang saat checkout.
 - Tampilan: tombol menu samping dan baris tombol laporan/stok/paginasi kini berjarak; kolom isian memakai padding lebih lega, placeholder sejajar dengan teks ketikan, redup saat fokus, serta efek hover/fokus; placeholder PIN diseragamkan.
 - Formulir yang dibuat lewat kode (pemasok, kas, akun, aturan harga, satuan, penerimaan PO, kerugian stok, dll.) kini memiliki placeholder dan label bergaya; tombol konfirmasi dialog memakai gaya utama.
+- Beranda (khusus pemilik): penjualan dan laba kotor hari ini dengan perbandingan kemarin, grafik 7 hari, jumlah stok menipis/habis, batch kedaluwarsa/segera kedaluwarsa (≤ 30 hari), utang pemasok dan yang lewat tempo, kas shift terbuka, serta daftar produk/batch yang perlu ditindaklanjuti.
 - Log aplikasi kini mencatat pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal (berhasil/gagal).
 - Tes unit baru: 213 tes xUnit (lulus di Windows) dan 578 pemeriksaan smoke; mencakup retur, poin, nomor dokumen, stok, pembaruan, Excel, PO, pemasok, kas, member, biaya, kerugian, belanja ulang, opname, dan pengaturan.
 

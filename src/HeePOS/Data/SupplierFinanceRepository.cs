@@ -32,6 +32,15 @@ public sealed class SupplierFinanceRepository
         using var r = cmd.ExecuteReader(); var list = new List<SupplierInvoice>(); while(r.Read()) list.Add(Map(r)); return list;
     }
 
+    internal static List<SupplierInvoice> ReadOpenInvoices(SqliteConnection conn, SqliteTransaction? tx)
+    {
+        using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = $"SELECT * FROM ({InvoiceSelect}) WHERE total-returned-paid+refunded<>0 ORDER BY due_date,id";
+        using var r = cmd.ExecuteReader(); var list = new List<SupplierInvoice>();
+        while (r.Read()) list.Add(Map(r));
+        return list;
+    }
+
     public SupplierInvoice GetInvoice(long id)
     {
         OperatorSession.RequireOwner();
