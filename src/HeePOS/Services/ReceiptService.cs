@@ -234,6 +234,8 @@ public sealed class ReceiptService
         }
         if (sale.ChangeAmount > 0)
             AddTotalRow(totalsGroup, "Kembali", sale.ChangeAmount, profile);
+        if (sale.CreditBalanceAfter is long creditAfter)
+            AddTotalRow(totalsGroup, "Sisa utang kasbon", creditAfter, profile);
         if (sale.PointsEarned > 0)
             AddTotalRow(totalsGroup, "Poin didapat", sale.PointsEarned, profile);
         if (sale.PointsRedeemed > 0)

@@ -63,7 +63,8 @@ public sealed class MemberCreditTests
     public void Kasbon_sale_adds_debt_and_respects_the_limit()
     {
         var m = NewMember(10_000); var p = NewProduct();
-        _sales.CreateSale(KasbonSale(p, m, 2));
+        var sale1 = _sales.CreateSale(KasbonSale(p, m, 2));
+        Assert.Equal(6_000, sale1.CreditBalanceAfter);
         var after = _members.GetById(m.Id)!;
         Assert.Equal(6_000, after.CreditBalance);
         Assert.Equal(4_000, after.CreditAvailable);

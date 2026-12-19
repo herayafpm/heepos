@@ -82,6 +82,8 @@ public sealed class Sale
     public Services.LoyaltyRules? LoyaltyPolicy { get; set; }
     public long PointsEarned { get; set; }
     public long PointsRedeemed { get; set; }
+    /// <summary>Saldo utang kasbon member setelah transaksi ini; hanya terisi untuk transaksi baru berkasbon (tidak disimpan).</summary>
+    public long? CreditBalanceAfter { get; set; }
     public long? ShiftId { get; set; }
     public long CostTotal { get; set; }
     public string Status { get; set; } = "Completed";

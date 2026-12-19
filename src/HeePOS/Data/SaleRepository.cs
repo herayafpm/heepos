@@ -225,6 +225,7 @@ public sealed class SaleRepository
         {
             if (!sale.MemberId.HasValue) throw new InvalidOperationException("Kasbon memerlukan member pelanggan.");
             MemberCreditRepository.Charge(conn, tx, sale.MemberId.Value, saleId, sale.Payments.Where(p => p.Method == "Kasbon").Sum(p => p.Amount));
+            sale.CreditBalanceAfter = MemberCreditRepository.GetBalance(conn, tx, sale.MemberId.Value);
         }
 
         if (cashToDrawer > 0)
