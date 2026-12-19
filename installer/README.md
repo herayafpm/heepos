@@ -124,3 +124,12 @@ folder input yang benar. Verifikasi ulang dengan PowerShell 7:
 ```powershell
 pwsh -NoProfile -File tools/VerifyRelease.ps1
 ```
+
+## Bahasa installer
+
+Installer tersedia dalam **Bahasa Indonesia** dan **English**. Bahasa mengikuti bahasa tampilan
+Windows; jika tidak cocok, dialog pilihan bahasa muncul. Instalasi senyap dapat memaksa bahasa
+dengan `/LANG=id` atau `/LANG=en`. Teks Indonesia ada di `installer\Indonesian.isl` (pesan
+standar Inno Setup yang tidak diterjemahkan memakai bahasa Inggris); teks kustom halaman
+Pulihkan Data dan Kunci Backup ada di bagian `[CustomMessages]` pada `HeePOS.iss`.
+Bahasa installer hanya memengaruhi proses pemasangan; aplikasi tetap berbahasa Indonesia.
