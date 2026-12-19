@@ -11,8 +11,8 @@
                        Margin="0,4,0,18" TextWrapping="Wrap" />
             <Grid>
                 <PasswordBox x:Name="PinBox" MaxLength="8" KeyDown="PinBox_KeyDown" PasswordChanged="PinBox_PasswordChanged" />
-                <TextBlock x:Name="PinPlaceholder" Text="Masukkan PIN" Foreground="{StaticResource MutedBrush}"
-                           FontSize="13" Margin="7,0,30,0" VerticalAlignment="Center"
+                <TextBlock x:Name="PinPlaceholder" Text="Masukkan PIN" Foreground="{StaticResource PlaceholderBrush}"
+                           FontSize="16" Margin="12,0,12,0" VerticalAlignment="Center"
                            IsHitTestVisible="False" />
             </Grid>
             <TextBlock x:Name="ErrorText" Foreground="#B91C1C" FontSize="13" Margin="0,8,0,0"

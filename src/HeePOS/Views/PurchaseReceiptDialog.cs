@@ -24,7 +24,7 @@ public sealed class PurchaseReceiptDialog : Window
         DockPanel.SetDock(help, Dock.Top); root.Children.Add(help);
         var invoiceFields = new StackPanel { Margin = new Thickness(0,0,0,12) };
         invoiceFields.Children.Add(new TextBlock { Text="Nomor faktur pemasok (opsional, unik per pemasok/penerimaan)" });
-        var invoiceRef = new TextBox { MaxLength=100 }; invoiceFields.Children.Add(invoiceRef);
+        var invoiceRef = new HintBox { Hint = "Nomor faktur dari pemasok (opsional)", MaxLength=100 }; invoiceFields.Children.Add(invoiceRef);
         invoiceFields.Children.Add(new TextBlock { Text="Jatuh tempo tagihan" });
         var due = new DatePicker { SelectedDate=DateTime.Today }; invoiceFields.Children.Add(due);
         DockPanel.SetDock(invoiceFields,Dock.Top); root.Children.Add(invoiceFields);
@@ -47,9 +47,9 @@ public sealed class PurchaseReceiptDialog : Window
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
             panel.Children.Add(new TextBlock { Text = $"{item.Name} · {item.Barcode}\nSisa: {item.RemainingQty:N0} {item.UnitName} (isi {item.UnitFactor:N0})",
                 TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
-            var qty = new TextBox { Text = "0", Margin = new Thickness(6), ToolTip = "Qty diterima" };
+            var qty = new HintBox { Hint = "Qty", Text = "0", Margin = new Thickness(6), ToolTip = "Qty diterima" };
             Grid.SetColumn(qty, 1); panel.Children.Add(qty);
-            var expiry = new TextBox { Margin = new Thickness(6), ToolTip = "Kedaluwarsa yyyy-MM-dd (opsional)" };
+            var expiry = new HintBox { Hint = "yyyy-MM-dd", Margin = new Thickness(6), ToolTip = "Kedaluwarsa yyyy-MM-dd (opsional)" };
             Grid.SetColumn(expiry, 2); panel.Children.Add(expiry);
             _rows.Add((item, qty, expiry)); rows.Children.Add(panel);
         }

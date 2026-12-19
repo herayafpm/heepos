@@ -47,3 +47,11 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Jalankan installer di Windows berbahasa Indonesia dan Inggris; halaman Pulihkan Data dan Kunci Backup tampil benar.
 - [ ] Instalasi senyap `/LANG=en` dan `/LANG=id` dengan `/RESTOREFILE` + `/RESTOREKEY` tetap memulihkan data.
 - [ ] Label mode Harga pada produk satuan gram: stok berkurang sesuai gram, struk menampilkan berat.
+
+## Tampilan (perlu dicek mata di Windows)
+
+- [ ] Menu samping: tombol Ganti Operator / Kelola Akun / Label / Grosir / Backup berjarak rapi.
+- [ ] Baris tombol di Laporan, Stok, dan paginasi (Sebelumnya/Berikutnya) berjarak.
+- [ ] Kolom isian: placeholder dan teks ketikan mulai di posisi horizontal yang sama; tampilan fokus (border ungu + glow) dan hover.
+- [ ] Placeholder PIN (Masukkan PIN, PIN baru, Ulangi PIN) sejajar dengan titik PIN yang diketik.
+- [ ] Dialog bentukan kode (Pemasok, Utang, Akun, Aturan Harga, Satuan, Penerimaan PO, Kerugian Stok): placeholder muncul, label bergaya, tombol terakhir berwarna utama.

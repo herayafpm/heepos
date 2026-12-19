@@ -15,8 +15,8 @@ internal static class RetailDialogs
     {
         var d = new TradingDialog("Buat akun pemilik", 480, 540) { Owner = owner };
         d.Hint("Belum ada akun operator. Buat akun Pemilik pertama untuk mengunci akses tindakan sensitif. Kasir dapat ditambahkan setelahnya melalui Kelola Akun.");
-        var username = d.Field("Username", new TextBox { MaxLength = 50 });
-        var name = d.Field("Nama pemilik", new TextBox { MaxLength = 100 });
+        var username = d.Field("Username", new HintBox { Hint = "Contoh: pemilik", MaxLength = 50 });
+        var name = d.Field("Nama pemilik", new HintBox { Hint = "Nama lengkap pemilik", MaxLength = 100 });
         var password = d.Field("Kata sandi (minimal 8 karakter)", new PasswordBox());
         var confirm = d.Field("Ulangi kata sandi", new PasswordBox());
         d.Action("Buat akun", () =>
@@ -33,7 +33,7 @@ internal static class RetailDialogs
     internal static bool Login(Window owner)
     {
         var d=new TradingDialog("Masuk operator",460,380){Owner=owner};
-        var user=d.Field("Username",new TextBox{MaxLength=50});var password=d.Field("Kata sandi",new PasswordBox());
+        var user=d.Field("Username",new HintBox { Hint = "Username",MaxLength=50});var password=d.Field("Kata sandi",new PasswordBox());
         d.Action("Masuk",()=>{if(!OperatorSession.Login(user.Text,password.Password)) throw new InvalidOperationException("Username atau kata sandi salah."); d.DialogResult=true;});
         return d.ShowDialog()==true;
     }
@@ -46,8 +46,8 @@ internal static class RetailDialogs
         void Edit(OperatorAccount? account)
         {
             var e=new TradingDialog(account is null?"Tambah akun":"Ubah akun",520,570){Owner=d};
-            var username=e.Field("Username",new TextBox{Text=account?.Username??"",MaxLength=50});
-            var name=e.Field("Nama",new TextBox{Text=account?.Name??"",MaxLength=100});
+            var username=e.Field("Username",new HintBox { Hint = "Contoh: kasir1",Text=account?.Username??"",MaxLength=50});
+            var name=e.Field("Nama",new HintBox { Hint = "Nama lengkap kasir",Text=account?.Name??"",MaxLength=100});
             var role=e.Field("Peran",new ComboBox{ItemsSource=new[]{"Pemilik","Kasir"},SelectedItem=account?.Role??"Pemilik"});
             var password=e.Field("Kata sandi (kosong = tetap untuk akun lama)",new PasswordBox());
             var active=e.Field("Status",new CheckBox{Content="Aktif",IsChecked=account?.Active??true});
@@ -75,7 +75,7 @@ internal static class RetailDialogs
     }
     private static ComboBox ProductPicker(TradingDialog d)
     {
-        var query=d.Field("Cari nama / barcode",new TextBox());
+        var query=d.Field("Cari nama / barcode",new HintBox { Hint = "Ketik nama atau barcode produk" });
         var products=d.Field("Produk (maksimal 100 hasil)",new ComboBox{DisplayMemberPath="Name",ItemsSource=new ProductRepository().GetAll(limit:100)});
         query.TextChanged+=(_,_)=>products.ItemsSource=new ProductRepository().GetAll(query:query.Text,limit:100);
         return products;
@@ -104,9 +104,9 @@ internal static class RetailDialogs
             if(products.SelectedItem is not Product p||units.SelectedItem is not UnitChoice u) throw new InvalidOperationException("Pilih produk dan satuan.");
             var e=new TradingDialog("Aturan harga",560,650){Owner=d};
             e.Hint(p.Name+" · "+(rule is null?u.Name:"satuan mengikuti aturan tersimpan"));
-            var title=e.Field("Nama aturan",new TextBox{Text=rule?.Title??"",MaxLength=100});
-            var qty=e.Field("Jumlah minimum dalam satuan ini",new TextBox{Text=(rule?.MinQty??1).ToString()});
-            var price=e.Field("Harga per satuan (rupiah, angka bulat)",new TextBox{Text=(rule?.Price??u.Price).ToString()});
+            var title=e.Field("Nama aturan",new HintBox { Hint = "Contoh: Grosir minimal 5 dus",Text=rule?.Title??"",MaxLength=100});
+            var qty=e.Field("Jumlah minimum dalam satuan ini",new HintBox { Hint = "Contoh: 5",Text=(rule?.MinQty??1).ToString()});
+            var price=e.Field("Harga per satuan (rupiah, angka bulat)",new HintBox { Hint = "Contoh: 45000",Text=(rule?.Price??u.Price).ToString()});
             var start=e.Field("Mulai (inklusif)",new DatePicker{SelectedDate=rule?.Starts??DateTime.Today});
             var end=e.Field("Berakhir (inklusif)",new DatePicker{SelectedDate=rule?.Ends??DateTime.Today.AddMonths(1)});
             var member=e.Field("Pelanggan",new CheckBox{Content="Khusus member",IsChecked=rule?.MemberOnly??false});
@@ -125,7 +125,7 @@ internal static class RetailDialogs
         var d=new TradingDialog("Label harga / barcode",800,650){Owner=owner};
         d.Hint("Label 62 × 35 mm pada kertas A4. Harga reguler per satuan; promo tidak dicetak. Barcode Code 128 untuk karakter ASCII yang dapat dicetak. Gunakan skala cetak 100%.");
         var products=ProductPicker(d);var units=UnitPicker(d,products);
-        var qty=d.Field("Jumlah label (1–200)",new TextBox{Text="1"});
+        var qty=d.Field("Jumlah label (1–200)",new HintBox { Hint = "1 sampai 200",Text="1"});
         var rows=new List<LabelRow>();var list=d.Field("Antrean label",new ListBox{Height=160,DisplayMemberPath="Label"});
         void Load(){list.ItemsSource=null;list.ItemsSource=rows;}
         d.Action("Tambah",()=>{

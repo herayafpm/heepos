@@ -12,6 +12,8 @@ Kandidat uji skema 12 (tanpa perubahan skema). Menambah laci kas otomatis, wizar
 - Impor Excel: satuan dasar produk lama tidak diubah dari file dan PLU yang sudah dipakai produk lain dilewati per baris; sebelumnya keduanya menggagalkan seluruh impor dengan pesan database.
 - Installer tersedia dalam Bahasa Indonesia dan English (otomatis mengikuti bahasa Windows; `/LANG=id|en` untuk instalasi senyap).
 - Label timbangan mode Harga pada produk berstok gram kini mengurangi stok sebesar gram yang setara dengan harga label (sebelumnya hanya 1 satuan); harga/berat divalidasi ulang saat checkout.
+- Tampilan: tombol menu samping dan baris tombol laporan/stok/paginasi kini berjarak; kolom isian memakai padding lebih lega, placeholder sejajar dengan teks ketikan, redup saat fokus, serta efek hover/fokus; placeholder PIN diseragamkan.
+- Formulir yang dibuat lewat kode (pemasok, kas, akun, aturan harga, satuan, penerimaan PO, kerugian stok, dll.) kini memiliki placeholder dan label bergaya; tombol konfirmasi dialog memakai gaya utama.
 - Log aplikasi kini mencatat pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal (berhasil/gagal).
 - Tes unit baru: 213 tes xUnit (lulus di Windows) dan 578 pemeriksaan smoke; mencakup retur, poin, nomor dokumen, stok, pembaruan, Excel, PO, pemasok, kas, member, biaya, kerugian, belanja ulang, opname, dan pengaturan.
 

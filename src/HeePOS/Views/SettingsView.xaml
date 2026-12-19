@@ -334,7 +334,8 @@
                                 </Grid>
                                 <StackPanel Margin="0,12,0,0">
                                     <TextBlock Text="Interval backup otomatis (menit)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Width="180" HorizontalAlignment="Left" Text="{Binding BackupIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Width="180" HorizontalAlignment="Left" Text="{Binding BackupIntervalMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                             infra:Placeholder.Text="Contoh: 60" />
                                     <TextBlock Text="15-1440 menit; 60 = 1 jam, 1440 = 24 jam. Simpan untuk menerapkan jadwal baru."
                                                Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>

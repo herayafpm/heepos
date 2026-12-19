@@ -17,7 +17,8 @@ internal sealed class TradingDialog : Window
     {
         Title = title; Width = width; Height = height; MinWidth = 420; MinHeight = 330;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
-        Background = Brushes.White;
+        Background = Brushes.White; FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
+        if (TryFindResource("TextBrush") is Brush text) Foreground = text;
         var root = new DockPanel { Margin = new Thickness(22) };
         var footer = new StackPanel { Margin = new Thickness(0,12,0,0) };
         footer.Children.Add(_error); footer.Children.Add(Actions);
@@ -25,15 +26,24 @@ internal sealed class TradingDialog : Window
         root.Children.Add(new ScrollViewer { Content = Body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = root;
     }
-    internal void Hint(string text) => Body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) });
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // The confirming action is the last button; make it the primary one when several are offered.
+        if (Actions.Children.Count > 1 && Actions.Children[^1] is Button last && TryFindResource("PrimaryButton") is Style primary)
+            last.Style = primary;
+    }
+    internal void Hint(string text) => Body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12), Foreground = TryFindResource("MutedBrush") as Brush ?? Brushes.Gray });
     internal T Field<T>(string label, T control) where T : Control
     {
-        Body.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0,8,0,4) });
+        var caption = new TextBlock { Text = label, Margin = new Thickness(0,10,0,5), TextWrapping = TextWrapping.Wrap };
+        if (TryFindResource("FieldLabelText") is Style labelStyle) caption.Style = labelStyle;
+        Body.Children.Add(caption);
         control.HorizontalAlignment = HorizontalAlignment.Stretch; Body.Children.Add(control); return control;
     }
     internal void Action(string label, Action action)
     {
-        var button = new Button { Content = label, Margin = new Thickness(6,12,0,0) };
+        var button = new Button { Content = label, Margin = new Thickness(8,12,0,0), MinWidth = 90 };
         button.Click += (_,_) =>
         {
             try { _error.Text = ""; action(); }
@@ -45,10 +55,10 @@ internal sealed class TradingDialog : Window
         };
         Actions.Children.Add(button);
     }
-    internal static string? AskText(string title, string label, string initial = "")
+    internal static string? AskText(string title, string label, string initial = "", string hint = "Ketik di sini")
     {
         var dialog = new TradingDialog(title, 490, 340) { Owner = Application.Current.MainWindow };
-        var input = dialog.Field(label, new TextBox { Text = initial, MaxLength = 150 });
+        var input = dialog.Field(label, new HintBox { Hint = hint, Text = initial, MaxLength = 150 });
         dialog.Action("Batal", () => dialog.DialogResult = false);
         dialog.Action("Simpan", () => { if (string.IsNullOrWhiteSpace(input.Text)) throw new InvalidOperationException("Isi nama terlebih dahulu."); dialog.DialogResult = true; });
         dialog.Loaded += (_,_) => { input.Focus(); input.SelectAll(); };
