@@ -90,6 +90,7 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("1.3.0")]
     [InlineData("1.2.8")]
     [InlineData("1.0.0")]
     [InlineData("0.0.1")]

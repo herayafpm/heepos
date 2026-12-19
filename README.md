@@ -1,6 +1,6 @@
 # HeePOS
 
-Kandidat installer terbaru: **1.2.8 / skema 12**, 11 November 2026. Paket `installer/output/HeePOS-Setup-1.2.8.exe` berukuran 76.471.458 byte dengan SHA256 `c2fc5c95687a0f7740dd6dafe27fd48dd617404cdb9058c977b2f52ec61a8483`; memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 67 unit test, 578 smoke, 102 matriks restore, uji VM Windows 10 (install 1.2.7 → upgrade 1.2.8 → uninstall), dan uji `PosRestoreTool` self-contained serta restore lewat installer lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat toko fisik, restore lintas mesin, dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
+Kandidat installer terbaru: **1.3.0 / skema 12**, 19 Desember 2026 (installer 1.3.0 belum dibangun; bangun dengan `build-installer.ps1`). Riwayat 1.2.8: 11 November 2026. Paket 1.2.8 (`HeePOS-Setup-1.2.8.exe`, 76.471.458 byte, SHA256 `c2fc5c95687a0f7740dd6dafe27fd48dd617404cdb9058c977b2f52ec61a8483`) memuat enkripsi database SQLCipher, barcode timbangan EAN-13, ekspor PDF langsung, otorisasi repository, enkripsi backup, dan pipeline code signing. Build Release 0 warning/error; 67 unit test, 578 smoke, 102 matriks restore, uji VM Windows 10 (install 1.2.7 → upgrade 1.2.8 → uninstall), dan uji `PosRestoreTool` self-contained serta restore lewat installer lulus. Authenticode paket standar `NotSigned`; pipeline signing sudah diuji dengan sertifikat uji. Belum dinyatakan siap produksi; uji perangkat toko fisik, restore lintas mesin, dan sertifikat signing produksi tetap diperlukan. Detail: [RELEASE-1.2.8.md](docs/RELEASE-1.2.8.md).
 
 **Skema 12** menambahkan PLU timbangan di atas fitur perdagangan, akun operator, label, promo, refund tertunda, persetujuan pemilik, biaya operasional serta pembatalannya, kerugian stok per batch dan saran belanja menjadi draf PO. Database utama dienkripsi SQLCipher; backup memakai AES-256-GCM. Uji otomatis lulus: **67 unit test xUnit + coverage**, **578 pemeriksaan smoke** (termasuk perilaku skema 8–12, navigasi per peran, opname bertahap, pencarian PO, command sidebar, dan structured log) dan **102 pemeriksaan matriks restore skema 2–12**; uji VM Windows 10 (install/upgrade/uninstall) lulus, uji printer/scanner fisik dan restore lintas mesin belum dijalankan. Panduan: [fitur perdagangan](docs/TRADING-FEATURES.md), [akun, label, harga](docs/RETAIL-FEATURES.md), [fitur bisnis](docs/BUSINESS-FEATURES.md) dan [operasional stok/biaya/belanja](docs/OPERATIONS-FEATURES.md).
 
@@ -97,7 +97,7 @@ Hasil publish ada di `publish\`, lalu dikemas menjadi installer.
 Installer per pengguna (tanpa hak administrator) tersedia di:
 
 ```
-installer\output\HeePOS-Setup-1.2.8.exe
+installer\output\HeePOS-Setup-1.3.0.exe
 ```
 
 Installer membuat shortcut Start Menu/Desktop, menyediakan uninstaller, dan memiliki halaman
@@ -130,7 +130,7 @@ Git), sedangkan kunci publik tertanam dalam aplikasi. Format lama tanpa signatur
 tidak lagi diterima. Penandatanganan manifest tidak menggantikan code signing Windows.
 Petunjuk checksum opsional di bagian lama di bawah hanya berlaku untuk binary lama.
 
-Versi aplikasi saat ini **1.2.8** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
+Versi aplikasi saat ini **1.3.0** (kandidat rilis). Pembaruan diperiksa dari folder lokal, USB, atau network share
 yang berisi file installer dan `update.json`:
 
 ```json
@@ -295,7 +295,7 @@ oleh kasir.
 
 ## Backup dan data
 
-Kandidat **1.2.8** memakai **skema 12**. Skema 12 menambah PLU timbangan;
+Kandidat **1.3.0** memakai **skema 12**. Skema 12 menambah PLU timbangan;
 skema 11 membatasi satu shift terbuka dan menolak migrasi jika data lama memiliki
 beberapa shift terbuka; rekonsiliasi perlu dilakukan pada salinan data terlebih dahulu.
 Setiap mutasi stok mencatat batch;
@@ -320,7 +320,7 @@ diperiksa dari barang fisik. Binary skema 11 tidak dapat membuka database skema 
   Aplikasi memeriksa integritas dan isi backup, menampilkan ringkasan toko/produk/transaksi, lalu
   mencadangkan data lama ke `sebelum-restore-*` sebelum mengganti database. Setelah berhasil,
   aplikasi menutup diri; buka kembali untuk memakai data hasil pemulihan.
-- **Restore lewat installer:** jalankan `HeePOS-Setup-1.2.8.exe`, pilih file backup `.db` pada
+- **Restore lewat installer:** jalankan `HeePOS-Setup-1.3.0.exe`, pilih file backup `.db` pada
   halaman **Pulihkan Data**. Untuk backup terenkripsi dari komputer lain, pilih juga `backup.key`
   pada halaman **Kunci Backup**; data lama dicadangkan otomatis ke `sebelum-restore-*`.
 - **Restore manual:** tutup aplikasi, ganti `pos.db` di folder data dengan file backup, hapus
