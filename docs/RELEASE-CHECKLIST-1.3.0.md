@@ -66,3 +66,4 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Laporan → **Laba per Produk**: pendapatan, modal, laba, dan persen margin per produk cocok dengan hitungan manual untuk beberapa transaksi (termasuk satu retur).
 - [ ] Beranda: member berutang tanpa aktivitas >30 hari muncul sebagai peringatan "Kasbon lama".
 - [ ] Member berutang → **Ingatkan via WA**: WhatsApp terbuka dengan pesan berisi nama toko, nama member, dan nominal utang; tombol nonaktif bila tidak berutang.
+- [ ] Jendela laporan operasional → **Simpan Excel**: file terbuka di Excel, baris dipecah per kolom, tidak ada pesan galat.

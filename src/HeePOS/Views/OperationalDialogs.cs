@@ -50,8 +50,30 @@ public sealed class TextReportWindow : Window
                 MessageBox.Show(this, ex.Message, "Simpan PDF");
             }
         };
+        var excelButton = new Button { Content = "Simpan Excel", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,6,0) };
+        excelButton.Click += (_,_) =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+                FileName = string.Concat(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)) + ".xlsx"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                TextReportExcel.Write(dialog.FileName, title, body);
+                MessageBox.Show(this, "Excel disimpan:\n" + dialog.FileName, "Simpan Excel",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("report.excel", title, ex);
+                MessageBox.Show(this, ex.Message, "Simpan Excel");
+            }
+        };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,12) };
         actions.Children.Add(button);
+        actions.Children.Add(excelButton);
         actions.Children.Add(pdfButton);
         DockPanel.SetDock(actions, Dock.Top); panel.Children.Add(actions);
         panel.Children.Add(new TextBox { Text = body, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,

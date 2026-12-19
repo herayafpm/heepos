@@ -17,6 +17,7 @@ Kandidat uji skema 13 (migrasi dari 12: kasbon pelanggan). Menambah kasbon pelan
 - Formulir yang dibuat lewat kode (pemasok, kas, akun, aturan harga, satuan, penerimaan PO, kerugian stok, dll.) kini memiliki placeholder dan label bergaya; tombol konfirmasi dialog memakai gaya utama.
 - Beranda (khusus pemilik): penjualan dan laba kotor hari ini dengan perbandingan kemarin, grafik 7 hari, jumlah stok menipis/habis, batch kedaluwarsa/segera kedaluwarsa (≤ 30 hari), utang pemasok dan yang lewat tempo, kas shift terbuka, serta daftar produk/batch yang perlu ditindaklanjuti.
 - Laporan baru **Laba per Produk**: pendapatan, modal, laba dan persen margin per produk dalam periode (bersih dari retur, void dikecualikan), urut laba terbesar.
+- Jendela laporan operasional (Pembelian, Member, Stok, Transfer, Stok Lambat, Laba per Produk, Piutang Kasbon) kini punya tombol **Simpan Excel**.
 - Tombol **Ingatkan via WA** (Member) membuka WhatsApp dengan pesan pengingat utang kasbon yang sudah terisi; nomor 08xx dinormalisasi ke 62xx, pengiriman tetap manual oleh pengguna.
 - Beranda memberi peringatan "Kasbon lama" untuk member berutang tanpa aktivitas lebih dari 30 hari (maks. 5 teratas).
 - Beranda juga menampilkan total piutang kasbon dan jumlah member berutang.
