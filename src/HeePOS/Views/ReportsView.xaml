@@ -41,6 +41,7 @@
                 <Button Content="Stok Saat Ini" Command="{Binding StockReportCommand}" Margin="0,0,6,0" />
                 <Button Content="Transfer per Rekening" Command="{Binding TransferReportCommand}" />
                 <Button Content="Stok Lambat / Mati" Command="{Binding SlowMovingReportCommand}" />
+                <Button Content="Laba per Produk" Command="{Binding MarginReportCommand}" />
                 <Button Content="Piutang Kasbon" Command="{Binding CreditReportCommand}" />
             </WrapPanel>
         <UniformGrid Columns="5" Margin="0,0,0,12">

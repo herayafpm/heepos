@@ -3,7 +3,7 @@ using HeePOS.Services;
 
 namespace HeePOS.Data;
 
-public enum OperationalReportKind { Purchases, Members, Stock, Transfers, SlowMoving, Credit }
+public enum OperationalReportKind { Purchases, Members, Stock, Transfers, SlowMoving, Credit, Margin }
 public sealed record OperationalReport(string Title, string Body);
 
 public sealed class OperationalReportRepository
@@ -82,6 +82,22 @@ public sealed class OperationalReportRepository
                     ORDER BY p.stock*p.cost_price DESC,p.name COLLATE NOCASE,p.id
                     """;
                 break;
+            case OperationalReportKind.Margin:
+                title = "LAPORAN LABA PER PRODUK";
+                text.AppendLine($"Penjualan selesai {from:dd/MM/yyyy} s.d. {to:dd/MM/yyyy}, bersih dari retur. Void dikecualikan.");
+                text.AppendLine("Pendapatan = nilai baris setelah diskon barang (sebelum diskon transaksi/pajak). Modal = jumlah bersih × harga beli saat transaksi. Urut dari laba terbesar.");
+                cmd.CommandText = """
+                    SELECT MAX(si.barcode),MAX(si.name),
+                        SUM(si.qty-si.returned_qty),
+                        SUM(si.line_total-COALESCE((SELECT SUM(r.amount) FROM sale_return_items r WHERE r.sale_item_id=si.id),0)),
+                        SUM((si.qty-si.returned_qty)*si.unit_cost)
+                    FROM sale_items si JOIN sales s ON s.id=si.sale_id
+                    WHERE s.status='Completed' AND s.created_at >= $from AND s.created_at < $to
+                    GROUP BY si.product_id
+                    HAVING SUM(si.qty-si.returned_qty)>0
+                    ORDER BY SUM(si.line_total-COALESCE((SELECT SUM(r.amount) FROM sale_return_items r WHERE r.sale_item_id=si.id),0))-SUM((si.qty-si.returned_qty)*si.unit_cost) DESC,MAX(si.name)
+                    """;
+                break;
             case OperationalReportKind.Credit:
                 title = "LAPORAN PIUTANG KASBON";
                 text.AppendLine("Saldo kasbon per member saat laporan dimuat; filter periode tidak berlaku. Positif = berutang ke toko, negatif = kelebihan bayar.");
@@ -119,6 +135,11 @@ public sealed class OperationalReportRepository
                     var last = row.IsDBNull(5) ? "belum pernah terjual" : "terakhir terjual " + Db.ParseDate(row.GetString(5)).ToString("dd/MM/yyyy");
                     text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\nStok {row.GetInt64(2):N0} {row.GetString(3)} · Modal tertahan {Money.Format(tied)} · {last}");
                     break;
+                case OperationalReportKind.Margin:
+                    var revenue = row.GetInt64(3); var cost = row.GetInt64(4); var profit = checked(revenue - cost);
+                    total = checked(total + profit);
+                    text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\nTerjual {row.GetInt64(2):N0} · Pendapatan {Money.Format(revenue)} · Modal {Money.Format(cost)} · Laba {Money.Format(profit)}" + (revenue > 0 ? $" ({profit * 100m / revenue:0.#}%)" : ""));
+                    break;
                 case OperationalReportKind.Credit:
                     total = checked(total + row.GetInt64(2));
                     text.AppendLine($"{row.GetString(0)} · {row.GetString(1)}\n{(row.GetInt64(2) >= 0 ? "Utang" : "Kelebihan bayar")} {Money.Format(Math.Abs(row.GetInt64(2)))} · Batas {Money.Format(row.GetInt64(3))} · aktivitas terakhir {Db.ParseDate(row.GetString(4)):dd/MM/yyyy}");
@@ -143,6 +164,7 @@ public sealed class OperationalReportRepository
             OperationalReportKind.Stock => "Total nilai persediaan: " + Money.Format(total),
             OperationalReportKind.Purchases => "Total pesanan selain batal: " + Money.Format(total),
             OperationalReportKind.SlowMoving => "Total modal tertahan: " + Money.Format(total),
+            OperationalReportKind.Margin => "Total laba kotor produk: " + Money.Format(total),
             OperationalReportKind.Credit => "Total piutang bersih: " + Money.Format(total),
             _ => "Total transfer bruto: " + Money.Format(total) });
         tx.Commit(); return new(title, text.ToString());

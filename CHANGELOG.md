@@ -16,6 +16,7 @@ Kandidat uji skema 13 (migrasi dari 12: kasbon pelanggan). Menambah kasbon pelan
 - Tampilan: tombol menu samping dan baris tombol laporan/stok/paginasi kini berjarak; kolom isian memakai padding lebih lega, placeholder sejajar dengan teks ketikan, redup saat fokus, serta efek hover/fokus; placeholder PIN diseragamkan.
 - Formulir yang dibuat lewat kode (pemasok, kas, akun, aturan harga, satuan, penerimaan PO, kerugian stok, dll.) kini memiliki placeholder dan label bergaya; tombol konfirmasi dialog memakai gaya utama.
 - Beranda (khusus pemilik): penjualan dan laba kotor hari ini dengan perbandingan kemarin, grafik 7 hari, jumlah stok menipis/habis, batch kedaluwarsa/segera kedaluwarsa (≤ 30 hari), utang pemasok dan yang lewat tempo, kas shift terbuka, serta daftar produk/batch yang perlu ditindaklanjuti.
+- Laporan baru **Laba per Produk**: pendapatan, modal, laba dan persen margin per produk dalam periode (bersih dari retur, void dikecualikan), urut laba terbesar.
 - Beranda juga menampilkan total piutang kasbon dan jumlah member berutang.
 - Laporan baru **Stok Lambat / Mati** (Laporan): produk aktif berstok yang tidak terjual dalam periode terpilih, diurut dari modal tertahan terbesar, dengan tanggal penjualan terakhir.
 - Log aplikasi kini mencatat pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal (berhasil/gagal).
