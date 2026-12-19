@@ -54,6 +54,7 @@
                     <TextBlock Text="{Binding StockLabel}" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding ExpiryLabel}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding DebtLabel}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CreditLabel}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </Grid>

@@ -96,6 +96,7 @@ public sealed class DashboardRepository
                 overdue = checked(overdue + invoice.Balance); overdueCount++;
             }
         }
+        var debtors = MemberCreditRepository.ReadDebtors(conn, tx).Where(d => d.Balance > 0).ToList();
         tx.Commit();
 
         return new DashboardSnapshot
@@ -103,7 +104,7 @@ public sealed class DashboardRepository
             GeneratedAt = now ?? DateTime.Now, Today = todaySummary, Yesterday = yesterday, Last7Days = days,
             LowStockCount = low, OutOfStockCount = outOfStock, ExpiringSoonCount = soon, ExpiredCount = expired,
             OpenShiftExpectedCash = openShiftCash, SupplierDebt = debt, SupplierOverdue = overdue,
-            OverdueInvoiceCount = overdueCount, Alerts = alerts
+            OverdueInvoiceCount = overdueCount, CustomerCredit = debtors.Sum(d => d.Balance), DebtorCount = debtors.Count, Alerts = alerts
         };
     }
 }

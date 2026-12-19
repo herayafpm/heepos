@@ -46,6 +46,9 @@ public sealed class DashboardViewModel : ObservableObject, IRefreshable
         ? "Tidak ada utang pemasok"
         : $"Utang {Money.Format(_snapshot.SupplierDebt)}" +
           (_snapshot.OverdueInvoiceCount > 0 ? $" · {Money.Format(_snapshot.SupplierOverdue)} lewat tempo ({_snapshot.OverdueInvoiceCount:N0} faktur)" : "");
+    public string CreditLabel => _snapshot.CustomerCredit == 0
+        ? "Tidak ada piutang kasbon"
+        : $"Piutang kasbon {Money.Format(_snapshot.CustomerCredit)} ({_snapshot.DebtorCount:N0} member)";
     public bool HasAlerts => Alerts.Count > 0;
     public string UpdatedLabel => _snapshot.GeneratedAt == default ? "" : $"Diperbarui {_snapshot.GeneratedAt:HH:mm:ss}";
 
@@ -76,7 +79,7 @@ public sealed class DashboardViewModel : ObservableObject, IRefreshable
         foreach (var alert in _snapshot.Alerts) Alerts.Add(alert);
 
         foreach (var name in new[] { nameof(TodaySales), nameof(TodayTransactions), nameof(TodayProfit), nameof(ChangeLabel),
-            nameof(ChangeIsNegative), nameof(StockLabel), nameof(ExpiryLabel), nameof(ShiftLabel), nameof(DebtLabel),
+            nameof(ChangeIsNegative), nameof(StockLabel), nameof(ExpiryLabel), nameof(ShiftLabel), nameof(DebtLabel), nameof(CreditLabel),
             nameof(HasAlerts), nameof(UpdatedLabel) })
             OnPropertyChanged(name);
     }

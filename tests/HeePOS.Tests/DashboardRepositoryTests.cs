@@ -61,6 +61,7 @@ public sealed class DashboardRepositoryTests
         var after = _dashboard.GetSnapshot();
 
         Assert.Equal(before.SupplierDebt + 150_000, after.SupplierDebt);
+        Assert.True(after.CustomerCredit >= 0);
         Assert.Equal(before.SupplierOverdue + 100_000, after.SupplierOverdue);
         Assert.Equal(before.OverdueInvoiceCount + 1, after.OverdueInvoiceCount);
     }

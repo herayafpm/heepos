@@ -17,6 +17,8 @@ public sealed class DashboardSnapshot
     public long SupplierDebt { get; init; }
     public long SupplierOverdue { get; init; }
     public int OverdueInvoiceCount { get; init; }
+    public long CustomerCredit { get; init; }
+    public int DebtorCount { get; init; }
     public IReadOnlyList<DashboardAlert> Alerts { get; init; } = [];
 
     /// <summary>Selisih penjualan bersih hari ini terhadap kemarin dalam persen; null jika kemarin nol.</summary>
