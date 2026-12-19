@@ -65,6 +65,7 @@
                 <Button Content="Batas Kasbon" Command="{Binding CreditLimitCommand}" />
                 <Button Content="Terima Kasbon" Command="{Binding CreditPaymentCommand}" />
                 <Button Content="Riwayat Kasbon" Command="{Binding CreditHistoryCommand}" />
+                <Button Content="Ingatkan via WA" Command="{Binding CreditReminderCommand}" />
                 <Button Content="Koreksi Kasbon" Command="{Binding CreditAdjustCommand}" />
                 <Button Content="Aturan Poin" Command="{Binding RulesCommand}" Margin="0,0,6,0" />
                 <Button Content="Riwayat Poin" Command="{Binding PointHistoryCommand}" Margin="0,0,6,0" />

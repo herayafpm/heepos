@@ -27,6 +27,7 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
         CreditLimitCommand = new RelayCommand(() => RunCredit("Batas kasbon", m => MemberCreditDialogs.SetLimit(m, _credit), owner: true), () => SelectedMember is not null);
         CreditPaymentCommand = new RelayCommand(() => RunCredit("Pembayaran kasbon", ReceiveAndOfferReceipt), () => SelectedMember is not null);
         CreditHistoryCommand = new RelayCommand(() => RunCredit("Riwayat kasbon", m => { MemberCreditDialogs.History(m, _credit); return false; }), () => SelectedMember is not null);
+        CreditReminderCommand = new RelayCommand(SendReminder, () => SelectedMember is { CreditBalance: > 0 });
         CreditAdjustCommand = new RelayCommand(() => RunCredit("Koreksi kasbon", m => MemberCreditDialogs.Adjust(m, _credit), owner: true), () => SelectedMember is not null);
         RefreshCommand = new RelayCommand(Refresh);
         NewCommand = new RelayCommand(NewMember);
@@ -42,6 +43,18 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     public RelayCommand CreditPaymentCommand { get; }
     public RelayCommand CreditHistoryCommand { get; }
     public RelayCommand CreditAdjustCommand { get; }
+    public RelayCommand CreditReminderCommand { get; }
+    private void SendReminder()
+    {
+        if (SelectedMember is null) return;
+        var balance = _credit.GetBalance(SelectedMember.Id);
+        if (balance <= 0) { _dialogs.Info("Member ini tidak memiliki utang kasbon.", "Pengingat"); return; }
+        var link = CreditReminder.BuildLink(SelectedMember.Phone,
+            CreditReminder.BuildMessage(new SettingsRepository().StoreName, SelectedMember.Name, balance));
+        if (link is null) { _dialogs.Info("Nomor telepon member belum diisi atau tidak valid.", "Pengingat"); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true }); }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Pengingat"); }
+    }
     private readonly MemberCreditRepository _credit = new();
     private bool ReceiveAndOfferReceipt(Member member)
     {
