@@ -99,6 +99,7 @@ public sealed class CashDrawerService
         try
         {
             _send(printer, EscPos.DrawerPulse(Pin));
+            AppLog.Info("drawer", $"laci kas dibuka printer={printer}");
             return null;
         }
         catch (Exception ex)

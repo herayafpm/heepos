@@ -40,3 +40,10 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 
 - Harga beli produk timbangan tetap rupiah bulat per gram (selisih maksimum sekitar Rp500/kg); keputusan disengaja.
 - `backup.key` membuka database utama dan backup; simpan salinannya terpisah dari komputer.
+
+## Tambahan (installer bahasa dan konversi gram)
+
+- [ ] Kompilasi `HeePOS.iss` dengan ISCC tanpa error (`Indonesian.isl` baru, belum pernah dikompilasi).
+- [ ] Jalankan installer di Windows berbahasa Indonesia dan Inggris; halaman Pulihkan Data dan Kunci Backup tampil benar.
+- [ ] Instalasi senyap `/LANG=en` dan `/LANG=id` dengan `/RESTOREFILE` + `/RESTOREKEY` tetap memulihkan data.
+- [ ] Label mode Harga pada produk satuan gram: stok berkurang sesuai gram, struk menampilkan berat.

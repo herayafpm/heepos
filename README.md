@@ -453,8 +453,6 @@ pembaruan dan checksum.
 - Penerbitan dan pengujian sertifikat code signing produksi (pipeline signing sudah tersedia).
 - Versi LAN/multi-user dan multi-outlet/cloud sebagai aplikasi terpisah.
 - Integrasi payment gateway otomatis (QRIS saat ini dikonfirmasi manual).
-- Konversi kemasan otomatis lanjutan untuk barcode timbangan (selain mode harga/berat saat ini).
-- Pilihan bahasa installer.
 
 ## Prioritas sebelum dipakai produksi
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 
 namespace HeePOS.Services;
 
@@ -81,6 +82,11 @@ public static class OffsiteBackup
                 throw new IOException("Salinan tidak cocok dengan aslinya. Coba lagi atau gunakan USB lain.");
             File.Move(temp, target, true);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warning("backup", $"salin eksternal gagal file={Path.GetFileName(source)}: {ex.Message}");
+            throw;
+        }
         finally
         {
             try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
@@ -88,6 +94,7 @@ public static class OffsiteBackup
 
         settings.SetMany([(LastSetting, DateTime.Now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
             (SnoozeSetting, "")], "Backup disalin ke lokasi eksternal", "backup.offsite_copy");
+        AppLog.Info("backup", $"salin eksternal berhasil file={Path.GetFileName(source)} diverifikasi=SHA-256");
         return new OffsiteCopyResult(source, target, BackupKeyExport.IsOnDataDrive(target));
     }
 

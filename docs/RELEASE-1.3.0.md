@@ -45,6 +45,11 @@ Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).
 - **Laci kas otomatis** (Pengaturan → Struk): pulsa ESC/POS dikirim ke printer struk setelah
   pembayaran tunai; tombol **Buka Laci** manual di layar kas dicatat di audit (`drawer.open`).
 
+- **Installer dwibahasa** (Indonesia/English), mengikuti bahasa Windows; `/LANG=id|en` untuk instalasi senyap.
+- **Konversi gram untuk label mode Harga:** pada produk berstok satuan gram, stok berkurang sebesar
+  gram yang setara dengan harga label (harga ÷ harga per gram, atau × 1000 ÷ harga per kg).
+- **Log:** pembukaan laci kas, ekspor kunci backup, dan salinan backup eksternal dicatat di `AppLog`.
+
 ## Verifikasi
 
 - Build solusi Release: 0 warning, 0 error.

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 
 namespace HeePOS.Services;
 
@@ -67,6 +68,7 @@ public static class BackupKeyExport
         settings.SetMany([(FingerprintSetting, Fingerprint(source)),
             (DateSetting, DateTime.Now.ToString("dd/MM/yyyy HH:mm"))],
             "Kunci backup diekspor", "backup.key_export");
+        AppLog.Info("backup", $"kunci backup diekspor sidik={Fingerprint(source)}");
         return IsOnDataDrive(destination);
     }
 }

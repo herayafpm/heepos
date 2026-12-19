@@ -42,7 +42,7 @@ Status pekerjaan: 11 November 2026. Kandidat terbaru 1.2.8 / skema 12.
 - [x] Menu difilter per peran dan pilihan terlarang diberi pesan; label operator diperbaiki.
 - [x] Folder sumber dan pemeriksaan pembaruan otomatis disimpan saat diubah.
 - [x] Build Release 0 warning/error; 564 smoke + 95 matriks restore lulus.
-- [ ] Structured log penjualan/retur/void dan audit auth best-effort masih terbuka.
+- [x] Structured log penjualan/retur/void dan audit auth sudah tersedia; log laci kas, ekspor kunci, dan salinan eksternal ditambahkan di 1.3.0.
 
 ## Penguatan uji skema 8–11 dan kebijakan shift
 
