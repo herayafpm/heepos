@@ -51,6 +51,12 @@ internal static partial class Program
         Pump();
         foreach (var (name, control) in new (string, Control)[] { ("kata sandi", password), ("tanggal", date), ("pilihan", choice), ("pilihan ketik", editable) })
             Check($"Placeholder input {name} hilang saat terisi", !Shown(control), "masih tampil");
+        var named = new ComboBox { ItemsSource = new[] { new { Label = "Dus isi 40" } }, DisplayMemberPath = "Label" };
+        panel.Children.Add(named);
+        named.SelectedIndex = 0;
+        Pump();
+        var shown = Find<TextBlock>(Part<ContentPresenter>(named, "ContentSite"), "")?.Text;
+        Check("Pilihan tertutup menampilkan nama sesuai DisplayMemberPath", shown == "Dus isi 40", $"tampil={shown}");
         window.Close();
 
         static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

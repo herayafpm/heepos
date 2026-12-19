@@ -22,6 +22,8 @@ Alur status: **Draf → Dipesan → Diterima sebagian → Diterima** (atau **Dib
 4. **Cetak PO** / **PDF PO** untuk dikirim ke pemasok.
 5. Klik **Tandai Dipesan** setelah dipesan.
 
+![PO baru](../images/pembelian-po-baru.png)
+
 ## Menerima barang
 
 Pilih PO → **Terima**. Isi jumlah yang benar-benar datang (0 dilewati), tanggal kedaluwarsa (opsional, `yyyy-MM-dd`), nomor faktur pemasok, dan jatuh tempo. Klik **Simpan Penerimaan**.
