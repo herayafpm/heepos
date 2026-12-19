@@ -247,6 +247,40 @@ public sealed class ScaleBarcodeTests
         }
     }
 
+    [Fact]
+    public void Price_label_on_a_gram_product_enters_the_cart_as_the_weight_it_buys()
+    {
+        var settings = new SettingsRepository();
+        var products = new ProductRepository();
+        var plu = Random.Shared.Next(100_000, 999_999).ToString();
+        var product = new Product
+        {
+            Barcode = "SCALE-CART-" + Guid.NewGuid().ToString("N"), ScalePlu = plu, Name = "Gula curah",
+            Unit = "gram", Stock = 10_000, CostPrice = 10, SellPrice = 20
+        };
+        products.Save(product);
+        try
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price"),
+                ("scale.value_digits", 5), (ScaleBarcode.PricePerSetting, "gram")]);
+            var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
+                new MemberRepository(), new CashDrawerRepository());
+            cashier.ScanText = Ean13("2" + plu + "03000");   // Rp3.000 at Rp20/gram = 150 g
+            cashier.SubmitScan();
+
+            var item = Assert.Single(cashier.Items);
+            Assert.Equal(1, item.Qty);
+            Assert.Equal(150, item.UnitFactor);
+            Assert.Equal(3_000, item.LineTotal);
+        }
+        finally
+        {
+            settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price"),
+                ("scale.value_digits", 5), (ScaleBarcode.PricePerSetting, "gram")]);
+        }
+    }
+
     private static string Ean13(string first12)
     {
         var sum = 0;

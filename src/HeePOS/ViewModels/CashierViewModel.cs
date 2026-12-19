@@ -456,6 +456,20 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             return;
         }
 
+        long? scaleGrams = kgPricing ? grams : null;
+        if (!scale.IsWeight && ScaleBarcode.IsGramUnit(product.Unit))
+        {
+            // Label with a fixed price on a gram-based product: deduct the grams that price buys.
+            grams = ScaleBarcode.GramsForPrice(price, product.SellPrice,
+                ScaleBarcode.IsKgPricing(_settings.Get(ScaleBarcode.PricePerSetting, "gram")));
+            if (grams <= 0)
+            {
+                Status = $"Barcode timbangan untuk \"{product.Name}\" tidak valid.";
+                return;
+            }
+            if (grams > 1) scaleGrams = grams;
+        }
+
         var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
         if (checked(inCart + grams) > product.Stock)
         {
@@ -464,13 +478,13 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        var item = new CartItem(product, this, price, qty, kgPricing ? grams : null);
+        var item = new CartItem(product, this, price, qty, scaleGrams);
         Items.Add(item);
         SelectedItem = item;
         Recalculate();
         Status = scale.IsWeight
             ? $"{product.Name} · {grams:N0} g" + (kgPricing ? $" · {Money.Format(price)}" : "")
-            : $"{product.Name} · {Money.Format(price)}";
+            : $"{product.Name} · {Money.Format(price)}" + (scaleGrams.HasValue ? $" · {grams:N0} g" : "");
     }
 
     public void AddProduct(Product product)

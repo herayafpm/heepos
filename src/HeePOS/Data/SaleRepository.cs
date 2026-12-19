@@ -83,15 +83,23 @@ public sealed class SaleRepository
             var hasPlu = item.IsScalePrice && !string.IsNullOrWhiteSpace(product.ScalePlu) && !item.UnitId.HasValue;
             // Per-kg weighed label: price covers item.UnitFactor grams, stock is deducted in grams.
             var kgScale = hasPlu && item.UnitFactor > 1 && ScaleBarcode.IsKgPricing(ReadSetting(conn, tx, ScaleBarcode.PricePerSetting));
+            // Price-mode label on a gram-based product: stock is deducted in the grams the price buys.
+            var priceScale = hasPlu && !kgScale && item.UnitFactor > 1 && ScaleBarcode.IsGramUnit(product.Unit);
             if (kgScale)
             {
                 if (item.UnitPrice != ScaleBarcode.WeightLinePrice(item.UnitFactor, product.SellPrice))
                     throw new InvalidOperationException("Harga timbangan per kg berubah. Scan ulang label sebelum membayar.");
             }
+            else if (priceScale)
+            {
+                var kgSetting = ScaleBarcode.IsKgPricing(ReadSetting(conn, tx, ScaleBarcode.PricePerSetting));
+                if (item.UnitFactor != ScaleBarcode.GramsForPrice(item.UnitPrice, product.SellPrice, kgSetting))
+                    throw new InvalidOperationException("Harga atau berat timbangan berubah. Scan ulang label sebelum membayar.");
+            }
             else
                 ProductUnitRepository.Validate(conn, tx, product, item.UnitId, item.UnitFactor, item.UnitName);
             var regularPrice = item.UnitId.HasValue ? ProductUnitRepository.Get(conn, tx, item.UnitId.Value)!.SellPrice : product.SellPrice;
-            var scalePriced = kgScale || hasPlu && item.UnitPrice > 0;
+            var scalePriced = kgScale || priceScale || hasPlu && item.UnitPrice > 0;
             if (!scalePriced && item.UnitPrice != RetailPricing.Price(conn, tx, product.Id, item.UnitId, item.Qty, sale.MemberId.HasValue, regularPrice, sale.CreatedAt.Date))
                 throw new InvalidOperationException("Harga grosir/promo berubah. Muat ulang keranjang sebelum membayar.");
             if (string.IsNullOrEmpty(item.UnitName)) item.UnitName = product.Unit;

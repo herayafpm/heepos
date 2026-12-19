@@ -28,6 +28,21 @@ public static class ScaleBarcode
     public static long WeightLinePrice(long grams, long pricePerKg)
         => Money.Round(checked(grams * pricePerKg) / 1000m);
 
+    public static bool IsGramUnit(string? unit)
+        => (unit ?? "").Trim().ToLowerInvariant() is "gram" or "g";
+
+    /// <summary>
+    /// Price-mode label on a gram-based product: converts the embedded price back to the weight
+    /// sold so stock is deducted in grams instead of one unit. <paramref name="sellPrice"/> is
+    /// per gram, or per kilogram when <paramref name="kgPricing"/> is true. Returns 0 if invalid.
+    /// </summary>
+    public static long GramsForPrice(long price, long sellPrice, bool kgPricing)
+    {
+        if (price <= 0 || sellPrice <= 0) return 0;
+        var grams = kgPricing ? checked(price * 1000m) / sellPrice : price / (decimal)sellPrice;
+        return Money.Round(grams);
+    }
+
     public static bool TryParse(string? text, SettingsRepository settings, out ScaleBarcodeData data)
     {
         data = default!;
