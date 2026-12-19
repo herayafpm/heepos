@@ -63,6 +63,12 @@ public sealed class ExcelServiceTests : IDisposable
             Assert.StartsWith("#", sheet.Cell(4, 1).GetString());
         }
 
+        using (var workbook = new XLWorkbook(path))
+        {
+            workbook.Worksheet("Produk").Cell(2, 10).Value = "7" + DateTime.UtcNow.Ticks; // example PLU may be taken by other data
+            workbook.Save();
+        }
+
         var result = _excel.Import(path);
         Assert.Empty(result.Errors);
         Assert.Equal(1, result.Added + result.Updated); // example row; '#' note rows are ignored
@@ -197,7 +203,8 @@ public sealed class ExcelServiceTests : IDisposable
         var product = _products.GetByBarcode(code)!;
         Assert.Equal("Baru", product.Name);
         Assert.Equal("Kategori Baru", product.Category);
-        Assert.Equal("box", product.Unit);
+        Assert.Equal("pcs", product.Unit); // base unit of an existing product is never changed by import
+        Assert.Contains(result.Notes, n => n.StartsWith("Baris 2:") && n.Contains("satuan dasar"));
         Assert.Equal(1_200, product.SellPrice);
         Assert.Equal(700, product.CostPrice); // blank cost keeps the existing value
         Assert.Equal(10, product.Stock);      // stock column ignored for existing products
@@ -227,6 +234,27 @@ public sealed class ExcelServiceTests : IDisposable
         var clear = Workbook(Standard, [code, "PLU baik", null, null, null, 100, null, null, null, null]);
         Assert.Equal(1, _excel.Import(clear).Updated);
         Assert.Equal("", _products.GetByBarcode(code)!.ScalePlu);
+    }
+
+    [Fact]
+    public void Plu_already_used_by_another_product_skips_only_that_row()
+    {
+        var plu = "8" + DateTime.UtcNow.Ticks;
+        _products.Save(new Product { Barcode = Code("owner"), Name = "Pemilik PLU", ScalePlu = plu, SellPrice = 100, Unit = "gram" });
+
+        var path = Workbook(Standard,
+            [Code("clash"), "Bentrok", null, null, null, 100, null, null, null, plu],
+            [Code("fine"), "Aman", null, null, null, 100, null, null, null, null],
+            [Code("owner"), "Pemilik tetap", null, null, null, 150, null, null, null, plu]);
+        var result = _excel.Import(path);
+
+        Assert.Equal(1, result.Added);
+        Assert.Equal(1, result.Updated);
+        Assert.Equal(1, result.Skipped);
+        Assert.Contains(result.Errors, e => e.StartsWith("Baris 2:") && e.Contains("sudah dipakai produk lain"));
+        Assert.Null(_products.GetByBarcode(Code("clash"), includeInactive: true));
+        Assert.NotNull(_products.GetByBarcode(Code("fine")));
+        Assert.Equal(150, _products.GetByBarcode(Code("owner"))!.SellPrice);
     }
 
     [Fact]

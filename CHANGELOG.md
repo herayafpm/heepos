@@ -1,5 +1,15 @@
 # Riwayat Perubahan
 
+## [Belum dirilis]
+
+- Perbaikan: barcode timbangan mode Harga kini dapat dibayar (harga barcode divalidasi terhadap PLU); barang timbangan tidak dapat disimpan di keranjang tersimpan atau diganti satuannya.
+- Mode Berat dapat memakai harga jual per kg (Pengaturan → Toko); editor produk menampilkan peringatan pembulatan harga beli per gram.
+- Keamanan: kunci publik token bantuan kini tertanam di aplikasi; override lewat variabel lingkungan/file dihapus.
+- Wizard ekspor `backup.key` (pengingat saat masuk, salinan diverifikasi) dan pengingat menyalin backup ke USB.
+- Laci kas otomatis lewat printer struk (ESC/POS) dan tombol Buka Laci manual yang diaudit.
+- Impor Excel: satuan dasar produk lama tidak diubah dari file dan PLU yang sudah dipakai produk lain dilewati per baris; sebelumnya keduanya menggagalkan seluruh impor dengan pesan database.
+- Tes unit baru untuk retur, aturan poin, nomor dokumen, dokumen stok, pembaruan, batch stok, impor Excel, dan PO.
+
 ## [1.2.8] - 11 November 2026
 
 Kandidat uji skema 12. Database utama kini dienkripsi SQLCipher dengan kunci `backup.key`; backup tetap memakai lapisan AES-256-GCM. Menambahkan barcode timbangan EAN-13 dan ekspor PDF langsung.
