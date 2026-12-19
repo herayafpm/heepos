@@ -32,6 +32,7 @@ Panduan terbaru: [refund tertunda, persetujuan pemilik dan biaya operasional](do
 - **Ekspor laporan**: ringkasan, rincian harian, produk terlaris, dan metode pembayaran ke file Excel `.xlsx`; laporan dapat dicetak atau disimpan langsung sebagai PDF tanpa dialog printer Windows.
 - **Audit aktivitas**: riwayat perubahan produk/harga, stok, retur, pembatalan, backup, pemulihan, pengaturan, dan keamanan.
 - **Retensi backup**: backup lama otomatis dihapus setelah melewati batas hari yang dipilih.
+- **Salin backup ke USB**: tombol di Pengaturan → Backup menyalin backup terbaru ke USB/komputer lain dengan verifikasi hash; pemilik diingatkan saat masuk bila belum disalin dalam N hari (default 7, 0 = nonaktif, dapat ditunda sehari).
 - **Pemeliharaan data**: pemeriksaan integritas database dan log aplikasi harian dari Pengaturan → Data.
 - **Akun operator**: akun Pemilik wajib dibuat saat aplikasi pertama dibuka; akun Kasir dapat ditambahkan dengan pembatasan halaman dan tindakan.
 - **Keamanan PIN**: setelah 5 kali PIN salah, PIN dikunci sementara dan percobaan dicatat.

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             vm.PromptBackupKeyExport();
+            vm.PromptOffsiteBackup();
         }
     }
 }

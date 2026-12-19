@@ -50,6 +50,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private bool _backupRetentionEnabled;
     private bool _autoEncryptLegacy = true;
     private string _backupRetentionDays = "30";
+    private string _offsiteDays = "7";
     private string _receiptLogoPath = "";
     private bool _scaleEnabled = true;
     private string _scalePrefix = "2";
@@ -80,6 +81,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
         SaveStoreCommand = new RelayCommand(SaveStore);
         SaveScaleCommand = new RelayCommand(SaveScale);
+        CopyToUsbCommand = new RelayCommand(CopyBackupToExternal);
         SaveDrawerCommand = new RelayCommand(SaveDrawer);
         TestDrawerCommand = new RelayCommand(TestDrawer);
         SaveTaxCommand = new RelayCommand(SaveTax);
@@ -215,6 +217,40 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public string BackupUsage { get => _backupUsage; set => Set(ref _backupUsage, value); }
     public bool BackupRetentionEnabled { get => _backupRetentionEnabled; set => Set(ref _backupRetentionEnabled, value); }
     public bool AutoEncryptLegacy { get => _autoEncryptLegacy; set => Set(ref _autoEncryptLegacy, value); }
+    public string OffsiteDays { get => _offsiteDays; set => Set(ref _offsiteDays, value); }
+    public string OffsiteStatus => OffsiteBackup.StatusText(_settings);
+    public RelayCommand CopyToUsbCommand { get; }
+
+    /// <summary>Asks for a destination (USB) and copies the newest backup there, with verification.</summary>
+    public void CopyBackupToExternal()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            if (OffsiteBackup.FindLatest(_settings.BackupFolder) is null)
+            {
+                _dialogs.Info("Belum ada file backup. Jalankan Backup Sekarang terlebih dahulu.", "Salin Backup ke USB");
+                return;
+            }
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder di USB atau komputer lain" };
+            if (dialog.ShowDialog() != true) return;
+            var target = dialog.FolderName;
+            var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Salin Backup",
+                (progress, _) =>
+                {
+                    progress.Report(new OperationProgress("Menyalin dan memverifikasi backup..."));
+                    return OffsiteBackup.CopyLatest(_settings, target);
+                }, allowCancellation: false);
+            var message = "Backup disalin dan diverifikasi:\n" + result.TargetFile +
+                "\n\nSimpan USB di tempat aman. File backup.key tidak ikut disalin; simpan terpisah (Ekspor Kunci Backup).";
+            if (result.SameDriveAsData)
+                message += "\n\nPERHATIAN: lokasi ini satu drive dengan data HeePOS, jadi belum aman dari kerusakan disk.";
+            _dialogs.Info(message, "Salin Backup ke USB");
+            OnPropertyChanged(nameof(OffsiteStatus));
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Salin Backup ke USB"); }
+    }
+
     public string BackupRetentionDays { get => _backupRetentionDays; set => Set(ref _backupRetentionDays, value); }
 
     public string ReceiptLogoPath
@@ -324,6 +360,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         BackupRetentionEnabled = _settings.BackupRetentionEnabled;
         AutoEncryptLegacy = !bool.TryParse(_settings.Get("backup.auto_encrypt_legacy", "true"), out var autoLegacy) || autoLegacy;
         BackupRetentionDays = _settings.BackupRetentionDays.ToString();
+        OffsiteDays = OffsiteBackup.ReminderDays(_settings).ToString();
         ReceiptLogoPath = _settings.ReceiptLogoPath;
         CashEnabled = _settings.CashEnabled;
         QrisEnabled = _settings.QrisEnabled;
@@ -652,7 +689,9 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         if (!long.TryParse(BackupIntervalMinutes, out var interval) ||
             interval is < BackupSchedule.MinIntervalMinutes or > BackupSchedule.MaxIntervalMinutes)
             throw new InvalidOperationException("Interval backup harus 15 sampai 1440 menit.");
-        _settings.SetMany([("backup.folder", BackupFolder.Trim()), ("backup.interval_minutes", interval), ("backup.quota_gb", quota),
+        if (!int.TryParse(OffsiteDays, out var offsiteDays) || offsiteDays is < 0 or > 365)
+            throw new InvalidOperationException("Pengingat salin backup harus 0 (nonaktif) sampai 365 hari.");
+        _settings.SetMany([("backup.offsite_days", offsiteDays), ("backup.folder", BackupFolder.Trim()), ("backup.interval_minutes", interval), ("backup.quota_gb", quota),
             ("backup.retention_enabled", BackupRetentionEnabled), ("backup.retention_days", days),
             ("backup.auto_encrypt_legacy", AutoEncryptLegacy)],
             "Pengaturan backup diperbarui");

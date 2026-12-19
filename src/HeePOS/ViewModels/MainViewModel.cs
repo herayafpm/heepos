@@ -164,6 +164,24 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex) { AppLog.Warning("security", "Pengingat ekspor kunci backup gagal: " + ex.Message); }
     }
 
+    /// <summary>Reminds the owner to copy the newest backup to a USB drive when none was made recently.</summary>
+    public void PromptOffsiteBackup()
+    {
+        try
+        {
+            if (!OperatorSession.IsOwner || !OffsiteBackup.IsDue(_settings, DateTime.Now)) return;
+            var last = OffsiteBackup.LastCopy(_settings);
+            var age = last is null ? "belum pernah" : $"terakhir {(DateTime.Now - last.Value).Days} hari lalu";
+            var answer = System.Windows.MessageBox.Show(Owner!,
+                $"Backup {age} disalin ke USB atau komputer lain.\n\nBackup di komputer yang sama ikut hilang jika disk rusak, " +
+                "terbakar, atau dicuri. Salin sekarang?\n\nPilih Tidak untuk diingatkan lagi besok.",
+                "Pengingat Backup", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+            if (answer == System.Windows.MessageBoxResult.Yes) Settings.CopyBackupToExternal();
+            else OffsiteBackup.Snooze(_settings, DateTime.Now);
+        }
+        catch (Exception ex) { AppLog.Warning("backup", "Pengingat salin backup gagal: " + ex.Message); }
+    }
+
     private bool RequireOwnerAccess()
     {
         if (!OperatorSession.IsOwner)
