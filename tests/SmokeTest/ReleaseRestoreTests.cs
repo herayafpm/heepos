@@ -52,6 +52,8 @@ internal static class ReleaseRestoreTests
             Candidate(Path.Combine(fixtures, "valid-v4.db"), Path.Combine(fixtures, "double-shift-v4.db"),
                 "INSERT INTO cash_shifts(opened_at,opened_by,opening_cash,status) VALUES('2026-11-10','QA second',50000,'Open');");
             File.WriteAllText(Path.Combine(fixtures, "not-sqlite.db"), "Synthetic invalid backup, not a database.");
+            // Kunci sintetis ikut fixture: fixture terenkripsi hanya bisa dibuka di akun lain dengan /RESTOREKEY.
+            File.Copy(Path.Combine(data, "backup.key"), Path.Combine(fixtures, "backup.key"));
             var hashes = Directory.GetFiles(fixtures).ToDictionary(path => Path.GetFileName(path), Hash);
             File.WriteAllText(Path.Combine(fixtures, "fixtures.json"), JsonSerializer.Serialize(new
             {
