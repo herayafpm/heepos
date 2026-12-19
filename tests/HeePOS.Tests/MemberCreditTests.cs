@@ -76,7 +76,7 @@ public sealed class MemberCreditTests
     }
 
     [Fact]
-    public void Kasbon_requires_member_with_limit_and_cannot_be_mixed()
+    public void Kasbon_requires_member_with_limit_and_requires_member()
     {
         var p = NewProduct(); var noLimit = NewMember(0);
         Assert.Throws<InvalidOperationException>(() => _sales.CreateSale(KasbonSale(p, noLimit)));
@@ -85,9 +85,6 @@ public sealed class MemberCreditTests
         var anon = KasbonSale(p, m); anon.MemberId = null; anon.MemberName = "";
         Assert.Throws<InvalidOperationException>(() => _sales.CreateSale(anon));
 
-        var mixed = KasbonSale(p, m, 2);
-        mixed.Payments = [new SalePayment { Method = "Kasbon", Amount = 3_000 }, new SalePayment { Method = "QRIS", Amount = 3_000 }];
-        Assert.Throws<InvalidOperationException>(() => _sales.CreateSale(mixed));
         Assert.Equal(0, _credit.GetBalance(m.Id));
     }
 
@@ -165,10 +162,53 @@ public sealed class MemberCreditTests
     }
 
     [Fact]
-    public void Settlement_accepts_only_a_full_single_kasbon_payment()
+    public void Settlement_allows_one_partial_kasbon_line_but_not_more_than_total()
     {
         Assert.Equal(0, PaymentSettlement.CalculateChange(5_000, [new SalePayment { Method = "Kasbon", Amount = 5_000 }]));
+        Assert.Equal(0, PaymentSettlement.CalculateChange(5_000, [new SalePayment { Method = "Kasbon", Amount = 2_000 }, new SalePayment { Method = "Tunai", Amount = 3_000 }]));
         Assert.Throws<InvalidOperationException>(() => PaymentSettlement.CalculateChange(5_000, [new SalePayment { Method = "Kasbon", Amount = 6_000 }]));
-        Assert.Throws<InvalidOperationException>(() => PaymentSettlement.CalculateChange(5_000, [new SalePayment { Method = "Kasbon", Amount = 2_000 }, new SalePayment { Method = "Tunai", Amount = 3_000 }]));
+        Assert.Throws<InvalidOperationException>(() => PaymentSettlement.CalculateChange(5_000, [new SalePayment { Method = "Kasbon", Amount = 2_000 }, new SalePayment { Method = "Kasbon", Amount = 3_000 }]));
+        // Kembalian hanya dari tunai, bukan dari kasbon.
+        Assert.Throws<InvalidOperationException>(() => PaymentSettlement.CalculateChange(5_000, [new SalePayment { Method = "Kasbon", Amount = 4_000 }, new SalePayment { Method = "QRIS", Amount = 2_000 }]));
+    }
+
+    private Sale SplitSale(Product p, Member m, int qty, long kasbon, long cash)
+    {
+        var s = KasbonSale(p, m, qty);
+        s.Payments = [new SalePayment { Method = "Kasbon", Amount = kasbon }, new SalePayment { Method = "Tunai", Amount = cash }];
+        return s;
+    }
+
+    [Fact]
+    public void Split_sale_charges_only_the_kasbon_portion_and_enforces_limit()
+    {
+        EnsureShift();
+        var m = NewMember(5_000); var p = NewProduct();
+        _sales.CreateSale(SplitSale(p, m, 2, 4_000, 2_000));
+        Assert.Equal(4_000, _credit.GetBalance(m.Id));
+        Assert.Throws<InvalidOperationException>(() => _sales.CreateSale(SplitSale(p, m, 2, 3_000, 3_000))); // 7.000 > 5.000
+        Assert.Equal(4_000, _credit.GetBalance(m.Id));
+    }
+
+    [Fact]
+    public void Split_sale_void_and_return_reverse_the_right_amounts()
+    {
+        EnsureShift();
+        var m = NewMember(20_000); var p = NewProduct();
+        // total 9.000: kasbon 6.000 + tunai 3.000
+        var sale = _sales.CreateSale(SplitSale(p, m, 3, 6_000, 3_000));
+        // retur 1 pcs (3.000) -> kembali ke tunai, utang tetap
+        var r1 = _sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, true, "r1");
+        Assert.Equal(3_000, r1.CashRefund);
+        Assert.Equal(6_000, _credit.GetBalance(m.Id));
+        // retur 1 pcs lagi -> sepenuhnya mengurangi utang
+        var r2 = _sales.CreateReturn(sale.Id, new Dictionary<long, long> { [sale.Items[0].Id] = 1 }, true, "r2");
+        Assert.Equal(0, r2.CashRefund);
+        Assert.Equal(3_000, _credit.GetBalance(m.Id));
+
+        var other = _sales.CreateSale(SplitSale(p, m, 3, 6_000, 3_000));
+        Assert.Equal(9_000, _credit.GetBalance(m.Id));
+        _sales.VoidSale(other.Id, "batal");
+        Assert.Equal(3_000, _credit.GetBalance(m.Id));
     }
 }

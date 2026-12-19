@@ -865,7 +865,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        var dialog = new Views.SplitPaymentDialog(Total, _settings)
+        var dialog = new Views.SplitPaymentDialog(Total, _settings, SelectedMember)
         {
             Owner = System.Windows.Application.Current.MainWindow
         };

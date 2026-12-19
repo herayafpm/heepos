@@ -224,7 +224,7 @@ public sealed class SaleRepository
         if (sale.Payments.Any(p => p.Method == "Kasbon"))
         {
             if (!sale.MemberId.HasValue) throw new InvalidOperationException("Kasbon memerlukan member pelanggan.");
-            MemberCreditRepository.Charge(conn, tx, sale.MemberId.Value, saleId, sale.Total);
+            MemberCreditRepository.Charge(conn, tx, sale.MemberId.Value, saleId, sale.Payments.Where(p => p.Method == "Kasbon").Sum(p => p.Amount));
         }
 
         if (cashToDrawer > 0)
@@ -371,8 +371,8 @@ public sealed class SaleRepository
                 CashDrawerRepository.AddMovement(conn, tx, shiftId.Value, "refund",
                     -Math.Min(cash, sale.Total), "Void " + sale.Number, Db.Iso(DateTime.Now));
         }
-        if (sale.MemberId.HasValue && IsKasbonSale(conn, tx, saleId))
-            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, sale.Total, "Pembatalan", "Void " + sale.Number);
+        if (sale.MemberId.HasValue)
+            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, KasbonPaid(conn, tx, saleId), "Pembatalan", "Void " + sale.Number);
         if (sale.MemberId.HasValue)
         {
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
@@ -518,8 +518,14 @@ public sealed class SaleRepository
         if (sale.MemberId.HasValue)
             MemberRepository.ReverseReturnBenefits(conn, tx, sale, quantitiesBySaleItemId, previousRefund + refund);
 
-        if (sale.MemberId.HasValue && refund > 0 && IsKasbonSale(conn, tx, saleId))
-            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, refund, "Retur", "Retur " + sale.Number);
+        if (sale.MemberId.HasValue && refund > 0)
+        {
+            // Retur dikembalikan dulu ke tunai, sisanya mengurangi utang kasbon (bagian QRIS/transfer manual).
+            var kasbonPaid = KasbonPaid(conn, tx, saleId);
+            long Credited(long cumulative) => Math.Clamp(cumulative - netCash, 0, kasbonPaid);
+            var reduce = Credited(previousRefund + refund) - Credited(previousRefund);
+            MemberCreditRepository.Reverse(conn, tx, sale.MemberId.Value, saleId, reduce, "Retur", "Retur " + sale.Number);
+        }
 
         var returnShift = CashDrawerRepository.GetOpenShiftId(conn, tx);
         if (returnShift.HasValue && refund > 0)
@@ -599,13 +605,13 @@ public sealed class SaleRepository
         return (long)(cmd.ExecuteScalar() ?? 0L);
     }
 
-    private static bool IsKasbonSale(SqliteConnection conn, SqliteTransaction tx, long saleId)
+    private static long KasbonPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT COUNT(*) FROM sale_payments WHERE sale_id=$id AND method='Kasbon'";
+        cmd.CommandText = "SELECT COALESCE(SUM(amount),0) FROM sale_payments WHERE sale_id=$id AND method='Kasbon'";
         cmd.AddParam("$id", saleId);
-        return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+        return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
     private static long CashPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)

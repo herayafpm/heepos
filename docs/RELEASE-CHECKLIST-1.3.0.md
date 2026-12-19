@@ -61,3 +61,4 @@ Status: validasi otomatis lulus; validasi perangkat dan paket installer belum.
 - [ ] Kasbon: **Terima Kasbon** Tunai (butuh shift terbuka; muncul sebagai "Pembayaran Kasbon" di Kas) dan Transfer (wajib referensi); nominal melebihi utang ditolak.
 - [ ] Kasbon: void transaksi kasbon dan retur sebagian menurunkan utang; **Riwayat Kasbon** dan laporan **Piutang Kasbon** cocok dengan saldo; struk mencantumkan metode Kasbon.
 - [ ] Upgrade database skema 12 → 13 di VM: data lama utuh, kolom **Utang Kasbon** di Member bernilai 0.
+- [ ] Kasbon bayar terpisah: member berbatas, Bayar Terpisah → isi Kasbon + Tunai; kolom Kasbon hanya muncul untuk member berbatas; kasbon melebihi sisa batas ditolak; utang bertambah sebesar porsi kasbon saja.

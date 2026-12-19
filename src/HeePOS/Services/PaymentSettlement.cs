@@ -11,8 +11,9 @@ public static class PaymentSettlement
         if (payments.Count == 0 || payments.Any(p =>
                 p.Amount <= 0 || p.Method is not ("Tunai" or "QRIS" or "Transfer" or "Kasbon")))
             throw new InvalidOperationException("Metode atau nominal pembayaran tidak valid.");
-        if (payments.Any(p => p.Method == "Kasbon") && (payments.Count != 1 || payments.First().Amount != total))
-            throw new InvalidOperationException("Kasbon harus melunasi seluruh total transaksi dan tidak dapat digabung metode lain.");
+        var kasbon = payments.Where(p => p.Method == "Kasbon").ToList();
+        if (kasbon.Count > 1 || kasbon.Any(p => p.Amount > total))
+            throw new InvalidOperationException("Kasbon hanya satu baris dan tidak boleh melebihi total transaksi.");
 
         var paid = payments.Sum(p => p.Amount);
         if (paid < total)

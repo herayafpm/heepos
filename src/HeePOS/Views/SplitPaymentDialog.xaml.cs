@@ -9,8 +9,9 @@ namespace HeePOS.Views;
 public partial class SplitPaymentDialog : Window
 {
     private readonly long _total;
+    private readonly long _kasbonAvailable;
 
-    public SplitPaymentDialog(long total, SettingsRepository settings)
+    public SplitPaymentDialog(long total, SettingsRepository settings, Member? member = null)
     {
         InitializeComponent();
         _total = total;
@@ -19,6 +20,12 @@ public partial class SplitPaymentDialog : Window
         TotalText.Text = "Total transaksi: " + Money.Format(total);
         CashPanel.Visibility = settings.CashEnabled ? Visibility.Visible : Visibility.Collapsed;
         QrisPanel.Visibility = settings.QrisEnabled ? Visibility.Visible : Visibility.Collapsed;
+        if (member is { IsActive: true, CreditLimit: > 0 })
+        {
+            KasbonPanel.Visibility = Visibility.Visible;
+            KasbonLabel.Text = $"Kasbon {member.Name} (sisa batas {Money.Format(member.CreditAvailable)})";
+            _kasbonAvailable = member.CreditAvailable;
+        }
         TransferPanel.Visibility = settings.TransferEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         if (settings.CashEnabled) CashBox.Text = total.ToString("N0");
@@ -41,7 +48,7 @@ public partial class SplitPaymentDialog : Window
 
     private void UpdateSummary()
     {
-        var paid = Math.Min(long.MaxValue, (decimal)Parse(CashBox) + Parse(QrisBox) + Parse(TransferBox));
+        var paid = Math.Min(long.MaxValue, (decimal)Parse(CashBox) + Parse(QrisBox) + Parse(TransferBox) + (KasbonPanel.IsVisible ? Parse(KasbonBox) : 0));
         PaidText.Text = Money.Format((long)paid);
         ChangeText.Text = Money.Format((long)Math.Max(0, paid - _total));
     }
@@ -50,10 +57,16 @@ public partial class SplitPaymentDialog : Window
     {
         ErrorText.Text = "";
         Payments.Clear();
-        foreach (var box in new[] { CashBox, QrisBox, TransferBox })
+        foreach (var box in new[] { CashBox, QrisBox, TransferBox, KasbonBox })
             if (box.IsVisible && !string.IsNullOrWhiteSpace(box.Text) && (!Money.TryParse(box.Text, out var amount) || amount < 0))
             { ErrorText.Text = "Nominal pembayaran tidak valid."; return; }
         AddIfVisible(CashPanel, CashBox, "Tunai", "Tunai");
+        if (KasbonPanel.Visibility == Visibility.Visible && Parse(KasbonBox) > _kasbonAvailable)
+        {
+            ErrorText.Text = $"Kasbon melebihi sisa batas {Money.Format(_kasbonAvailable)}.";
+            return;
+        }
+        AddIfVisible(KasbonPanel, KasbonBox, "Kasbon", "Kasbon");
         AddIfVisible(QrisPanel, QrisBox, "QRIS", "QRIS (dikonfirmasi manual)");
         if (TransferPanel.Visibility == Visibility.Visible && Parse(TransferBox) > 0 && AccountBox.SelectedItem is not PaymentAccount)
         {
