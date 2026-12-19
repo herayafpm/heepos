@@ -65,6 +65,7 @@ public sealed class MemberCreditTests
         var m = NewMember(10_000); var p = NewProduct();
         var sale1 = _sales.CreateSale(KasbonSale(p, m, 2));
         Assert.Equal(6_000, sale1.CreditBalanceAfter);
+        Assert.Equal(6_000, _sales.GetSale(sale1.Id)!.CreditBalanceAfter); // cetak ulang konsisten
         var after = _members.GetById(m.Id)!;
         Assert.Equal(6_000, after.CreditBalance);
         Assert.Equal(4_000, after.CreditAvailable);

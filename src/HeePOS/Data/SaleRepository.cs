@@ -317,6 +317,18 @@ public sealed class SaleRepository
             }
         }
 
+        // Cetak ulang struk kasbon: saldo utang member tepat setelah transaksi ini.
+        if (sale.MemberId.HasValue && sale.Payments.Any(p => p.Method == "Kasbon"))
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT COALESCE(SUM(amount),0) FROM member_credit_entries
+                WHERE member_id=$member AND id <= (SELECT MIN(id) FROM member_credit_entries WHERE sale_id=$id AND kind='Kasbon')
+                """;
+            cmd.AddParam("$member", sale.MemberId.Value); cmd.AddParam("$id", id);
+            sale.CreditBalanceAfter = Convert.ToInt64(cmd.ExecuteScalar());
+        }
+
         return sale;
     }
 
