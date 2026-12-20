@@ -27,6 +27,7 @@ Checklist validasi: [RELEASE-CHECKLIST-1.4.0.md](RELEASE-CHECKLIST-1.4.0.md).
 - Build solusi Release `-warnaserror`: 0 warning, 0 error.
 - 259 tes xUnit lulus di Windows (20 Desember 2026).
 - 602 pemeriksaan smoke lulus di Windows.
+- `tests/InstallerTest.ps1` di Windows Sandbox: 0 gagal, termasuk upgrade dari 1.3.0 dengan data uji.
 
 ## Belum diuji
 
