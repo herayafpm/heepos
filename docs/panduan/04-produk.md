@@ -42,7 +42,7 @@ Dari **Ubah Produk → Kelola satuan dan barcode tambahan**, buat misalnya "dus 
 
 ## Harga grosir dan promo
 
-Buka menu **Grosir & Promo** (khusus pemilik). Atur per satuan: jumlah minimum, rentang tanggal, dan opsi khusus member. Bila beberapa aturan cocok, dipakai yang termurah; potongan tidak dijumlahkan.
+Buka menu **Grosir & Promo** (Pemilik dan Admin). Atur per satuan: jumlah minimum, rentang tanggal, dan opsi khusus member. Bila beberapa aturan cocok, dipakai yang termurah; potongan tidak dijumlahkan.
 
 ![Harga grosir](../images/produk-harga-grosir.png)
 

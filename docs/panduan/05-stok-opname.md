@@ -18,13 +18,15 @@ Pilih barang → **Kelola Stok** → **Stok Masuk**. Isi jumlah, harga beli per 
 
 ### Terima barang (scan gudang)
 
-Untuk barang datang dalam jumlah banyak: halaman Stok → **Terima Barang (Scan)**. Hanya Pemilik.
+Untuk barang datang dalam jumlah banyak: halaman Stok → **Terima Barang (Scan)**. Untuk Pemilik dan Admin.
 
 1. Daftarkan dulu barcode kemasan (pack/dus) beserta isinya di **Produk → Satuan** ([Produk](04-produk.md)).
 2. Isi pemasok (opsional), lalu scan barcode kemasan. Scan ulang menambah jumlahnya; 1 dus isi 40 langsung dihitung 40 pcs.
 3. Periksa **Jumlah** dan **Harga beli/satuan** (harga per kemasan yang di-scan); keduanya bisa diubah di tabel.
 4. Untuk barang berkedaluwarsa, pilih tanggalnya **sebelum** scan.
 5. Klik **Simpan penerimaan**. Semua baris tersimpan sekaligus, atau tidak sama sekali bila ada yang gagal.
+
+![Terima barang dengan scan](../images/stok-terima-scan.png)
 
 Harga beli per kemasan dibagi ke satuan dasar (dibulatkan ke rupiah) dan dihitung ke modal rata-rata.
 

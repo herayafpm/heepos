@@ -12,6 +12,9 @@
 - **Cari nama**: ketik di kolom **SCAN BARCODE / CARI BARANG**, tekan panah bawah, pilih, lalu Enter atau klik **Tambah**.
 - **Tombol cepat**: barang tanpa barcode (es batu, telur, gorengan) bisa dipasang sebagai tombol di bawah kolom scan; klik untuk menambah satu. Tombol muncul setelah produk [ditandai favorit](04-produk.md#menambah-dan-mengubah-produk).
 - **Cek harga** (`F3`): lihat harga, stok, satuan lain, dan harga grosir tanpa memasukkan barang ke keranjang. Scan atau ketik barcode/nama, lalu Enter.
+
+  ![Cek harga](../images/kasir-cek-harga.png)
+
 - **Jasa** (fotokopi, ongkir, pulsa manual) dimasukkan seperti barang biasa dan tidak mengurangi stok.
 - Ubah jumlah dengan **＋** dan **−**. Buang dengan **Hapus**, atau **Kosongkan** untuk semua.
 - **Ubah satuan** mengganti misalnya pcs ke dus (bila produk punya [satuan tambahan](04-produk.md#satuan-tambahan)). Barang timbangan tidak bisa diubah satuannya.
@@ -68,6 +71,8 @@ Bila [pembulatan tunai](11-pengaturan.md#bayar) aktif, total pembayaran **Tunai*
 ## Layar pelanggan
 
 Bila [diaktifkan](11-pengaturan.md#bayar) dan komputer tersambung ke monitor kedua (mode **Extend** di Windows), monitor itu menampilkan nama toko, daftar belanja, total, dan QRIS. Layar muncul saat halaman Kasir dibuka dan tetap tampil saat Anda berpindah halaman. Tanpa monitor kedua tidak ada yang tampil.
+
+![Layar pelanggan](../images/kasir-layar-pelanggan.png)
 
 ## Bayar Terpisah
 

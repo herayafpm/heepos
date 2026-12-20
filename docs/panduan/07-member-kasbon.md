@@ -28,12 +28,12 @@ Semua tombol kasbon ada di jendela **Kelola Member**.
 
 | Langkah | Tombol | Catatan |
 | --- | --- | --- |
-| 1. Izinkan kasbon | **Batas Kasbon** | Khusus pemilik. Isi 0 untuk menutup |
+| 1. Izinkan kasbon | **Batas Kasbon** | Pemilik atau Admin. Isi 0 untuk menutup |
 | 2. Jual secara kasbon | di [Kasir](03-kasir.md#pembayaran) | Tidak boleh melewati batas |
 | 3. Terima pembayaran | **Terima Kasbon** | Tunai masuk ke laci shift yang terbuka |
 | 4. Lihat catatan | **Riwayat Kasbon** | 100 transaksi terbaru |
 | 5. Tagih | **Ingatkan via WA** | Pesan pengingat ke nomor member |
-| 6. Perbaiki salah catat | **Koreksi Kasbon** | Khusus pemilik, alasan wajib; angka negatif mengurangi |
+| 6. Perbaiki salah catat | **Koreksi Kasbon** | Pemilik atau Admin, alasan wajib; angka negatif mengurangi |
 
 Saldo positif berarti pelanggan masih berutang; negatif berarti kelebihan bayar.
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | "Buka shift kas di menu Kas sebelum menerima pembayaran tunai." | [Buka Kas](08-kas.md) |
 | "Masuk sebagai pemilik terlebih dahulu." | Ganti operator ke akun Pemilik |
-| "Diskon manual hanya dapat diberikan pemilik." | Minta pemilik yang memberikan |
+| "Diskon manual hanya dapat diberikan pemilik." | Minta Pemilik atau Admin yang memberikan |
 | Tidak bisa ganti operator | Selesaikan, simpan, atau kosongkan keranjang dulu |
 | Scanner tidak memasukkan barang | Tekan `F2`; pastikan scanner bekerja sebagai keyboard (coba di Notepad) dan mengirim Enter |
 | Kasbon ditolak | Pilih member aktif dan cek batas kasbonnya |
@@ -30,8 +30,8 @@ Sertakan versi aplikasi (**Pengaturan → Tentang**), langkah yang dilakukan, pe
 
 ## Lupa akun Pemilik
 
-Bila masih ada akun Pemilik lain, masuk dengan akun itu dan ganti kata sandinya di **Pengaturan → Keamanan → Kelola Akun**.
+Akun Pemilik hanya satu, dan Admin tidak dapat mengubah kata sandinya.
 
-Bila tidak ada, jalankan installer lagi dan centang **Mulai dengan data bersih**. Aplikasi mulai kosong dan meminta akun Pemilik baru. **Semua akun, produk, dan transaksi tidak lagi tampil.** Data lama tidak dihapus: tersimpan di `%LocalAppData%\HeePOS-cadangan-<tanggal>`. Simpan folder itu bila datanya masih dibutuhkan.
+Bila kata sandinya lupa, jalankan installer lagi dan centang **Mulai dengan data bersih**. Aplikasi mulai kosong dan meminta akun Pemilik baru. **Semua akun, produk, dan transaksi tidak lagi tampil.** Data lama tidak dihapus: tersimpan di `%LocalAppData%\HeePOS-cadangan-<tanggal>`. Simpan folder itu bila datanya masih dibutuhkan.
 
 Memulihkan backup lama akan mengembalikan juga akun lama beserta kata sandinya.

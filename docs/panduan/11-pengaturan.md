@@ -52,6 +52,8 @@ Aplikasi mengganti nominal pada QRIS Anda dan **tidak memeriksa pembayaran**: ka
 
 Klik kolom tombol di samping nama aksi, tekan tombol baru, lalu **Simpan shortcut**. Yang bisa dipakai: `F1`–`F12`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, atau `Ctrl`/`Alt` + huruf/angka. Satu tombol hanya untuk satu aksi. **Isi dengan bawaan** mengembalikan `F2`, `F3`, `F4`, `F6`, `F9`, `Delete` (tetap perlu disimpan). `Esc` dan `Enter` tidak bisa diubah.
 
+![Shortcut](../images/pengaturan-shortcut.png)
+
 ## Data
 
 ![Data](../images/pengaturan-data.png)

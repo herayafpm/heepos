@@ -27,6 +27,8 @@ Di bawahnya ada rincian harian, metode pembayaran, dan produk terlaris.
 | **Per Jam** | Jumlah transaksi dan nilai tiap jam, untuk melihat jam ramai |
 | **Per Hari** | Jumlah transaksi dan nilai tiap hari dalam seminggu |
 
+![Produk terlaris](../images/laporan-terlaris.png)
+
 ![Laba per produk](../images/laporan-margin.png)
 
 ![Piutang kasbon](../images/laporan-kasbon.png)
