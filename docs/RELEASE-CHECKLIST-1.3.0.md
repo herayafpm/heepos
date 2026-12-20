@@ -36,7 +36,7 @@ Status: validasi otomatis dan uji installer di Windows Sandbox lulus; validasi p
 - [ ] Authenticode produksi untuk aplikasi, helper restore, dan installer; uji SmartScreen/SAC.
 - [ ] Buat `update.json.sig` (`tools/SignUpdate.ps1`) dan uji update end-to-end.
 - [ ] Re-run CI GitHub.
-- [ ] Tag/release GitHub + lampiran installer dan checksum.
+- [x] Tag/release GitHub `v1.3.0` (pre-release) + installer dan checksum.
 
 ## Catatan
 
