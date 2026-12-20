@@ -81,6 +81,14 @@ en.BackupMissing=The backup file was not found.
 en.KeyMissing=The backup key file was not found.
 en.ConfirmReplace=Existing store data will be backed up and then replaced with the data from the backup file. Continue?
 en.UnknownError=An unknown error occurred.
+en.CleanPageTitle=Clean Data
+en.CleanPageSubtitle=Start over with an empty store?
+en.CleanPageBody=Use this only if you want to start from scratch, for example after losing the owner account. All accounts, products, and transactions will be gone from the app.%n%nThe old data is not deleted: its folder is renamed to HeePOS-cadangan-<date> next to the data folder. Leave unchecked for a normal install or update.
+en.CleanCheck=Start with clean data
+en.ConfirmClean=The app will start empty: accounts, products, and transactions will no longer appear. The old data is kept in a backup folder. Continue?
+en.CleanWithRestore=Choose either clean data or restoring a backup, not both.
+en.CleanFailed=The old data folder could not be moved. Close HeePOS and any window showing that folder, then try again.%n%n%1
+en.CleanDone=Old data moved to: %1
 en.RestoreFailedLog=Restore failed: %1
 en.RestoreFailedBox=Data restore failed: %1%n%nExisting data (if any) is unchanged unless the process had already reached the file replacement step. Check the data folder for a backup copy before trying again.
 en.RestoreFailed=Data restore failed: %1
@@ -120,6 +128,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:RunApp,{#MyAppName}}"; Flag
 var
   RestorePage: TInputFileWizardPage;
   KeyPage: TInputFileWizardPage;
+  CleanPage: TInputOptionWizardPage;
   RestoreError: String;
   RestoreEngineExtracted: Boolean;
 
@@ -180,6 +189,28 @@ begin
     Result := Trim(ExpandConstant('{param:RESTOREKEY|}'));
 end;
 
+// Sengaja halaman tersendiri, bukan [Tasks]: pilihan Tasks diingat saat pembaruan berikutnya.
+function CleanRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:CLEANDATA|0}') = '1';
+  if (CleanPage <> nil) and CleanPage.Values[0] then Result := True;
+end;
+
+// Data lama hanya diganti nama, tidak dihapus. Folder MinimarketPos ikut dipindah
+// karena aplikasi menyalin ulang datanya bila folder HeePOS kosong.
+function MoveDataAside(const Folder: String): String;
+var
+  Target: String;
+begin
+  Result := '';
+  if not DirExists(Folder) then Exit;
+  Target := Folder + '-cadangan-' + GetDateTimeString('yyyymmdd-hhnnss', #0, #0);
+  if RenameFile(Folder, Target) then
+    Log(FmtMessage(CustomMessage('CleanDone'), [Target]))
+  else
+    Result := FmtMessage(CustomMessage('CleanFailed'), [Folder]);
+end;
+
 procedure DoRestore;
 var
   SourceFile: String;
@@ -202,6 +233,19 @@ begin
   RestoreError := '';
   SourceFile := GetRestoreFile;
   KeyFile := GetRestoreKey;
+  if CleanRequested then
+  begin
+    if SourceFile <> '' then
+    begin
+      Result := CustomMessage('CleanWithRestore');
+      Exit;
+    end;
+    // Di sini, bukan di ssInstall: pesan yang dikembalikan membatalkan pemasangan.
+    Result := MoveDataAside(ExpandConstant('{localappdata}\HeePOS'));
+    if Result = '' then
+      Result := MoveDataAside(ExpandConstant('{localappdata}\MinimarketPos'));
+    Exit;
+  end;
   if SourceFile = '' then Exit;
   try
     if not RunRestoreEngine('validate', SourceFile, KeyFile) then Result := RestoreError;
@@ -224,6 +268,13 @@ begin
     CustomMessage('KeyPageSubtitle'),
     CustomMessage('KeyPageBody'));
   KeyPage.Add(CustomMessage('KeyFileLabel'), CustomMessage('KeyFileFilter'), 'backup.key');
+
+  CleanPage := CreateInputOptionPage(KeyPage.ID,
+    CustomMessage('CleanPageTitle'),
+    CustomMessage('CleanPageSubtitle'),
+    CustomMessage('CleanPageBody'), False, False);
+  CleanPage.Add(CustomMessage('CleanCheck'));
+  CleanPage.Values[0] := False;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -233,6 +284,19 @@ var
 begin
   Result := True;
   if RestorePage = nil then Exit;
+
+  if (CleanPage <> nil) and (CurPageID = CleanPage.ID) then
+  begin
+    if not CleanPage.Values[0] then Exit;
+    if GetRestoreFile <> '' then
+    begin
+      if not WizardSilent then MsgBox(CustomMessage('CleanWithRestore'), mbError, MB_OK);
+      Result := False;
+    end
+    else if not WizardSilent then
+      Result := MsgBox(CustomMessage('ConfirmClean'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Exit;
+  end;
 
   if CurPageID = RestorePage.ID then
   begin

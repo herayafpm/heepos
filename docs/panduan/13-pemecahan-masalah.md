@@ -27,3 +27,11 @@ Installer belum ditandatangani. Untuk peringatan "Windows melindungi PC Anda", i
 ## Meminta bantuan
 
 Sertakan versi aplikasi (**Pengaturan → Tentang**), langkah yang dilakukan, pesan yang muncul, dan berkas log dari **Pengaturan → Data → Buka Folder Log**. **Jangan** mengirim `backup.key`, PIN, atau kata sandi.
+
+## Lupa akun Pemilik
+
+Bila masih ada akun Pemilik lain, masuk dengan akun itu dan ganti kata sandinya lewat **Kelola Akun**.
+
+Bila tidak ada, jalankan installer lagi dan centang **Mulai dengan data bersih**. Aplikasi mulai kosong dan meminta akun Pemilik baru. **Semua akun, produk, dan transaksi tidak lagi tampil.** Data lama tidak dihapus: tersimpan di `%LocalAppData%\HeePOS-cadangan-<tanggal>`. Simpan folder itu bila datanya masih dibutuhkan.
+
+Memulihkan backup lama akan mengembalikan juga akun lama beserta kata sandinya.
