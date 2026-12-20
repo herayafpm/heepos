@@ -56,6 +56,8 @@ QRIS (perlu [diunggah dulu](11-pengaturan.md#qris)):
 
 ![Bayar QRIS](../images/kasir-qris.png)
 
+*QR pada gambar adalah contoh palsu, tidak bisa dipakai membayar.*
+
 Transfer bank:
 
 ![Bayar transfer](../images/kasir-transfer.png)

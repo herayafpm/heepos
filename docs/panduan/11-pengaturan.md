@@ -46,6 +46,8 @@ Klik **Simpan Metode Pembayaran** setelah mengubahnya.
 
 ![QRIS](../images/pengaturan-qris.png)
 
+*QR pada gambar adalah contoh palsu, tidak bisa dipakai membayar.*
+
 Aplikasi mengganti nominal pada QRIS Anda dan **tidak memeriksa pembayaran**: kasir selalu mengonfirmasi manual. QRIS statis paling aman; tidak semua penyedia dijamin menerima QR yang nominalnya diubah. Bila ditolak, pakai QRIS asli dan minta pelanggan mengetik nominal.
 
 ## Shortcut

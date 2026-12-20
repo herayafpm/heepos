@@ -98,8 +98,8 @@ public sealed class DialogService
         if(OperatorSession.IsManager) return RequireManager() ? OperatorSession.BeginApproval(action,OperatorSession.Current?.Name ?? "Pemilik lokal") : null;
         var d=new TradingDialog("Persetujuan pemilik / admin",560,460){Owner=Owner};
         d.Hint(subject + "\nIdentitas kasir tetap digunakan. Persetujuan hanya untuk tindakan ini.");
-        var user=d.Field("Username pemilik atau admin",new System.Windows.Controls.TextBox{MaxLength=50});
-        var password=d.Field("Kata sandi",new System.Windows.Controls.PasswordBox());
+        var user=d.Field("Username pemilik atau admin",new HintBox { Hint = "Username pemilik atau admin", MaxLength=50 });
+        var password=d.Field("Kata sandi",HintPassword.Create("Kata sandi"));
         d.Action("Setujui",()=>{
             if(!OperatorSession.Approve(user.Text,password.Password)) throw new InvalidOperationException("Akun pemilik/admin atau kata sandi tidak valid.");
             d.DialogResult=true;

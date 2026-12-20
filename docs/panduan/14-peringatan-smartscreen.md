@@ -13,7 +13,7 @@ Teks tombol di bawah dapat sedikit berbeda, tergantung versi dan bahasa Windows.
 3. Ketik perintah berikut, lalu tekan Enter:
 
    ```powershell
-   Get-FileHash .\HeePOS-Setup-1.5.0.exe
+   Get-FileHash .\HeePOS-Setup-1.5.1.exe
    ```
 
 4. Cocokkan kode **Hash** dengan kode SHA256 di halaman rilis atau file `SHA256SUMS.txt`. Huruf besar atau kecil tidak berpengaruh.
@@ -35,7 +35,7 @@ Bila kodenya **berbeda**, jangan jalankan file itu. Hapus, lalu unduh ulang.
 Kotak biru ini (*Windows protected your PC*) muncul saat installer dijalankan.
 
 1. Klik **Info selengkapnya** (*More info*).
-2. Pastikan **Aplikasi** berisi `HeePOS-Setup-1.5.0.exe`. **Penerbit** tertulis tidak dikenal; ini wajar karena belum ditandatangani.
+2. Pastikan **Aplikasi** berisi `HeePOS-Setup-1.5.1.exe`. **Penerbit** tertulis tidak dikenal; ini wajar karena belum ditandatangani.
 3. Klik **Tetap jalankan** (*Run anyway*).
 
 Pemasangan lalu berjalan seperti biasa. Lanjutkan ke [Instalasi](01-instalasi.md#memasang-aplikasi).
