@@ -44,7 +44,7 @@ public partial class StockAdjustDialog : Window
             if (string.IsNullOrWhiteSpace(ReasonBox.Text))
                 throw new InvalidOperationException("Alasan koreksi wajib diisi.");
 
-            if (!_dialogs.RequireOwner()) return;
+            if (!_dialogs.RequireManager()) return;
 
             _products.AdjustStock(_product.Id, delta, ReasonBox.Text.Trim());
             DialogResult = true;

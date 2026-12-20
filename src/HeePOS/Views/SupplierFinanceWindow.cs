@@ -31,12 +31,12 @@ public sealed class SupplierFinanceWindow : Window
         Infrastructure.Placeholder.SetText(_search,"Pemasok, nomor faktur, atau PO");
         var filters=new WrapPanel { Margin=new Thickness(0,0,0,12) }; filters.Children.Add(_search); filters.Children.Add(_unpaid); top.Children.Add(filters);
         AddButton(filters,"Cari / muat ulang",()=> { _page=0; Load(); });
-        AddButton(filters,"Saldo awal / faktur lain",()=> { if(!_dialogs.RequireOwner())return; OpeningInvoice(); Load(); });
+        AddButton(filters,"Saldo awal / faktur lain",()=> { if(!_dialogs.RequireManager())return; OpeningInvoice(); Load(); });
         var bottom=new StackPanel(); DockPanel.SetDock(bottom,Dock.Bottom); root.Children.Add(bottom);
         var actions=new WrapPanel { Margin=new Thickness(0,12,0,0) }; bottom.Children.Add(actions);
-        AddButton(actions,"Bayar / cicil",()=> { if(!_dialogs.RequireOwner())return; Pay(Selected()); Load(); });
-        AddButton(actions,"Terima refund",()=> { if(!_dialogs.RequireOwner())return; ReceiveRefund(Selected()); Load(); });
-        AddButton(actions,"Retur barang",()=> { if(!_dialogs.RequireOwner())return; Return(Selected()); Load(); });
+        AddButton(actions,"Bayar / cicil",()=> { if(!_dialogs.RequireManager())return; Pay(Selected()); Load(); });
+        AddButton(actions,"Terima refund",()=> { if(!_dialogs.RequireManager())return; ReceiveRefund(Selected()); Load(); });
+        AddButton(actions,"Retur barang",()=> { if(!_dialogs.RequireManager())return; Return(Selected()); Load(); });
         AddButton(actions,"Rincian / cetak",()=> { var invoice=Selected(); var text=_repo.GetStatement(invoice.Id); new TextReportWindow("Rincian pemasok · "+invoice.Number,text,()=>_dialogs.PrintReport("Rincian pemasok",text)){Owner=this}.ShowDialog(); });
         AddButton(actions,"Ringkasan utang / refund",()=> { var text=_repo.GetDebtSummary(); new TextReportWindow("Posisi utang pemasok",text,()=>_dialogs.PrintReport("Posisi utang pemasok",text)){Owner=this}.ShowDialog(); });
         actions.Children.Add(_previous); actions.Children.Add(_next);

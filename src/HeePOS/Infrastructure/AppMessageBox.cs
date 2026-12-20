@@ -25,23 +25,28 @@ public static class AppMessageBox
     {
         if (owner is null && Application.Current?.Dispatcher.CheckAccess() == true) owner = AppWindows.Owner;
         // Belum ada jendela (mis. saat startup): tengah layar sudah tepat.
-        if (owner is null || !owner.IsVisible || owner.WindowState == WindowState.Minimized)
-            return MessageBox.Show(message, caption, button, icon);
+        if (owner is not null && (!owner.IsVisible || owner.WindowState == WindowState.Minimized)) owner = null;
 
-        var ownerHandle = new WindowInteropHelper(owner).Handle;
+        var ownerHandle = owner is null ? IntPtr.Zero : new WindowInteropHelper(owner).Handle;
         var hook = IntPtr.Zero;
         HookProc proc = (code, wParam, lParam) =>
         {
             if (code == HcbtActivate && IsDialog(wParam))
             {
-                Center(wParam, ownerHandle);
+                if (ownerHandle != IntPtr.Zero) Center(wParam, ownerHandle);
+                if (button != MessageBoxButton.OK) Translate(wParam);
                 UnhookWindowsHookEx(hook);
                 hook = IntPtr.Zero;
             }
             return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
         };
         hook = SetWindowsHookEx(WhCbt, proc, IntPtr.Zero, GetCurrentThreadId());
-        try { return MessageBox.Show(owner, message, caption, button, icon); }
+        try
+        {
+            return owner is null
+                ? MessageBox.Show(message, caption, button, icon)
+                : MessageBox.Show(owner, message, caption, button, icon);
+        }
         finally
         {
             if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
@@ -54,6 +59,14 @@ public static class AppMessageBox
         var name = new StringBuilder(16);
         _ = GetClassName(window, name, name.Capacity);
         return name.ToString() == "#32770";
+    }
+
+    // Teks tombol bawaan mengikuti bahasa Windows ("Yes"/"No"), sedangkan pesan aplikasi berbahasa Indonesia.
+    private static void Translate(IntPtr dialog)
+    {
+        SetDlgItemText(dialog, 2, "Batal"); // IDCANCEL
+        SetDlgItemText(dialog, 6, "&Ya");   // IDYES
+        SetDlgItemText(dialog, 7, "&Tidak"); // IDNO
     }
 
     private static void Center(IntPtr dialog, IntPtr owner)
@@ -81,6 +94,7 @@ public static class AppMessageBox
     [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint threadId);
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetDlgItemText(IntPtr dialog, int id, string text);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int max);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);

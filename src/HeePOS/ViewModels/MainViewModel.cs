@@ -62,14 +62,15 @@ public sealed class MainViewModel : ObservableObject
         BackupNowCommand = new RelayCommand(BackupNow);
         SwitchOperatorCommand = new RelayCommand(SwitchOperator);
         ManageAccountsCommand = new RelayCommand(ManageAccounts);
-        PriceLabelsCommand = new RelayCommand(ShowPriceLabels);
-        PricingRulesCommand = new RelayCommand(ShowPricingRules);
+        Settings.ManageAccountsCommand = ManageAccountsCommand;
 
         NavItems = new ObservableCollection<NavItem>
         {
             new() { Title = "Beranda", Glyph = "\uE80F", Subtitle = "Ringkasan toko hari ini", ViewModel = Dashboard },
             new() { Title = "Kasir", Glyph = "\uE7BF", Subtitle = "Scan, hitung, dan bayar", ViewModel = Cashier },
             new() { Title = "Produk", Glyph = "\uE8F1", Subtitle = "Kelola barang dan harga", ViewModel = Products },
+            new() { Title = "Label Harga", Glyph = "\uE8EC", Subtitle = "Cetak label dan barcode", ViewModel = Views.RetailDialogs.LabelsPage() },
+            new() { Title = "Grosir & Promo", Glyph = "\uE8AB", Subtitle = "Harga grosir dan promo", ViewModel = Views.RetailDialogs.PricingPage(auth) },
             new() { Title = "Stok", Glyph = "\uE7B8", Subtitle = "Stok masuk dan koreksi", ViewModel = Stock },
             new() { Title = "Pembelian", Glyph = "\uE8A5", Subtitle = "Pemasok dan purchase order", ViewModel = Purchasing },
             new() { Title = "Opname", Glyph = "\uE9D5", Subtitle = "Hitung stok fisik", ViewModel = Opname },
@@ -77,7 +78,7 @@ public sealed class MainViewModel : ObservableObject
             new() { Title = "Riwayat", Glyph = "\uE81C", Subtitle = "Transaksi dan retur", ViewModel = Sales },
             new() { Title = "Laporan", Glyph = "\uE9D2", Subtitle = "Penjualan dan laba", ViewModel = Reports },
             new() { Title = "Kas", Glyph = "\uE8C7", Subtitle = "Buka, tutup, dan selisih kas", ViewModel = CashDrawer },
-            new() { Title = "Pengaturan", Glyph = "\uE713", Subtitle = "Toko, pajak, QRIS, backup", ViewModel = Settings }
+            new() { Title = "Pengaturan", Glyph = "\uE713", Subtitle = "Toko, akun, QRIS, backup", ViewModel = Settings }
         };
 
         _storeName = _settings.StoreName;
@@ -139,8 +140,6 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand BackupNowCommand { get; }
     public RelayCommand SwitchOperatorCommand { get; }
     public RelayCommand ManageAccountsCommand { get; }
-    public RelayCommand PriceLabelsCommand { get; }
-    public RelayCommand PricingRulesCommand { get; }
 
     private static System.Windows.Window? Owner => AppWindows.Owner;
 
@@ -202,12 +201,14 @@ public sealed class MainViewModel : ObservableObject
         if (!RequireEmptyCart("berganti operator")) return;
         if (!OperatorSession.Configured)
         {
-            AppMessageBox.Show(Owner, "Buat akun pemilik melalui Kelola Akun terlebih dahulu.",
+            AppMessageBox.Show(Owner, "Buat akun pemilik di Pengaturan → Keamanan terlebih dahulu.",
                 "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             return;
         }
         OperatorSession.Logout();
-        if (!Views.RetailDialogs.Login(Owner!)) { Owner?.Close(); return; }
+        // Simpan rujukannya: selama halaman masuk tampil jendela utama tersembunyi, sehingga Owner kosong.
+        var main = System.Windows.Application.Current.MainWindow ?? Owner!;
+        if (!Views.RetailDialogs.Login(main)) { main.Close(); return; }
         RefreshAccess();
         SelectedNav = NavItems.FirstOrDefault(n => n.Title == "Kasir");
         RefreshOperator();
@@ -216,25 +217,19 @@ public sealed class MainViewModel : ObservableObject
     private void ManageAccounts()
     {
         if (!RequireEmptyCart("mengelola akun")) return;
-        if (!RequireOwnerAccess()) return;
+        if (!OperatorSession.IsManager || OperatorSession.IsOwner && Auth.PinEnabled && new Views.PinDialog(Auth) { Owner = Owner }.ShowDialog() != true) return;
         Views.RetailDialogs.Accounts(Owner!);
-        if (OperatorSession.Configured) SwitchOperator();
-    }
-
-    private void ShowPriceLabels() => Views.RetailDialogs.Labels(Owner!);
-
-    private void ShowPricingRules()
-    {
-        if (!RequireOwnerAccess()) return;
-        Views.RetailDialogs.Pricing(Owner!);
+        // Sesi tetap berjalan kecuali akun yang sedang dipakai berubah haknya.
+        if (OperatorSession.Configured && !OperatorSession.RefreshCurrent()) SwitchOperator();
+        else RefreshOperator();
     }
 
     public void RefreshAccess()
     {
         var current = _selectedNav;
-        var allowed = OperatorSession.IsOwner
+        var allowed = OperatorSession.IsManager
             ? NavItems
-            : NavItems.Where(n => n.Title is "Kasir" or "Riwayat" or "Kas");
+            : NavItems.Where(n => n.Title is "Kasir" or "Riwayat" or "Kas" or "Label Harga");
         VisibleNavItems.Clear();
         foreach (var item in allowed) VisibleNavItems.Add(item);
 
@@ -258,7 +253,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (value is not null && !VisibleNavItems.Contains(value))
             {
-                StatusMessage = "Halaman ini hanya tersedia untuk pemilik.";
+                StatusMessage = "Halaman ini hanya tersedia untuk pemilik atau admin.";
                 OnPropertyChanged(nameof(SelectedNav));
                 return;
             }

@@ -80,7 +80,7 @@ public static partial class Db
     private static string _connectionString = "";
     private static string? _databaseKeySql;
 
-    public const int CurrentSchemaVersion = 14;
+    public const int CurrentSchemaVersion = 15;
 
     public static string? DatabaseKeySql => _databaseKeySql;
 
@@ -319,7 +319,7 @@ public static partial class Db
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12, Migration13, Migration14 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12, Migration13, Migration14, Migration15 };
 
     // Diekspos untuk harness pengujian agar dapat membangun database skema lama dari nol.
     internal static IReadOnlyList<string> MigrationScripts => Migrations;
@@ -481,6 +481,10 @@ public static partial class Db
     {
         for (var version = currentVersion; version < Migrations.Length; version++)
         {
+            // Migrasi 15 membangun ulang tabel operators yang dirujuk sales: foreign key dimatikan
+            // di luar transaksi, lalu diperiksa sebelum commit.
+            var rebuild = version == 14;
+            if (rebuild) SetForeignKeys(conn, false);
             using var tx = conn.BeginTransaction();
             using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
@@ -494,8 +498,22 @@ public static partial class Db
             cmd.ExecuteNonQuery();
             cmd.CommandText = $"PRAGMA user_version = {version + 1}";
             cmd.ExecuteNonQuery();
+            if (rebuild)
+            {
+                cmd.CommandText = "PRAGMA foreign_key_check(sales)";
+                using var broken = cmd.ExecuteReader();
+                if (broken.Read()) throw new InvalidOperationException("Migrasi akun operator merusak referensi penjualan.");
+            }
             tx.Commit();
+            if (rebuild) SetForeignKeys(conn, true);
         }
+    }
+
+    private static void SetForeignKeys(SqliteConnection conn, bool on)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = on ? "PRAGMA foreign_keys=ON" : "PRAGMA foreign_keys=OFF";
+        cmd.ExecuteNonQuery();
     }
 
     public static SqliteConnection Open()

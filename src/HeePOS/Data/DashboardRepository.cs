@@ -11,7 +11,7 @@ public sealed class DashboardRepository
 
     public DashboardSnapshot GetSnapshot(DateTime? now = null)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         var today = (now ?? DateTime.Now).Date;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction(deferred: true);

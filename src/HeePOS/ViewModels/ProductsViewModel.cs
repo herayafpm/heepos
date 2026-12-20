@@ -106,7 +106,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
     private void EditProduct()
     {
         if (SelectedProduct is null) return;
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
         OpenEditor(SelectedProduct);
     }
 
@@ -129,7 +129,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
     private void ToggleActive()
     {
         if (SelectedProduct is null) return;
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
 
         try
         {
@@ -150,7 +150,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
     private void OpenCategories()
     {
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
         var dialog = new CategoryManagerDialog(_products)
         {
             Owner = AppWindows.Owner
@@ -162,7 +162,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
     private void ImportExcel()
     {
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
         var path = _dialogs.PickFile("File Excel (*.xlsx)|*.xlsx", "Impor Produk dari Excel");
         if (path is null) return;
 

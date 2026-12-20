@@ -7,11 +7,11 @@ public sealed class BusinessReportRepository
 {
     public void AddExpense(string category,long amount,string method,string reference,string note)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         if(string.IsNullOrWhiteSpace(category)||category.Length>80||amount<=0||method is not ("Tunai" or "Transfer")||reference.Length>200||string.IsNullOrWhiteSpace(note)||note.Length>1000 || (method=="Transfer"&&string.IsNullOrWhiteSpace(reference)))
             throw new InvalidOperationException("Isi kategori, nominal positif, keterangan dan referensi transfer.");
         using var c=Db.Open(); using var tx=c.BeginTransaction();
-        OperatorSession.ValidateOwner(c, tx);
+        OperatorSession.ValidateManager(c, tx);
         long? shift=null; var now=Db.Iso(DateTime.Now);
         if(method=="Tunai") {
             shift=CashDrawerRepository.GetOpenShiftId(c,tx) ?? throw new InvalidOperationException("Buka shift untuk pengeluaran tunai.");
@@ -25,7 +25,7 @@ public sealed class BusinessReportRepository
     }
     public string Load(DateTime from,DateTime to,bool operators,CancellationToken cancellation=default)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         if(to.Date<from.Date)throw new InvalidOperationException("Periode tidak valid.");
         cancellation.ThrowIfCancellationRequested();
         using var c=Db.Open();using var tx=c.BeginTransaction(deferred:true);using var q=c.CreateCommand();q.Transaction=tx;

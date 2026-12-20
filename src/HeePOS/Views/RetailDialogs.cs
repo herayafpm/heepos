@@ -14,42 +14,69 @@ internal static class RetailDialogs
 {
     internal static bool FirstOwner(Window owner)
     {
-        var d = new TradingDialog("Buat akun pemilik", 480, 540) { Owner = owner };
-        d.Hint("Belum ada akun operator. Buat akun Pemilik pertama untuk mengunci akses tindakan sensitif. Kasir dapat ditambahkan setelahnya melalui Kelola Akun.");
-        var username = d.Field("Username", new HintBox { Hint = "Contoh: pemilik", MaxLength = 50 });
-        var name = d.Field("Nama pemilik", new HintBox { Hint = "Nama lengkap pemilik", MaxLength = 100 });
-        var password = d.Field("Kata sandi (minimal 8 karakter)", HintPassword.Create("Minimal 8 karakter"));
-        var confirm = d.Field("Ulangi kata sandi", HintPassword.Create("Ketik ulang kata sandi"));
-        d.Action("Buat akun", () =>
-        {
-            if (password.Password != confirm.Password)
-                throw new InvalidOperationException("Kata sandi dan ulangi kata sandi tidak sama.");
-            OperatorSession.Save(new OperatorAccount(0, username.Text, name.Text, "Pemilik", true), password.Password);
-            if (!OperatorSession.Login(username.Text, password.Password))
-                throw new InvalidOperationException("Akun dibuat tetapi login gagal. Tutup aplikasi lalu masuk kembali.");
-            d.DialogResult = true;
-        });
-        return d.ShowDialog() == true;
+        HintBox username = null!, name = null!;
+        PasswordBox password = null!, confirm = null!;
+        AuthPage page = null!;
+        page = new AuthPage("Buat akun pemilik",
+            "Belum ada akun operator. Buat akun Pemilik pertama untuk mengunci akses tindakan sensitif. Kasir dapat ditambahkan setelahnya di Pengaturan → Keamanan.",
+            "Buat akun", () =>
+            {
+                var secret = password.Password;
+                if (secret != confirm.Password)
+                    throw new InvalidOperationException("Kata sandi dan ulangi kata sandi tidak sama.");
+                OperatorSession.Save(new OperatorAccount(0, username.Text, name.Text, "Pemilik", true), secret);
+                if (!OperatorSession.Login(username.Text, secret))
+                    throw new InvalidOperationException("Akun dibuat tetapi login gagal. Tutup aplikasi lalu masuk kembali.");
+                page.DialogResult = true;
+            });
+        username = page.Field("Username", new HintBox { Hint = "Contoh: pemilik", MaxLength = 50 });
+        name = page.Field("Nama pemilik", new HintBox { Hint = "Nama lengkap pemilik", MaxLength = 100 });
+        password = page.Field("Kata sandi (minimal 8 karakter)", HintPassword.Create("Minimal 8 karakter"));
+        confirm = page.Field("Ulangi kata sandi", HintPassword.Create("Ketik ulang kata sandi"));
+        return ShowPage(owner, page);
     }
+
     internal static bool Login(Window owner)
     {
-        var d=new TradingDialog("Masuk operator",460,380){Owner=owner};
-        var user=d.Field("Username",new HintBox { Hint = "Username",MaxLength=50});var password=d.Field("Kata sandi",HintPassword.Create("Kata sandi"));
-        d.Action("Masuk",()=>{if(!OperatorSession.Login(user.Text,password.Password)) throw new InvalidOperationException("Username atau kata sandi salah."); d.DialogResult=true;});
-        return d.ShowDialog()==true;
+        HintBox user = null!;
+        PasswordBox password = null!;
+        AuthPage page = null!;
+        page = new AuthPage("Masuk operator", "Masukkan akun Anda untuk mulai memakai kasir.", "Masuk", () =>
+        {
+            if (!OperatorSession.Login(user.Text, password.Password))
+                throw new InvalidOperationException("Username atau kata sandi salah.");
+            page.DialogResult = true;
+        });
+        user = page.Field("Username", new HintBox { Hint = "Username", MaxLength = 50 });
+        password = page.Field("Kata sandi", HintPassword.Create("Kata sandi"));
+        return ShowPage(owner, page);
     }
+
+    // Jendela utama disembunyikan selama halaman masuk tampil; bila batal, aplikasi ditutup
+    // tanpa bertanya lagi karena sudah dikonfirmasi di halaman masuk.
+    private static bool ShowPage(Window owner, AuthPage page)
+    {
+        var wasVisible = owner.IsVisible;
+        if (wasVisible) owner.Hide();
+        var signedIn = page.ShowDialog() == true;
+        if (!signedIn) App.SkipClosePrompt = true;
+        else if (wasVisible) owner.Show();
+        return signedIn;
+    }
+
     internal static void Accounts(Window owner)
     {
         var d=new TradingDialog("Akun operator",760,570){Owner=owner};
-        d.Hint("Akun pertama harus Pemilik. Kasir dapat menjual, mengakses riwayat dan kas; diskon manual dan tindakan pemilik dibatasi. Kata sandi minimal 8 karakter.");
+        d.Hint("Pemilik hanya satu. Admin mengelola barang, stok, pembelian, member, laporan, persetujuan, dan akun Kasir. Kasir menjual, mencetak label, dan mengakses riwayat serta kas. Kata sandi minimal 8 karakter.");
         var list=d.Field("Akun",new ListBox{Height=240,DisplayMemberPath="Label"});
         void Load()=>list.ItemsSource=OperatorSession.Accounts(); Load();
         void Edit(OperatorAccount? account)
         {
+            if(account is not null && account.Role!="Kasir" && !OperatorSession.IsOwner) throw new InvalidOperationException("Admin hanya dapat mengelola akun Kasir.");
             var e=new TradingDialog(account is null?"Tambah akun":"Ubah akun",520,570){Owner=d};
             var username=e.Field("Username",new HintBox { Hint = "Contoh: kasir1",Text=account?.Username??"",MaxLength=50});
             var name=e.Field("Nama",new HintBox { Hint = "Nama lengkap kasir",Text=account?.Name??"",MaxLength=100});
-            var role=e.Field("Peran",new ComboBox{ItemsSource=new[]{"Pemilik","Kasir"},SelectedItem=account?.Role??"Pemilik"});
+            var role=e.Field("Peran",new ComboBox{ItemsSource=Roles(account),SelectedItem=account?.Role??(OperatorSession.Configured?"Kasir":"Pemilik")});
             var password=e.Field("Kata sandi (kosong = tetap untuk akun lama)",HintPassword.Create("Minimal 8 karakter"));
             var active=e.Field("Status",new CheckBox{Content="Aktif",IsChecked=account?.Active??true});
             e.Action("Simpan",()=>{OperatorSession.Save(new(account?.Id??0,username.Text,name.Text,(string)role.SelectedItem,active.IsChecked==true),password.Password);e.DialogResult=true;});
@@ -59,9 +86,15 @@ internal static class RetailDialogs
         d.Action("Laporan kasir",()=>OperatorReport(d));
         d.Action("Tutup",()=>d.Close());d.ShowDialog();
     }
+    // Pemilik hanya satu dan perannya tetap; Admin hanya boleh mengelola Kasir.
+    private static string[] Roles(OperatorAccount? account)
+    {
+        if (!OperatorSession.Configured || account?.Role == "Pemilik") return ["Pemilik"];
+        return OperatorSession.IsOwner ? ["Admin", "Kasir"] : ["Kasir"];
+    }
     private static void OperatorReport(Window owner)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         var d=new TradingDialog("Laporan penjualan per kasir",600,420){Owner=owner};
         var from=d.Field("Dari",new DatePicker{SelectedDate=DateTime.Today});
         var to=d.Field("Sampai",new DatePicker{SelectedDate=DateTime.Today});
@@ -74,16 +107,23 @@ internal static class RetailDialogs
                 { Owner = d }.ShowDialog();
         });d.ShowDialog();
     }
-    private static ComboBox ProductPicker(TradingDialog d)
+    private static (ComboBox List, Action Reload) ProductPicker(FormPanel d)
     {
         var query=d.Field("Cari nama / barcode",new HintBox { Hint = "Ketik nama atau barcode produk" });
-        var products=d.Field("Produk (maksimal 100 hasil)",new ComboBox{DisplayMemberPath="Name",ItemsSource=new ProductRepository().GetAll(limit:100)});
+        var products=d.Field("Produk (maksimal 100 hasil)",new ComboBox{DisplayMemberPath="Name"});
         ComboBoxClear.SetIsEnabled(products,true);
         query.TextChanged+=(_,_)=>products.ItemsSource=new ProductRepository().GetAll(query:query.Text,limit:100);
-        return products;
+        void Reload()
+        {
+            var selected=(products.SelectedItem as Product)?.Id;
+            var items=new ProductRepository().GetAll(query:query.Text,limit:100);
+            products.ItemsSource=items;
+            products.SelectedItem=items.FirstOrDefault(p=>p.Id==selected);
+        }
+        return (products,Reload);
     }
     private sealed record UnitChoice(long? Id,string Name,string Barcode,long Price) { public override string ToString()=>Name; }
-    private static ComboBox UnitPicker(TradingDialog d,ComboBox products)
+    private static ComboBox UnitPicker(FormPanel d,ComboBox products)
     {
         var units=d.Field("Satuan",new ComboBox());
         products.SelectionChanged+=(_,_)=>{
@@ -93,18 +133,19 @@ internal static class RetailDialogs
             units.ItemsSource=choices;units.SelectedIndex=0;
         };return units;
     }
-    internal static void Pricing(Window owner)
+    internal static FormPanel PricingPage(AuthService auth)
     {
-        var d=new TradingDialog("Harga grosir dan promo",820,670){Owner=owner};
+        var d=new FormPanel("Harga grosir dan promo");
         d.Hint("Harga berlaku per satuan yang dipilih, menurut jumlah pada satu baris keranjang. Jika beberapa aturan berlaku, harga termurah menang; tidak dijumlahkan. Minimum 1 untuk promo biasa. Diskon manual dan poin tetap dihitung setelah harga ini.");
-        var products=ProductPicker(d);var units=UnitPicker(d,products);
+        var (products,reload)=ProductPicker(d);var units=UnitPicker(d,products);
         var list=d.Field("Aturan produk",new ListBox{Height=180,DisplayMemberPath="Label"});
         void Load(){list.ItemsSource=products.SelectedItem is Product p?RetailPricing.Rules(p.Id):null;}
         products.SelectionChanged+=(_,_)=>Load();
         void Edit(PriceRule? rule)
         {
             if(products.SelectedItem is not Product p||units.SelectedItem is not UnitChoice u) throw new InvalidOperationException("Pilih produk dan satuan.");
-            var e=new TradingDialog("Aturan harga",560,650){Owner=d};
+            if(auth.PinEnabled && new PinDialog(auth){Owner=AppWindows.Owner}.ShowDialog()!=true) return;
+            var e=new TradingDialog("Aturan harga",560,650){Owner=AppWindows.Owner};
             e.Hint(p.Name+" · "+(rule is null?u.Name:"satuan mengikuti aturan tersimpan"));
             var title=e.Field("Nama aturan",new HintBox { Hint = "Contoh: Grosir minimal 5 dus",Text=rule?.Title??"",MaxLength=100});
             var qty=e.Field("Jumlah minimum dalam satuan ini",new HintBox { Hint = "Contoh: 5",Text=(rule?.MinQty??1).ToString()});
@@ -118,15 +159,18 @@ internal static class RetailDialogs
                 RetailPricing.Save(new(rule?.Id??0,p.Id,rule is null?u.Id:rule.UnitId,title.Text,q,v,member.IsChecked==true,start.SelectedDate.Value,end.SelectedDate.Value,active.IsChecked==true));e.DialogResult=true;
             });if(e.ShowDialog()==true)Load();
         }
-        d.Action("Tambah",()=>Edit(null));d.Action("Ubah / Nonaktifkan",()=>{if(list.SelectedItem is PriceRule r)Edit(r);});d.Action("Tutup",()=>d.Close());d.ShowDialog();
+        d.Action("Tambah",()=>Edit(null));d.Action("Ubah / Nonaktifkan",()=>{if(list.SelectedItem is PriceRule r)Edit(r);});
+        d.Reload=()=>{reload();Load();};
+        d.MarkPrimary();
+        return d;
     }
     private sealed record LabelRow(string Name,string Unit,string Barcode,long Price,int Copies)
     { public string Label=>$"{Name} · {Unit} · {Money.Format(Price)} · {Copies} label"; }
-    internal static void Labels(Window owner)
+    internal static FormPanel LabelsPage()
     {
-        var d=new TradingDialog("Label harga / barcode",800,650){Owner=owner};
+        var d=new FormPanel("Label harga / barcode");
         d.Hint("Label 62 × 35 mm pada kertas A4. Harga reguler per satuan; promo tidak dicetak. Barcode Code 128 untuk karakter ASCII yang dapat dicetak. Gunakan skala cetak 100%.");
-        var products=ProductPicker(d);var units=UnitPicker(d,products);
+        var (products,reload)=ProductPicker(d);var units=UnitPicker(d,products);
         var qty=d.Field("Jumlah label (1–200)",new HintBox { Hint = "1 sampai 200",Text="1"});
         var rows=new List<LabelRow>();var list=d.Field("Antrean label",new ListBox{Height=160,DisplayMemberPath="Label"});
         void Load(){list.ItemsSource=null;list.ItemsSource=rows;}
@@ -140,9 +184,13 @@ internal static class RetailDialogs
         d.Action("Pratinjau / Cetak",()=>{
             if(rows.Count==0)throw new InvalidOperationException("Tambahkan label terlebih dahulu.");
             var document=LabelDocument(rows);
-            var preview=new Window{Title="Pratinjau label A4 · cetak skala 100%",Width=900,Height=700,Owner=d,Content=new DocumentViewer{Document=document}};
+            var preview=new Window{Title="Pratinjau label A4 · cetak skala 100%",Width=900,Height=700,Owner=AppWindows.Owner,Content=new DocumentViewer{Document=document}};
             preview.ShowDialog();
-        });d.ShowDialog();
+        });
+        // Antrean dikosongkan saat halaman dibuka lagi agar harga lama tidak ikut tercetak.
+        d.Reload=()=>{reload();rows.Clear();Load();};
+        d.MarkPrimary();
+        return d;
     }
     private static FixedDocument LabelDocument(List<LabelRow> rows)
     {

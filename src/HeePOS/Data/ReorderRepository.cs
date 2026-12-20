@@ -16,7 +16,7 @@ public sealed class ReorderRepository
 
     public List<ReorderSuggestion> GetAll(string query, int multiplier = 2, int offset = 0)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         if (multiplier is < 1 or > 10 || offset < 0) throw new InvalidOperationException("Pengali target harus 1–10 dan halaman harus valid.");
         using var c = Db.Open(); using var tx = c.BeginTransaction(deferred: true);
         using var q = c.CreateCommand(); q.Transaction = tx;
@@ -68,7 +68,7 @@ public sealed class ReorderRepository
 
     public PurchaseOrder CreateDraft(long supplierId, IReadOnlyList<ReorderRequest> requests, int multiplier, string note)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         if (requests.Count is < 1 or > 100 || requests.Any(r => r.Qty <= 0) ||
             requests.Select(r => r.Snapshot.ProductId).Distinct().Count() != requests.Count || multiplier is < 1 or > 10 || note.Length > 1000)
             throw new InvalidOperationException("Pilih 1–100 produk berbeda dengan jumlah positif dan target yang valid.");
@@ -82,7 +82,7 @@ public sealed class ReorderRepository
         }
         new PurchaseOrderRepository().Save(po, (c, tx) =>
         {
-            OperatorSession.ValidateOwner(c, tx);
+            OperatorSession.ValidateManager(c, tx);
             foreach (var request in requests)
                 if (Read(c, tx, request.Snapshot.ProductId, multiplier) != request.Snapshot)
                     throw new InvalidOperationException($"Stok, harga, produk atau PO {request.Snapshot.Name} berubah. Muat ulang saran belanja sebelum menyimpan.");

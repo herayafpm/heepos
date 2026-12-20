@@ -14,13 +14,13 @@ Filter **Utang / refund terbuka**, kolom Menunggu refund, rincian/cetak dan ring
 
 ## Persetujuan pemilik di kasir
 
-Kasir dapat meminta pemilik memasukkan username dan kata sandi pada dialog untuk diskon, retur dan pembatalan. Akun harus Pemilik aktif. Pembatasan lima kegagalan login dan penguncian dua menit tetap berlaku. Persetujuan tidak mengganti identitas operator dan tidak membuka akses pengaturan atau akun.
+Kasir dapat meminta Pemilik atau Admin memasukkan username dan kata sandi pada dialog untuk diskon, retur dan pembatalan. Akun harus Pemilik atau Admin yang aktif. Pembatasan lima kegagalan login dan penguncian dua menit tetap berlaku. Persetujuan tidak mengganti identitas operator dan tidak membuka akses pengaturan atau akun.
 
 Diskon diminta persetujuan saat pengisian. Saat checkout dengan diskon manual, pemilik kembali mengesahkan nominal akhir, termasuk diskon pada keranjang yang dilanjutkan. Dialog menampilkan total akhir dan jumlah diskon manual. Pembatalan dialog menghentikan tindakan; izin dibuang setelah tindakan selesai atau gagal. Identitas kasir dan pemberi persetujuan tercatat dalam audit bisnis. Retur dikaitkan ke kasir penjualan asal pada laporan.
 
 ## Laporan kasir bersih
 
-Laporan > **Per Kasir Bersih** atau Kelola Akun > Laporan kasir memakai perhitungan yang sama: jumlah transaksi, penjualan sebelum retur, refund dan penjualan bersih termasuk pajak. Retur diakui pada tanggal retur dan dikaitkan ke operator transaksi asal. Periode yang hanya berisi retur dapat negatif. Void dikecualikan dari periode transaksi asal, sesuai perilaku laporan utama. Transaksi sebelum akun operator dibuat diberi keterangan Belum tercatat. Pratinjau dan cetak/PDF tersedia.
+Laporan > **Per Kasir Bersih** atau Pengaturan → Keamanan → Kelola Akun > Laporan kasir memakai perhitungan yang sama: jumlah transaksi, penjualan sebelum retur, refund dan penjualan bersih termasuk pajak. Retur diakui pada tanggal retur dan dikaitkan ke operator transaksi asal. Periode yang hanya berisi retur dapat negatif. Void dikecualikan dari periode transaksi asal, sesuai perilaku laporan utama. Transaksi sebelum akun operator dibuat diberi keterangan Belum tercatat. Pratinjau dan cetak/PDF tersedia.
 
 ## Biaya operasional
 

@@ -103,7 +103,7 @@ internal static partial class Program
 
             var cashier = new MainViewModel(startBackgroundServices: false);
             Check("Kasir hanya melihat halaman operasional",
-                cashier.VisibleNavItems.Select(n => n.Title).SequenceEqual(new[] { "Kasir", "Riwayat", "Kas" }),
+                cashier.VisibleNavItems.Select(n => n.Title).SequenceEqual(new[] { "Kasir", "Label Harga", "Riwayat", "Kas" }),
                 string.Join(",", cashier.VisibleNavItems.Select(n => n.Title)));
             var current = cashier.SelectedNav;
             cashier.SelectedNav = cashier.NavItems.First(n => n.Title == "Produk");
@@ -115,8 +115,58 @@ internal static partial class Program
                 cashier.OperatorLabel);
             Check("Aksi sidebar tersedia sebagai command",
                 cashier.SwitchOperatorCommand is not null && cashier.ManageAccountsCommand is not null &&
-                cashier.PriceLabelsCommand is not null && cashier.PricingRulesCommand is not null);
+                cashier.Settings.ManageAccountsCommand == cashier.ManageAccountsCommand);
             Check("Shell aplikasi tidak dibuka oleh host tes", !HeePOS.App.IsApplicationProcess);
+
+            OperatorSession.Logout();
+            OperatorSession.Login("nav.owner", "ownerpass1");
+            OperatorSession.Save(new OperatorAccount(0, "nav.admin", "Nav Admin", "Admin", true), "adminpass1");
+            OperatorSession.Logout();
+            OperatorSession.Login("nav.admin", "adminpass1");
+            var admin = new MainViewModel(startBackgroundServices: false);
+            Check("Admin melihat semua halaman", admin.VisibleNavItems.Count == admin.NavItems.Count);
+            admin.Settings.Refresh();
+            var view = new HeePOS.Views.SettingsView { DataContext = admin.Settings };
+            var window = new System.Windows.Window
+            {
+                Content = view, Width = 1000, Height = 700, Left = -3000,
+                WindowStartupLocation = System.Windows.WindowStartupLocation.Manual
+            };
+            window.Show();
+            window.UpdateLayout();
+            var tabs = (System.Windows.Controls.TabControl)((System.Windows.Controls.Grid)view.Content).Children
+                .OfType<System.Windows.Controls.TabControl>().Single();
+            var shown = tabs.Items.OfType<System.Windows.Controls.TabItem>()
+                .Where(t => t.Visibility == System.Windows.Visibility.Visible).Select(t => t.Header?.ToString()).ToArray();
+            Check("Admin hanya melihat tab Keamanan di Pengaturan",
+                shown.SequenceEqual(new[] { "Keamanan" }) && ((System.Windows.Controls.TabItem)tabs.SelectedItem).Header?.ToString() == "Keamanan",
+                string.Join(",", shown));
+            if (Environment.GetEnvironmentVariable("HEEPOS_SHOT") is { Length: > 0 } shot)
+                RenderInventoryVisual(view, 1000, 660, shot);
+            window.Close();
+
+            OperatorSession.Logout();
+            OperatorSession.Login("nav.owner", "ownerpass1");
+            var owner = new MainViewModel(startBackgroundServices: false);
+            owner.Settings.Refresh();
+            var about = new HeePOS.Views.SettingsView { DataContext = owner.Settings };
+            var aboutWindow = new System.Windows.Window
+            {
+                Content = about, Width = 1000, Height = 700, Left = -3000,
+                WindowStartupLocation = System.Windows.WindowStartupLocation.Manual
+            };
+            aboutWindow.Show();
+            var aboutTabs = ((System.Windows.Controls.Grid)about.Content).Children
+                .OfType<System.Windows.Controls.TabControl>().Single();
+            aboutTabs.SelectedItem = aboutTabs.Items.OfType<System.Windows.Controls.TabItem>()
+                .Single(t => t.Header?.ToString() == "Tentang");
+            aboutWindow.UpdateLayout();
+            var changelog = HeePOS.Infrastructure.Markdown.ToDocument(owner.Settings.ChangelogText);
+            Check("Riwayat perubahan tampil sebagai Markdown",
+                changelog.Blocks.OfType<System.Windows.Documents.List>().Any());
+            if (Environment.GetEnvironmentVariable("HEEPOS_SHOT") is { Length: > 0 } aboutShot)
+                RenderInventoryVisual(about, 1000, 660, aboutShot);
+            aboutWindow.Close();
         }
         finally
         {

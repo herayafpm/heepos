@@ -150,7 +150,7 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
 
     private void ReceiveGoods()
     {
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
         try
         {
             var count = ReceiveGoodsDialog.Show(_products, _dialogs);
@@ -179,7 +179,7 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         if (SelectedProduct is null) return;
         try
         {
-            OperatorSession.RequireOwner();
+            OperatorSession.RequireManager();
             if (!OperationsDialogs.RecordLoss(AppWindows.Owner!, _dialogs, SelectedProduct)) return;
             Reload();
             Status = "Kerugian dicatat; stok dan batch sudah dikurangi.";

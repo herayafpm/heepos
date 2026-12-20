@@ -47,6 +47,39 @@ internal static partial class Program
             BackupCrypto.IsEncrypted(migrationBackup), migrationBackup ?? "backup migrasi");
     }
 
+    private static void TestOperatorRoleMigration()
+    {
+        LegacySchema.Create(AppPaths.DatabasePath, 14);
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = AppPaths.DatabasePath, Pooling = false }.ToString()))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO operators(id,username,name,role,password,active) VALUES
+                    (1,'lama','Nonaktif','Pemilik','x',0),(2,'utama','Utama','Pemilik','x',1),
+                    (3,'kedua','Kedua','Pemilik','x',1),(4,'kasir','Kasir','Kasir','x',1);
+                INSERT INTO sales(number,created_at,subtotal,item_discount_total,transaction_discount,total,
+                    paid_amount,change_amount,payment_method,operator_id)
+                VALUES('MIG-1','2026-01-01T00:00:00',1000,0,0,1000,1000,0,'Tunai',3);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        Db.Initialize();
+        using var migrated = Db.Open();
+        using var check = migrated.CreateCommand();
+        check.CommandText = "SELECT group_concat(username||':'||role,',') FROM (SELECT * FROM operators ORDER BY id)";
+        var roles = check.ExecuteScalar()?.ToString();
+        Check("Migrasi peran menyisakan satu Pemilik aktif", roles == "lama:Admin,utama:Pemilik,kedua:Admin,kasir:Kasir", roles ?? "kosong");
+        check.CommandText = "SELECT o.username FROM sales s JOIN operators o ON o.id=s.operator_id WHERE s.number='MIG-1'";
+        Check("Migrasi peran mempertahankan kasir pada penjualan", check.ExecuteScalar()?.ToString() == "kedua", "operator_id");
+        check.CommandText = "PRAGMA foreign_keys";
+        Check("Foreign key aktif kembali setelah migrasi", Convert.ToInt64(check.ExecuteScalar()) == 1, "foreign_keys");
+        check.CommandText = "PRAGMA foreign_key_check";
+        Check("Tidak ada referensi rusak setelah migrasi", check.ExecuteScalar() is null, "foreign_key_check");
+    }
+
     private static void TestBatchMigration(string temp)
     {
         var baseline = Path.Combine(temp, "batch-baseline.db");

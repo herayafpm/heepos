@@ -30,7 +30,7 @@ Sertakan versi aplikasi (**Pengaturan → Tentang**), langkah yang dilakukan, pe
 
 ## Lupa akun Pemilik
 
-Bila masih ada akun Pemilik lain, masuk dengan akun itu dan ganti kata sandinya lewat **Kelola Akun**.
+Bila masih ada akun Pemilik lain, masuk dengan akun itu dan ganti kata sandinya di **Pengaturan → Keamanan → Kelola Akun**.
 
 Bila tidak ada, jalankan installer lagi dan centang **Mulai dengan data bersih**. Aplikasi mulai kosong dan meminta akun Pemilik baru. **Semua akun, produk, dan transaksi tidak lagi tampil.** Data lama tidak dihapus: tersimpan di `%LocalAppData%\HeePOS-cadangan-<tanggal>`. Simpan folder itu bila datanya masih dibutuhkan.
 

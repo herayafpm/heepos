@@ -10,12 +10,12 @@ public sealed class StockLossRepository
 {
     public void Record(Product expectedProduct, ProductBatch expectedBatch, long qty, string kind, string reason)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         reason = reason.Trim();
         if (qty <= 0 || kind is not ("Rusak" or "Hilang" or "Kedaluwarsa") || reason.Length is < 1 or > 1000)
             throw new InvalidOperationException("Isi jumlah bulat positif, jenis kerugian dan alasan (maksimal 1.000 karakter).");
         using var c = Db.Open(); using var tx = c.BeginTransaction();
-        OperatorSession.ValidateOwner(c, tx);
+        OperatorSession.ValidateManager(c, tx);
         var p = ProductRepository.GetForUpdate(c, tx, expectedProduct.Id)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
         if (p.Stock != expectedProduct.Stock || p.CostPrice != expectedProduct.CostPrice || p.Unit != expectedProduct.Unit)
@@ -63,7 +63,7 @@ public sealed class StockLossRepository
 
     public List<StockLoss> GetAll(DateTime from, DateTime to, int offset = 0)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         ValidatePeriod(from, to);
         if (offset < 0) throw new InvalidOperationException("Halaman tidak valid.");
         using var c = Db.Open(); using var q = c.CreateCommand();
@@ -76,7 +76,7 @@ public sealed class StockLossRepository
 
     public string LoadReport(DateTime from, DateTime to, CancellationToken cancellation = default)
     {
-        OperatorSession.RequireOwner(); ValidatePeriod(from, to);
+        OperatorSession.RequireManager(); ValidatePeriod(from, to);
         using var c = Db.Open(); using var tx = c.BeginTransaction(deferred: true);
         using var q = c.CreateCommand(); q.Transaction = tx;
         q.AddParam("$f", Db.Iso(from.Date)); q.AddParam("$t", Db.Iso(to.Date.AddDays(1)));

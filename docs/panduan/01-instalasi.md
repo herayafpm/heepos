@@ -11,22 +11,30 @@
 
 ## Memasang aplikasi
 
-1. Jalankan `HeePOS-Setup-1.4.0.exe`. Pemasangan tidak memerlukan hak administrator. Muncul "Windows melindungi PC Anda"? Ikuti [panduan peringatan SmartScreen](14-peringatan-smartscreen.md).
+1. Jalankan `HeePOS-Setup-1.5.0.exe`. Pemasangan tidak memerlukan hak administrator. Muncul "Windows melindungi PC Anda"? Ikuti [panduan peringatan SmartScreen](14-peringatan-smartscreen.md).
 2. Jika pindah dari komputer lama, pilih file backup `.db` di halaman **Pulihkan Data**. Untuk backup terenkripsi, pilih juga `backup.key` di halaman **Kunci Backup**. Toko baru cukup melewati halaman ini.
 3. Biarkan **Mulai dengan data bersih** di halaman **Data Bersih** tidak dicentang, kecuali Anda memang ingin [mulai dari nol](13-pemecahan-masalah.md#lupa-akun-pemilik).
 4. Buka HeePOS dari shortcut di Desktop atau Start Menu.
 
 > Installer belum ditandatangani secara digital. Bila **Smart App Control** Windows aktif, aplikasi dapat diblokir. Lihat [Pemecahan masalah](13-pemecahan-masalah.md).
 
+## Memperbarui versi
+
+Jalankan installer versi baru di komputer yang sama. Installer mengenali HeePOS yang sudah terpasang dan masuk ke mode **pembaruan**: menampilkan versi lama dan baru beserta **Yang baru**, lalu cukup klik **Perbarui**. Data toko tidak diubah oleh installer.
+
+Perlu memulihkan cadangan atau mulai dengan data bersih? Pilih **Lanjutan** di halaman pembaruan.
+
 ## Membuat akun Pemilik
 
-Saat pertama dibuka, isi username, nama, dan kata sandi (minimal 8 karakter).
+Saat pertama dibuka, tampil halaman pembuatan akun. Isi username, nama, dan kata sandi (minimal 8 karakter).
 
 ![Membuat akun pemilik](../images/akun-pemilik-pertama.png)
 
-Setelah itu, setiap kali aplikasi dibuka Anda diminta masuk.
+Setelah itu, setiap kali aplikasi dibuka (dan saat ganti operator) tampil halaman masuk.
 
 ![Masuk](../images/akun-masuk.png)
+
+Menutup aplikasi selalu meminta konfirmasi; pilih **Tidak** untuk kembali.
 
 ## Menyiapkan toko
 

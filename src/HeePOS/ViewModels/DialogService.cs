@@ -78,10 +78,13 @@ public sealed class DialogService
         return error;
     }
 
-    public bool RequireOwner()
+    public bool RequireOwner() => RequireRole(OperatorSession.IsOwner, "Masuk sebagai pemilik untuk tindakan ini.");
+    public bool RequireManager() => RequireRole(OperatorSession.IsManager, "Masuk sebagai pemilik atau admin untuk tindakan ini.");
+    private bool RequireRole(bool allowed, string error)
     {
-        if (!OperatorSession.IsOwner) { Error("Masuk sebagai pemilik untuk tindakan ini."); return false; }
-        if (!_auth.PinEnabled) return true;
+        if (!allowed) { Error(error); return false; }
+        // PIN milik Pemilik; Admin sudah dibuktikan dengan kata sandi akunnya.
+        if (!_auth.PinEnabled || !OperatorSession.IsOwner) return true;
 
         var dialog = new PinDialog(_auth)
         {
@@ -92,13 +95,13 @@ public sealed class DialogService
 
     public IDisposable? ApproveAction(string action, string subject)
     {
-        if(OperatorSession.IsOwner) return RequireOwner() ? OperatorSession.BeginApproval(action,OperatorSession.Current?.Name ?? "Pemilik lokal") : null;
-        var d=new TradingDialog("Persetujuan pemilik",560,460){Owner=Owner};
+        if(OperatorSession.IsManager) return RequireManager() ? OperatorSession.BeginApproval(action,OperatorSession.Current?.Name ?? "Pemilik lokal") : null;
+        var d=new TradingDialog("Persetujuan pemilik / admin",560,460){Owner=Owner};
         d.Hint(subject + "\nIdentitas kasir tetap digunakan. Persetujuan hanya untuk tindakan ini.");
-        var user=d.Field("Username pemilik",new System.Windows.Controls.TextBox{MaxLength=50});
-        var password=d.Field("Kata sandi pemilik",new System.Windows.Controls.PasswordBox());
+        var user=d.Field("Username pemilik atau admin",new System.Windows.Controls.TextBox{MaxLength=50});
+        var password=d.Field("Kata sandi",new System.Windows.Controls.PasswordBox());
         d.Action("Setujui",()=>{
-            if(!OperatorSession.Approve(user.Text,password.Password)) throw new InvalidOperationException("Akun pemilik atau kata sandi tidak valid.");
+            if(!OperatorSession.Approve(user.Text,password.Password)) throw new InvalidOperationException("Akun pemilik/admin atau kata sandi tidak valid.");
             d.DialogResult=true;
         });
         return d.ShowDialog()==true ? OperatorSession.BeginApproval(action,user.Text.Trim()) : null;

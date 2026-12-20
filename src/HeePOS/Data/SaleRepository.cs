@@ -48,7 +48,7 @@ public sealed class SaleRepository
         using var tx = conn.BeginTransaction();
 
         OperatorSession.Validate(conn, tx);
-        if (!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"discount-checkout") && (sale.TransactionDiscount > 0 || sale.Items.Any(i => i.DiscountAmount > 0)))
+        if (!OperatorSession.IsManager && !OperatorSession.HasApproval(conn,tx,"discount-checkout") && (sale.TransactionDiscount > 0 || sale.Items.Any(i => i.DiscountAmount > 0)))
             throw new InvalidOperationException("Diskon manual hanya dapat diberikan pemilik.");
 
         if (sale.ShiftId.HasValue)
@@ -345,7 +345,7 @@ public sealed class SaleRepository
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         OperatorSession.Validate(conn,tx);
-        if(!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"sale-correction"))
+        if(!OperatorSession.IsManager && !OperatorSession.HasApproval(conn,tx,"sale-correction"))
             throw new InvalidOperationException("Persetujuan pemilik diperlukan untuk retur/pembatalan.");
 
 
@@ -412,7 +412,7 @@ public sealed class SaleRepository
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         OperatorSession.Validate(conn,tx);
-        if(!OperatorSession.IsOwner && !OperatorSession.HasApproval(conn,tx,"sale-correction"))
+        if(!OperatorSession.IsManager && !OperatorSession.HasApproval(conn,tx,"sale-correction"))
             throw new InvalidOperationException("Persetujuan pemilik diperlukan untuk retur/pembatalan.");
 
 

@@ -173,7 +173,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
 
     private void AddMovement(string type)
     {
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
         if (CurrentShift is null) return;
         var title = type == "in" ? "Kas Masuk" : "Kas Keluar";
         var dialog = new CashAmountDialog(title, title, "Simpan", 0)

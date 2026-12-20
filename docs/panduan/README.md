@@ -1,6 +1,6 @@
 # Panduan Pengguna HeePOS
 
-Panduan pemakaian HeePOS 1.4.0 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
+Panduan pemakaian HeePOS 1.5.0 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
 
 ![Beranda HeePOS](../images/beranda.png)
 
@@ -25,19 +25,21 @@ Panduan pemakaian HeePOS 1.4.0 untuk pemilik toko dan kasir. Semua gambar memaka
 
 ## Menu dan hak akses
 
-| Menu | Fungsi | Pemilik | Kasir |
-| --- | --- | :-: | :-: |
-| Beranda | Ringkasan toko hari ini | ✔ | |
-| Kasir | Scan, hitung, dan bayar | ✔ | ✔ |
-| Produk | Kelola barang dan harga | ✔ | |
-| Stok | Stok masuk dan koreksi | ✔ | |
-| Pembelian | Pemasok dan purchase order | ✔ | |
-| Opname | Hitung stok fisik | ✔ | |
-| Member | Pelanggan dan poin | ✔ | |
-| Riwayat | Transaksi dan retur | ✔ | ✔ |
-| Laporan | Penjualan dan laba | ✔ | |
-| Kas | Buka, tutup, dan selisih kas | ✔ | ✔ |
-| Pengaturan | Toko, pajak, QRIS, backup | ✔ | |
+| Menu | Fungsi | Pemilik | Admin | Kasir |
+| --- | --- | :-: | :-: | :-: |
+| Beranda | Ringkasan toko hari ini | ✔ | ✔ | |
+| Kasir | Scan, hitung, dan bayar | ✔ | ✔ | ✔ |
+| Label Harga | Cetak label harga dan barcode | ✔ | ✔ | ✔ |
+| Produk | Kelola barang dan harga | ✔ | ✔ | |
+| Grosir & Promo | Harga grosir dan promo | ✔ | ✔ | |
+| Stok | Stok masuk dan koreksi | ✔ | ✔ | |
+| Pembelian | Pemasok dan purchase order | ✔ | ✔ | |
+| Opname | Hitung stok fisik | ✔ | ✔ | |
+| Member | Pelanggan dan poin | ✔ | ✔ | |
+| Riwayat | Transaksi dan retur | ✔ | ✔ | ✔ |
+| Laporan | Penjualan dan laba | ✔ | ✔ | |
+| Kas | Buka, tutup, dan selisih kas | ✔ | ✔ | ✔ |
+| Pengaturan | Toko, pajak, QRIS, backup | ✔ | Akun saja | |
 
 ## Beranda
 

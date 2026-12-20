@@ -3,7 +3,7 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.5.0"
 #endif
 #ifndef MyPublishDir
 #define MyPublishDir "..\publish"
@@ -92,6 +92,22 @@ en.CleanDone=Old data moved to: %1
 en.RestoreFailedLog=Restore failed: %1
 en.RestoreFailedBox=Data restore failed: %1%n%nExisting data (if any) is unchanged unless the process had already reached the file replacement step. Check the data folder for a backup copy before trying again.
 en.RestoreFailed=Data restore failed: %1
+en.UpdatePageTitle=Update HeePOS
+en.UpdateFrom=Update from version %1 to %2.
+en.UpdateSame=Version %1 is already installed. Its program files will be replaced.
+en.UpdateOlder=Version %1 is installed, which is NEWER than %2. The older app may not be able to open your data.
+en.UpdatePageBody=Store data, accounts, and settings are kept.
+en.UpdateOnly=Update the app only (recommended)
+en.UpdateAdvanced=Advanced: restore a backup or start with clean data
+en.UpdateButton=&Update
+en.UpdateWindow=Update - HeePOS
+en.UpdateReadyTitle=Ready to Update
+en.UpdateReadyText=HeePOS is ready to be updated. Your store data is kept.
+en.UpdateRunningTitle=Updating
+en.UpdateRunningText=Please wait while HeePOS is being updated.
+en.UpdateDoneTitle=HeePOS Has Been Updated
+en.UpdateDoneText=HeePOS is now at version %1.
+en.UpdateNews=What is new:
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:TaskGroupExtra}"
@@ -100,6 +116,7 @@ Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm
 Source: "{#MyRestoreDir}\*"; DestDir: "{tmp}\RestoreEngine"; Flags: dontcopy recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "after-install.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\CHANGELOG.md"; Flags: dontcopy
 
 [InstallDelete]
 ; Bersihkan pemasangan dengan nama lama agar upgrade menjadi HeePOS tidak menyisakan file ganda.
@@ -131,6 +148,9 @@ var
   CleanPage: TInputOptionWizardPage;
   RestoreError: String;
   RestoreEngineExtracted: Boolean;
+  UpdatePage: TInputOptionWizardPage;
+  InstalledVersion: String;
+  InstalledDir: String;
 
 procedure FailRestore(const Message: String);
 begin
@@ -254,8 +274,153 @@ begin
   end;
 end;
 
+// Pemasangan lama dikenali dari entri uninstall milik AppId yang sama.
+procedure DetectInstalled;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{9C4E2A6B-7D3F-4B1E-8A5C-2F6D9E1B3C47}_is1';
+  if not RegQueryStringValue(HKA, Key, 'DisplayVersion', InstalledVersion) then InstalledVersion := '';
+  if not RegQueryStringValue(HKA, Key, 'Inno Setup: App Path', InstalledDir) then InstalledDir := '';
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := InstalledVersion <> '';
+end;
+
+function UpdateSummary: String;
+var
+  Installed, Current: Int64;
+begin
+  if InstalledVersion = '{#MyAppVersion}' then
+    Result := FmtMessage(CustomMessage('UpdateSame'), [InstalledVersion])
+  else if StrToVersion(InstalledVersion, Installed) and StrToVersion('{#MyAppVersion}', Current)
+      and (ComparePackedVersion(Installed, Current) > 0) then
+    Result := FmtMessage(CustomMessage('UpdateOlder'), [InstalledVersion, '{#MyAppVersion}'])
+  else
+    Result := FmtMessage(CustomMessage('UpdateFrom'), [InstalledVersion, '{#MyAppVersion}']);
+end;
+
+// Bagian CHANGELOG yang belum dimiliki pemasangan lama (minimal bagian teratas),
+// tanpa tanda Markdown karena memo installer hanya teks biasa.
+function WhatsNew: String;
+var
+  Lines: TArrayOfString;
+  I, Sections: Integer;
+  Line: String;
+begin
+  Result := '';
+  Sections := 0;
+  ExtractTemporaryFile('CHANGELOG.md');
+  if not LoadStringsFromFile(ExpandConstant('{tmp}\CHANGELOG.md'), Lines) then Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    Line := Lines[I];
+    if Pos('## ', Line) = 1 then
+    begin
+      if (Sections > 0) and (Pos('[' + InstalledVersion + ']', Line) > 0) then Break;
+      Sections := Sections + 1;
+      Delete(Line, 1, 3);
+      StringChangeEx(Line, '[', '', True);
+      StringChangeEx(Line, ']', '', True);
+    end
+    else if Sections = 0 then
+      Continue
+    else if Pos('### ', Line) = 1 then
+      Delete(Line, 1, 4)
+    else if Pos('- ', Line) = 1 then
+    begin
+      Delete(Line, 1, 2);
+      Line := #$2022 + ' ' + Line;
+    end;
+    StringChangeEx(Line, '**', '', True);
+    StringChangeEx(Line, '`', '', True);
+    Result := Result + Line + #13#10;
+  end;
+end;
+
+procedure AddWhatsNew;
+var
+  Caption: TNewStaticText;
+  Memo: TNewMemo;
+begin
+  UpdatePage.CheckListBox.Height := ScaleY(44);
+  Caption := TNewStaticText.Create(UpdatePage);
+  Caption.Parent := UpdatePage.Surface;
+  Caption.Top := UpdatePage.CheckListBox.Top + UpdatePage.CheckListBox.Height + ScaleY(8);
+  Caption.Caption := CustomMessage('UpdateNews');
+  Memo := TNewMemo.Create(UpdatePage);
+  Memo.Parent := UpdatePage.Surface;
+  Memo.Top := Caption.Top + Caption.Height + ScaleY(4);
+  Memo.Width := UpdatePage.SurfaceWidth;
+  Memo.Height := UpdatePage.SurfaceHeight - Memo.Top;
+  Memo.ReadOnly := True;
+  Memo.WordWrap := True;
+  Memo.ScrollBars := ssVertical;
+  Memo.Text := WhatsNew;
+end;
+
+// Halaman pemulihan dan data bersih hanya tampil saat pembaruan bila diminta.
+function AdvancedRequested: Boolean;
+begin
+  Result := (GetRestoreFile <> '') or CleanRequested or
+    ((UpdatePage <> nil) and (UpdatePage.SelectedValueIndex = 1));
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if not IsUpdate then Exit;
+  if (PageID = wpSelectDir) or (PageID = wpInfoAfter) then
+    Result := True
+  else if (PageID = RestorePage.ID) or (PageID = KeyPage.ID) or
+      (PageID = CleanPage.ID) or (PageID = wpSelectTasks) then
+    Result := not AdvancedRequested;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if not IsUpdate then Exit;
+  WizardForm.Caption := CustomMessage('UpdateWindow');
+  if CurPageID = wpReady then
+  begin
+    WizardForm.PageNameLabel.Caption := CustomMessage('UpdateReadyTitle');
+    WizardForm.PageDescriptionLabel.Caption := UpdateSummary;
+    WizardForm.ReadyLabel.Caption := CustomMessage('UpdateReadyText');
+    WizardForm.NextButton.Caption := CustomMessage('UpdateButton');
+  end
+  else if CurPageID = wpInstalling then
+  begin
+    WizardForm.PageNameLabel.Caption := CustomMessage('UpdateRunningTitle');
+    WizardForm.PageDescriptionLabel.Caption := CustomMessage('UpdateRunningText');
+  end
+  else if CurPageID = wpFinished then
+  begin
+    WizardForm.FinishedHeadingLabel.Caption := CustomMessage('UpdateDoneTitle');
+    WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('UpdateDoneText'), ['{#MyAppVersion}']);
+  end;
+end;
+
 procedure InitializeWizard;
 begin
+  DetectInstalled;
+  if IsUpdate then
+  begin
+    UpdatePage := CreateInputOptionPage(wpWelcome,
+      CustomMessage('UpdatePageTitle'), UpdateSummary,
+      CustomMessage('UpdatePageBody'), True, False);
+    UpdatePage.Add(CustomMessage('UpdateOnly'));
+    UpdatePage.Add(CustomMessage('UpdateAdvanced'));
+    UpdatePage.SelectedValueIndex := 0;
+    AddWhatsNew;
+    // Perbarui di folder yang sama. Folder bernama lama (MinimarketPos) sengaja
+    // tidak dipakai lagi karena dihapus oleh [InstallDelete].
+    if (InstalledDir <> '') and (Pos('minimarketpos', Lowercase(InstalledDir)) = 0) and
+        (ExpandConstant('{param:DIR|}') = '') then
+      WizardForm.DirEdit.Text := InstalledDir;
+  end;
+
   RestorePage := CreateInputFilePage(wpSelectDir,
     CustomMessage('RestorePageTitle'),
     CustomMessage('RestorePageSubtitle'),

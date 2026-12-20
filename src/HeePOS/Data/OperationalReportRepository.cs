@@ -12,7 +12,7 @@ public sealed class OperationalReportRepository
 
     public OperationalReport Load(OperationalReportKind kind, DateTime from, DateTime to, CancellationToken cancellation = default)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         if (to.Date < from.Date) throw new InvalidOperationException("Tanggal akhir mendahului tanggal awal.");
         using var conn = Db.Open(); using var tx = conn.BeginTransaction(deferred: true);
         using var cmd = conn.CreateCommand(); cmd.Transaction = tx;

@@ -35,7 +35,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         _receipt = receipt ?? new ReceiptService(new SettingsRepository());
 
         FinanceCommand = new RelayCommand(() => {
-            if (!_dialogs.RequireOwner()) return;
+            if (!_dialogs.RequireManager()) return;
             try { new SupplierFinanceWindow(_dialogs) { Owner=AppWindows.Owner }.ShowDialog(); }
             catch(Exception ex) { _dialogs.Error(ex.Message, "Utang & Retur Pemasok"); }
         });
@@ -304,7 +304,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     private void ReceiveOrder()
     {
         if (SelectedOrder is null) return;
-        if (!_dialogs.RequireOwner()) return;
+        if (!_dialogs.RequireManager()) return;
         try
         {
             var order = _orders.GetById(SelectedOrder.Id);

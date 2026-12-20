@@ -83,7 +83,7 @@ public sealed class PurchaseOrderRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
 
         validate?.Invoke(conn, tx);
 
@@ -205,7 +205,7 @@ public sealed class PurchaseOrderRepository
             throw new InvalidOperationException("Status PO tidak valid.");
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -228,7 +228,7 @@ public sealed class PurchaseOrderRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
 
         var po = GetForUpdate(conn, tx, id)
                  ?? throw new InvalidOperationException("PO tidak ditemukan.");
