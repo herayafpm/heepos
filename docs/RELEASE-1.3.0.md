@@ -12,8 +12,8 @@ binary lama tidak dapat membuka database skema 13).
 
 - Installer `installer/output/HeePOS-Setup-1.3.0.exe`, dibangun 20 Desember 2026 dengan
   `pwsh -NoProfile -File build-installer.ps1`. Authenticode: `NotSigned`.
-  - Ukuran: 76.499.850 byte
-  - SHA256: `5faa33b337ba6789c090b23c17501847981beda19f091fce1f8aef4b6e9c9376`
+  - Ukuran: 76.484.682 byte
+  - SHA256: `dd52d84ef73aa58cd7ea21b6918e5ee0431c545d0bf0b29413fe5093b9d3d467`
 - Versi aplikasi, helper restore, dan installer: 1.3.0.0. Skema database: 13.
 
 Checklist validasi: [RELEASE-CHECKLIST-1.3.0.md](RELEASE-CHECKLIST-1.3.0.md).

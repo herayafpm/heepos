@@ -21,6 +21,7 @@ Panduan pemakaian HeePOS 1.3.0 untuk pemilik toko dan kasir. Semua gambar memaka
 | 11 | [Pengaturan](11-pengaturan.md) | Toko, pajak, struk, pembayaran, QRIS |
 | 12 | [Backup, pemulihan, pembaruan](12-backup-pembaruan.md) | Melindungi data dan memperbarui aplikasi |
 | 13 | [Pemecahan masalah](13-pemecahan-masalah.md) | Pesan yang sering muncul dan solusinya |
+| 14 | [Peringatan SmartScreen](14-peringatan-smartscreen.md) | Melanjutkan pemasangan saat Windows memperingatkan |
 
 ## Menu dan hak akses
 

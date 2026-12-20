@@ -1,6 +1,6 @@
 # 13. Pemecahan masalah
 
-[Daftar panduan](README.md) · [Sebelumnya](12-backup-pembaruan.md)
+[Daftar panduan](README.md) · [Sebelumnya](12-backup-pembaruan.md) · [Berikutnya](14-peringatan-smartscreen.md)
 
 | Pesan atau gejala | Yang dilakukan |
 | --- | --- |
@@ -22,7 +22,7 @@
 
 ## Windows memblokir installer
 
-Installer belum ditandatangani. Bila **Smart App Control** aktif, pakai komputer yang fitur itu tidak aktif atau minta versi bertanda tangan. Mematikan Smart App Control tidak disarankan karena tidak dapat dinyalakan lagi tanpa reset Windows.
+Installer belum ditandatangani. Untuk peringatan "Windows melindungi PC Anda", ikuti [panduan SmartScreen](14-peringatan-smartscreen.md). Bila **Smart App Control** aktif, pakai komputer yang fitur itu tidak aktif atau minta versi bertanda tangan. Mematikan Smart App Control tidak disarankan karena tidak dapat dinyalakan lagi tanpa reset Windows.
 
 ## Meminta bantuan
 
