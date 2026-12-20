@@ -99,7 +99,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
     private void ShowPriceHistory()
     {
         if (SelectedProduct is null) return;
-        try { new PriceHistoryDialog(SelectedProduct) { Owner = Application.Current.MainWindow }.ShowDialog(); }
+        try { new PriceHistoryDialog(SelectedProduct) { Owner = AppWindows.Owner }.ShowDialog(); }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Riwayat Harga"); }
     }
 
@@ -115,7 +115,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
         var categories = _products.GetCategories();
         var dialog = new ProductEditorDialog(product, _products, categories)
         {
-            Owner = Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
 
         if (dialog.ShowDialog() != true) return;
@@ -153,7 +153,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
         if (!_dialogs.RequireOwner()) return;
         var dialog = new CategoryManagerDialog(_products)
         {
-            Owner = Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         dialog.ShowDialog();
         Refresh();
@@ -168,7 +168,7 @@ public sealed class ProductsViewModel : ObservableObject, IRefreshable
 
         try
         {
-            var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Impor Produk",
+            var result = BackgroundOperationWindow.Run(AppWindows.Owner, "Impor Produk",
                 (progress, cancellation) => _excel.Import(path, cancellation, progress));
             Refresh();
             SelectedProduct = null;

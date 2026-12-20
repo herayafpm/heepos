@@ -129,6 +129,7 @@ internal static partial class Program
             grid.Columns[0].IsReadOnly && grid.Columns[2].IsReadOnly, $"readonly={grid.IsReadOnly}");
         opname.Close();
         CheckInputPlaceholders();
+        CheckDetailViews();
     }
 
     private static void TestDateFormat()

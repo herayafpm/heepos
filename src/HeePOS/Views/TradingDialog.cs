@@ -57,7 +57,7 @@ internal sealed class TradingDialog : Window
     }
     internal static string? AskText(string title, string label, string initial = "", string hint = "Ketik di sini")
     {
-        var dialog = new TradingDialog(title, 490, 340) { Owner = Application.Current.MainWindow };
+        var dialog = new TradingDialog(title, 490, 340) { Owner = AppWindows.Owner };
         var input = dialog.Field(label, new HintBox { Hint = hint, Text = initial, MaxLength = 150 });
         dialog.Action("Batal", () => dialog.DialogResult = false);
         dialog.Action("Simpan", () => { if (string.IsNullOrWhiteSpace(input.Text)) throw new InvalidOperationException("Isi nama terlebih dahulu."); dialog.DialogResult = true; });
@@ -68,14 +68,14 @@ internal sealed class TradingDialog : Window
     internal static HeldCart? PickCart()
     {
         var repo = new HeldCartRepository();
-        var dialog = new TradingDialog("Keranjang tersimpan", 780, 570) { Owner = Application.Current.MainWindow };
+        var dialog = new TradingDialog("Keranjang tersimpan", 780, 570) { Owner = AppWindows.Owner };
         dialog.Hint("Harga, stok, dan poin diperiksa kembali saat dilanjutkan. Stok belum dikurangi. Keranjang tetap tersimpan sampai dibayar atau dihapus. Menampilkan maksimal 100 keranjang terbaru.");
         var list = dialog.Field("Pilih keranjang", new ListBox { DisplayMemberPath = "Summary", Height = 310 });
         void Load() { list.ItemsSource = repo.GetAll(); list.SelectedIndex = 0; }
         Load(); HeldCart? selected = null;
         dialog.Action("Hapus", () => {
             if (list.SelectedItem is not HeldCart cart) return;
-            if (MessageBox.Show(dialog, $"Hapus keranjang {cart.Label}?", "Hapus keranjang", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (AppMessageBox.Show(dialog, $"Hapus keranjang {cart.Label}?", "Hapus keranjang", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             repo.Delete(cart.Id, cart.Revision); Load();
         });
         dialog.Action("Tutup", () => dialog.DialogResult = false);

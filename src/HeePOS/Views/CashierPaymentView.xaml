@@ -1,0 +1,97 @@
+<UserControl x:Class="HeePOS.Views.CashierPaymentView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource PrimarySoftBrush}" CornerRadius="8" Padding="14,10">
+            <Grid>
+                <TextBlock Text="TOTAL" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Total, Converter={StaticResource Rupiah}}"
+                           HorizontalAlignment="Right" FontSize="30" FontWeight="Bold"
+                           Foreground="{StaticResource PrimaryBrush}" />
+            </Grid>
+        </Border>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button Content="BAYAR SEKARANG  (F9)" Style="{StaticResource PrimaryButton}"
+                    MinHeight="52" FontSize="15"
+                    Command="{Binding CheckoutCommand}" ToolTip="{Binding CheckoutHint}" ToolTipService.ShowOnDisabled="True" />
+            <Button Content="Bayar Terpisah" Margin="0,8,0,0"
+                    Command="{Binding SplitPaymentCommand}" ToolTip="{Binding CheckoutHint}" ToolTipService.ShowOnDisabled="True" />
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="METODE PEMBAYARAN" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
+                <ComboBox ItemsSource="{Binding PaymentOptions}"
+                          SelectedItem="{Binding SelectedPayment}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <!-- Cash -->
+                <StackPanel Visibility="{Binding IsCash, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Uang diterima" Style="{StaticResource FieldLabelText}" Margin="0,14,0,4" />
+                    <TextBox x:Name="CashBox" Text="{Binding CashReceivedText, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Contoh: 100.000"
+                             FontSize="18" infra:MoneyInput.IsEnabled="True" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Content="Uang Pas" Style="{StaticResource SmallButton}"
+                                Command="{Binding CashExactCommand}" />
+                        <Button Content="50.000" Style="{StaticResource SmallButton}" Margin="5,0,0,0"
+                                Command="{Binding CashRoundCommand}" CommandParameter="50000" />
+                        <Button Content="100.000" Style="{StaticResource SmallButton}" Margin="5,0,0,0"
+                                Command="{Binding CashRoundCommand}" CommandParameter="100000" />
+                        <Button Content="200.000" Style="{StaticResource SmallButton}" Margin="5,0,0,0"
+                                Command="{Binding CashRoundCommand}" CommandParameter="200000" />
+                    </StackPanel>
+                    <Border Background="{StaticResource PrimarySoftBrush}" CornerRadius="8" Padding="10,8"
+                            Margin="0,10,0,0">
+                        <Grid>
+                            <TextBlock Text="Kembalian" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Change, Converter={StaticResource Rupiah}}"
+                                       HorizontalAlignment="Right" FontSize="18" FontWeight="Bold"
+                                       Foreground="{StaticResource PrimaryBrush}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- QRIS -->
+                <StackPanel Visibility="{Binding IsQris, Converter={StaticResource BoolToVisibility}}"
+                            Margin="0,12,0,0">
+                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8"
+                            Padding="8" HorizontalAlignment="Center" Background="White">
+                        <Image Source="{Binding QrisImage}" Width="220" Height="220" Stretch="Uniform" />
+                    </Border>
+                    <TextBlock Text="{Binding QrisMessage}" TextWrapping="Wrap"
+                               Foreground="{StaticResource MutedBrush}" FontSize="12"
+                               Margin="0,8,0,0" TextAlignment="Center" />
+                    <TextBlock Text="Setelah pelanggan membayar, tekan Bayar Sekarang untuk mencatat transaksi."
+                               TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"
+                               FontSize="12" Margin="0,6,0,0" TextAlignment="Center" />
+                </StackPanel>
+
+                <!-- Transfer -->
+                <StackPanel Visibility="{Binding IsTransfer, Converter={StaticResource BoolToVisibility}}"
+                            Margin="0,12,0,0">
+                    <ComboBox ItemsSource="{Binding PaymentAccounts}" SelectedItem="{Binding SelectedAccount}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock>
+                                    <Run Text="{Binding Bank, Mode=OneWay}" FontWeight="SemiBold" /> •
+                                    <Run Text="{Binding AccountNumber, Mode=OneWay}" /> a.n.
+                                    <Run Text="{Binding AccountName, Mode=OneWay}" />
+                                </TextBlock>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="Pastikan dana sudah masuk sebelum menyelesaikan transaksi."
+                               TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"
+                               FontSize="12" Margin="0,8,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

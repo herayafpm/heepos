@@ -6,13 +6,15 @@
 
 ## Data member
 
-Klik **Member Baru** atau **Ubah Member**. Kode member dibuat otomatis.
+Klik **Member Baru** untuk menambah member; kode dibuat otomatis. Untuk member yang sudah ada, pilih lalu klik **Kelola Member** (atau klik dua kali / tekan Enter). Jendela itu berisi data member, tombol kasbon, **Ubah Member**, **Riwayat Poin**, dan **Nonaktifkan**.
+
+![Kelola member](../images/member-detail.png)
 
 ![Ubah member](../images/member-ubah.png)
 
 ## Poin
 
-Awalnya: setiap belanja Rp10.000 mendapat 1 poin, dan 1 poin bernilai potongan Rp100. Poin dihitung dari total akhir (setelah diskon, termasuk pajak). Ubah lewat **Aturan Poin**.
+Awalnya: setiap belanja Rp10.000 mendapat 1 poin, dan 1 poin bernilai potongan Rp100. Poin dihitung dari total akhir (setelah diskon, termasuk pajak). Ubah lewat **Aturan Poin** di bawah daftar member.
 
 ![Aturan poin](../images/member-aturan-poin.png)
 
@@ -21,6 +23,8 @@ Awalnya: setiap belanja Rp10.000 mendapat 1 poin, dan 1 poin bernilai potongan R
 ![Riwayat poin](../images/member-riwayat-poin.png)
 
 ## Kasbon (utang pelanggan)
+
+Semua tombol kasbon ada di jendela **Kelola Member**.
 
 | Langkah | Tombol | Catatan |
 | --- | --- | --- |

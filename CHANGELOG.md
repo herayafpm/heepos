@@ -1,5 +1,14 @@
 # Riwayat Perubahan
 
+## [Belum dirilis]
+
+- **Detail di jendela terpisah**: halaman Riwayat, Stok, Pembelian (PO), dan Member kini hanya menampilkan daftar. Pilih baris lalu **Lihat Detail**, **Kelola Stok**, **Lihat Detail PO**, atau **Kelola Member** (bisa juga klik dua kali atau Enter).
+- Teks panjang di tabel kini turun baris, tidak terpotong; judul kolom tidak patah di tengah kata.
+- Nama toko, keterangan menu, dan tombol di menu samping tidak lagi terpotong.
+- Halaman produk di Stok tidak kembali ke halaman 1 setelah stok masuk, koreksi, atau catat kerugian.
+- **Pembayaran di popup**: halaman Kasir kini menampilkan keranjang dan ringkasan saja. **BAYAR (F9)** membuka popup metode pembayaran; **F9** sekali lagi menyelesaikan transaksi. Enter tidak mengonfirmasi, supaya pindaian barcode yang nyasar tidak mencatat pembayaran.
+- Kotak pesan (informasi, konfirmasi, error) kini muncul di tengah jendela aplikasi, bukan di tengah layar.
+
 ## [1.3.0] - 19 Desember 2026
 
 Kandidat uji skema 13 (migrasi dari 12: kasbon pelanggan). Menambah kasbon pelanggan, laci kas otomatis, wizard ekspor kunci backup, pengingat salinan USB, harga per kg untuk barcode timbangan mode Berat, dan perbaikan checkout mode Harga serta keamanan token bantuan.

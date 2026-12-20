@@ -31,11 +31,11 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         ExpenseReportCommand = new RelayCommand(()=>ShowBusiness(false));
         AddExpenseCommand = new RelayCommand(AddExpense);
         ExpenseHistoryCommand = new RelayCommand(() => {
-            try { OperationsDialogs.Expenses(System.Windows.Application.Current.MainWindow, _dialogs, FromDate, ToDate); }
+            try { OperationsDialogs.Expenses(AppWindows.Owner!, _dialogs, FromDate, ToDate); }
             catch (Exception ex) { _dialogs.Error(ex.Message, "Riwayat biaya"); }
         });
         StockLossReportCommand = new RelayCommand(() => {
-            try { OperationsDialogs.LossHistory(System.Windows.Application.Current.MainWindow, _dialogs, FromDate, ToDate); }
+            try { OperationsDialogs.LossHistory(AppWindows.Owner!, _dialogs, FromDate, ToDate); }
             catch (Exception ex) { _dialogs.Error(ex.Message, "Kerugian stok"); }
         });
         PurchaseReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Purchases));
@@ -76,10 +76,10 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         var title = operators ? "Penjualan bersih per kasir" : "Biaya operasional";
         try
         {
-            var body = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Memuat Laporan",
+            var body = BackgroundOperationWindow.Run(AppWindows.Owner, "Memuat Laporan",
                 (progress, cancellation) => new BusinessReportRepository().Load(from, to, operators, cancellation));
             new TextReportWindow(title, body, () => _receipt.PrintReport(title, body))
-                { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+                { Owner = AppWindows.Owner }.ShowDialog();
         }
         catch (OperationCanceledException) { Status = "Pemuatan laporan dibatalkan."; }
         catch (Exception ex) { _dialogs.Error(ex.Message, title); }
@@ -87,7 +87,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     private void AddExpense()
     {
         if(!_dialogs.RequireOwner())return;
-        var d=new TradingDialog("Catat biaya operasional",620,600){Owner=System.Windows.Application.Current.MainWindow};
+        var d=new TradingDialog("Catat biaya operasional",620,600){Owner=AppWindows.Owner};
         d.Hint("Catat biaya yang sudah dibayar. Tunai mengurangi drawer shift aktif. Jangan catat ulang sebagai kas keluar umum.");
         var category=d.Field("Kategori",new System.Windows.Controls.ComboBox{IsEditable=true,ItemsSource=new[]{"Listrik","Sewa","Gaji","Transportasi","Perlengkapan","Lainnya"},SelectedIndex=0});
         var amount=d.Field("Nominal",new System.Windows.Controls.TextBox());
@@ -113,10 +113,10 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         var from = FromDate.Date; var to = ToDate.Date;
         try
         {
-            var report = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Memuat Laporan",
+            var report = BackgroundOperationWindow.Run(AppWindows.Owner, "Memuat Laporan",
                 (progress, cancellation) => new OperationalReportRepository().Load(kind, from, to, cancellation));
             new TextReportWindow(report.Title, report.Body, () => _receipt.PrintReport(report.Title, report.Body))
-                { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+                { Owner = AppWindows.Owner }.ShowDialog();
         }
         catch (OperationCanceledException) { Status = "Pemuatan laporan dibatalkan."; }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Laporan"); }
@@ -149,7 +149,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         var from = FromDate.Date; var to = ToDate.Date;
         try
         {
-            var snapshot = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Memuat Laporan",
+            var snapshot = BackgroundOperationWindow.Run(AppWindows.Owner, "Memuat Laporan",
                 (progress, cancellation) => _reports.LoadSnapshot(from, to, cancellation, progress));
             Apply(snapshot);
             return true;
@@ -179,7 +179,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         if (path is null) return;
         try
         {
-            var snapshot = BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Ekspor Laporan",
+            var snapshot = BackgroundOperationWindow.Run(AppWindows.Owner, "Ekspor Laporan",
                 (progress, cancellation) =>
                 {
                     var data = _reports.LoadSnapshot(from, to, cancellation, progress);

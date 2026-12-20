@@ -94,7 +94,7 @@ public partial class CategoryManagerDialog : Window
         }
 
         var name = Selected.Name;
-        if (MessageBox.Show(this, $"Hapus kategori \"{name}\"?", "Hapus Kategori",
+        if (AppMessageBox.Show(this, $"Hapus kategori \"{name}\"?", "Hapus Kategori",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 

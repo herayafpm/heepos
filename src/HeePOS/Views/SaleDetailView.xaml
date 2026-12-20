@@ -1,0 +1,67 @@
+<UserControl x:Class="HeePOS.Views.SaleDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <Border Style="{StaticResource CardBorder}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="{Binding SelectedSale.Number, TargetNullValue=Pilih transaksi}"
+                           Style="{StaticResource SectionTitleText}" />
+                <TextBlock Text="{Binding SelectedSale.CreatedAt, StringFormat='{}{0:dddd, dd MMMM yyyy HH:mm}'}"
+                           Foreground="{StaticResource MutedBrush}" FontSize="13" />
+
+                <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding SelectedItems}"
+                          Margin="0,12,0,0" MinRowHeight="42">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Barang" Binding="{Binding Name}" Width="*" MinWidth="140" />
+                        <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="50" />
+                        <DataGridTextColumn Header="Satuan" Binding="{Binding UnitName}" Width="90" />
+                        <DataGridTextColumn Header="Total" Width="95">
+                            <DataGridTextColumn.Binding>
+                                <Binding Path="LineTotal" Converter="{StaticResource Rupiah}" />
+                            </DataGridTextColumn.Binding>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Retur" Binding="{Binding ReturnedQty}" Width="55" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border Style="{StaticResource InnerCardBorder}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,2">
+                            <TextBlock Text="Subtotal" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding SelectedSale.Subtotal, Converter={StaticResource Rupiah}}"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
+                        <Grid Margin="0,2">
+                            <TextBlock Text="Diskon" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding SelectedSale.TransactionDiscount, Converter={StaticResource Rupiah}}"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
+                        <Grid Margin="0,2">
+                            <TextBlock Text="Pajak" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding SelectedSale.TaxAmount, Converter={StaticResource Rupiah}}"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
+                        <Grid Margin="0,6,0,0">
+                            <TextBlock Text="Total" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding SelectedSale.Total, Converter={StaticResource Rupiah}}"
+                                       HorizontalAlignment="Right" FontWeight="Bold" FontSize="18"
+                                       Foreground="{StaticResource PrimaryBrush}" />
+                        </Grid>
+                        <TextBlock Text="{Binding SelectedSale.PaymentDetail}"
+                                   Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <WrapPanel infra:Gap.Spacing="8" Margin="0,14,0,0">
+                    <Button Content="Cetak Struk" Command="{Binding PrintCommand}" />
+                    <Button Content="PDF Struk" Command="{Binding SavePdfCommand}" />
+                    <Button Content="Retur" Command="{Binding ReturnCommand}" />
+                    <Button Content="Batalkan" Style="{StaticResource DangerButton}"
+                            Command="{Binding VoidCommand}" />
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

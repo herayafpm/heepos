@@ -206,7 +206,7 @@
                                 <TextBlock Text="Rekening transfer" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
                                 <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Accounts}"
                                           SelectedItem="{Binding SelectedAccount}" IsReadOnly="False"
-                                          CanUserAddRows="False" Height="150" RowHeight="42">
+                                          CanUserAddRows="False" Height="150" MinRowHeight="42">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Bank" Binding="{Binding Bank, UpdateSourceTrigger=PropertyChanged}" Width="120" />
                                         <DataGridTextColumn Header="Nomor rekening" Binding="{Binding AccountNumber, UpdateSourceTrigger=PropertyChanged}" Width="205" />
@@ -423,7 +423,7 @@
                                 <TextBlock Text="Mencatat perubahan produk/harga, stok, retur, pembatalan, backup, pemulihan, dan keamanan. Maksimal 500 aktivitas terbaru."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
                                 <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding AuditLogs}"
-                                          IsReadOnly="True" CanUserAddRows="False" Height="430" RowHeight="42">
+                                          IsReadOnly="True" CanUserAddRows="False" Height="430" MinRowHeight="42">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Waktu" Width="160"
                                                             Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />

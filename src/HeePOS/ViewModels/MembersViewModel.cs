@@ -91,13 +91,13 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     private void PointHistory()
     {
         if (SelectedMember is null) return;
-        try { new MemberPointsWindow(SelectedMember) { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog(); }
+        try { new MemberPointsWindow(SelectedMember) { Owner = AppWindows.Owner }.ShowDialog(); }
         catch(Exception ex) { _dialogs.Error(ex.Message, "Riwayat poin"); }
     }
     private void Rules()
     {
         if (!_dialogs.RequireOwner()) return;
-        try { new LoyaltyRulesWindow(new SettingsRepository()) { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog(); }
+        try { new LoyaltyRulesWindow(new SettingsRepository()) { Owner = AppWindows.Owner }.ShowDialog(); }
         catch(Exception ex) { _dialogs.Error(ex.Message, "Aturan poin"); }
     }
     public RelayCommand RefreshCommand { get; }
@@ -123,6 +123,7 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
 
     public void Refresh()
     {
+        var selectedId = SelectedMember?.Id ?? 0;
         Members.Clear();
         var query = (SearchText ?? "").Trim();
         var list = query.Length == 0 ? _members.GetAll(IncludeInactive) : _members.Search(query);
@@ -134,6 +135,7 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
                                   m.Phone.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         foreach (var member in list) Members.Add(member);
+        SelectedMember = Members.FirstOrDefault(m => m.Id == selectedId);
         Status = $"{Members.Count:N0} member.";
         OnPropertyChanged(nameof(ToggleLabel));
     }
@@ -142,7 +144,7 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     {
         var dialog = new MemberEditorDialog(null, _members)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() == true) Refresh();
     }
@@ -152,7 +154,7 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
         if (SelectedMember is null) return;
         var dialog = new MemberEditorDialog(SelectedMember, _members)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() == true) Refresh();
     }

@@ -6,23 +6,25 @@
 
 ![Stok](../images/stok.png)
 
-Tab **Batch / Kedaluwarsa** menampilkan asal stok per batch, termasuk yang akan kedaluwarsa dalam 30 hari. Tab **Riwayat** menampilkan pergerakan stok. Penjualan otomatis mengambil batch yang paling cepat kedaluwarsa.
+Halaman ini berisi **Daftar Stok** dan **Segera Kedaluwarsa** (batch yang kedaluwarsa dalam 30 hari). Untuk mengurus satu barang, pilih barang lalu klik **Kelola Stok** (atau klik dua kali / tekan Enter). Jendela **Kelola Stok** berisi tombol tindakan, tab **Batch** (asal stok per batch), dan tab **Riwayat** (pergerakan stok). Penjualan otomatis mengambil batch yang paling cepat kedaluwarsa.
+
+![Kelola stok](../images/stok-detail.png)
 
 ### Stok masuk
 
-Pilih barang → **Stok Masuk**. Isi jumlah, harga beli per satuan, pemasok, tanggal kedaluwarsa (opsional), dan catatan.
+Pilih barang → **Kelola Stok** → **Stok Masuk**. Isi jumlah, harga beli per satuan, pemasok, tanggal kedaluwarsa (opsional), dan catatan.
 
 ![Stok masuk](../images/stok-masuk.png)
 
 ### Koreksi stok
 
-Pilih barang → **Koreksi Stok**. Isi **stok fisik hasil hitung** dan alasan (wajib).
+Pilih barang → **Kelola Stok** → **Koreksi Stok**. Isi **stok fisik hasil hitung** dan alasan (wajib).
 
 ![Koreksi stok](../images/stok-koreksi.png)
 
 ### Catat kerugian
 
-Untuk barang rusak, hilang, atau kedaluwarsa: **Catat Kerugian**, pilih batch, jenis, jumlah, dan alasan. Stok berkurang tanpa mengubah kas. Catatan ini permanen.
+Untuk barang rusak, hilang, atau kedaluwarsa: di jendela **Kelola Stok** klik **Catat Kerugian**, pilih batch, jenis, jumlah, dan alasan. Stok berkurang tanpa mengubah kas. Catatan ini permanen.
 
 ![Catat kerugian](../images/stok-kerugian.png)
 

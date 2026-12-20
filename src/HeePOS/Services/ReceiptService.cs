@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using System.IO;
 using System.Printing;
 using System.Windows;
@@ -70,7 +71,7 @@ public sealed class ReceiptService
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Gagal mencetak: " + ex.Message, "Cetak Struk",
+            AppMessageBox.Show("Gagal mencetak: " + ex.Message, "Cetak Struk",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -116,7 +117,7 @@ public sealed class ReceiptService
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Gagal mencetak laporan: " + ex.Message, "Cetak Laporan",
+            AppMessageBox.Show("Gagal mencetak laporan: " + ex.Message, "Cetak Laporan",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }

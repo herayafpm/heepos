@@ -48,7 +48,7 @@ public partial class App : Application
         if (_instanceGuard is null)
         {
             AppLog.Warning("app", "HeePOS lain sudah berjalan; instance baru dihentikan.");
-            MessageBox.Show("HeePOS sudah berjalan di komputer ini. Gunakan jendela aplikasi yang sudah terbuka.",
+            AppMessageBox.Show("HeePOS sudah berjalan di komputer ini. Gunakan jendela aplikasi yang sudah terbuka.",
                 "HeePOS", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown(0);
             return;
@@ -66,7 +66,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             AppLog.Error("app", "Aplikasi gagal dimulai", ex);
-            MessageBox.Show(
+            AppMessageBox.Show(
                 "Aplikasi gagal dimulai.\n\n" + ex.Message +
                 "\n\nJika masalah berlanjut, periksa folder data: " + AppPaths.DataDirectory,
                 "HeePOS", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -87,7 +87,7 @@ public partial class App : Application
     private static void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         AppLog.Error("app", "Kesalahan tak terduga", e.Exception);
-        MessageBox.Show("Terjadi kesalahan tak terduga:\n\n" + e.Exception.Message,
+        AppMessageBox.Show("Terjadi kesalahan tak terduga:\n\n" + e.Exception.Message,
             "HeePOS", MessageBoxButton.OK, MessageBoxImage.Warning);
         e.Handled = true;
     }

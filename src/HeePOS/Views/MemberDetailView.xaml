@@ -1,0 +1,39 @@
+<UserControl x:Class="HeePOS.Views.MemberDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="{Binding SelectedMember.Name, TargetNullValue='Member tidak ada di daftar'}"
+                       Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" />
+            <Border Style="{StaticResource InnerCardBorder}" Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock Text="Kode" Style="{StaticResource MutedText}" />
+                    <TextBlock Text="{Binding SelectedMember.Code}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="Telepon" Style="{StaticResource MutedText}" />
+                    <TextBlock Text="{Binding SelectedMember.Phone}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="Poin" Style="{StaticResource MutedText}" />
+                    <TextBlock Text="{Binding SelectedMember.Points}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="Total belanja" Style="{StaticResource MutedText}" />
+                    <TextBlock Text="{Binding SelectedMember.TotalSpend, Converter={StaticResource Rupiah}}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="Utang kasbon" Style="{StaticResource MutedText}" />
+                    <TextBlock Text="{Binding SelectedMember.CreditBalance, Converter={StaticResource Rupiah}}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Kasbon" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
+            <WrapPanel infra:Gap.Spacing="8">
+                <Button Content="Terima Kasbon" Command="{Binding CreditPaymentCommand}" Style="{StaticResource PrimaryButton}" />
+                <Button Content="Batas Kasbon" Command="{Binding CreditLimitCommand}" />
+                <Button Content="Riwayat Kasbon" Command="{Binding CreditHistoryCommand}" />
+                <Button Content="Ingatkan via WA" Command="{Binding CreditReminderCommand}" />
+                <Button Content="Koreksi Kasbon" Command="{Binding CreditAdjustCommand}" />
+            </WrapPanel>
+            <TextBlock Text="Data dan poin" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
+            <WrapPanel infra:Gap.Spacing="8">
+                <Button Content="Ubah Member" Command="{Binding EditCommand}" />
+                <Button Content="Riwayat Poin" Command="{Binding PointHistoryCommand}" />
+                <Button Content="{Binding ToggleLabel}" Command="{Binding ToggleActiveCommand}" Style="{StaticResource DangerButton}" />
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

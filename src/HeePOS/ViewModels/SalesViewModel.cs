@@ -173,7 +173,7 @@ public sealed class SalesViewModel : ObservableObject, IRefreshable
 
         var dialog = new Views.ReturnDialog(SelectedSale)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
 

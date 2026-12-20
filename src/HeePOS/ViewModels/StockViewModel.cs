@@ -33,7 +33,7 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         AdjustCommand = new RelayCommand(OpenAdjust, () => SelectedProduct is not null);
         LossCommand = new RelayCommand(OpenLoss, () => SelectedProduct is not null);
         LossHistoryCommand = new RelayCommand(() => {
-            try { OperationsDialogs.LossHistory(Application.Current.MainWindow, _dialogs,
+            try { OperationsDialogs.LossHistory(AppWindows.Owner!, _dialogs,
                 new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), DateTime.Today); }
             catch (Exception ex) { _dialogs.Error(ex.Message, "Kerugian stok"); }
         });
@@ -88,6 +88,12 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
     public void Refresh()
     {
         _productPage = 0;
+        Reload();
+    }
+
+    /// <summary>Muat ulang tanpa pindah halaman, supaya barang di jendela detail tetap terpilih.</summary>
+    private void Reload()
+    {
         LoadProducts();
         ExpiringSoon.Clear();
         foreach (var batch in _products.GetBatches(expiresBefore: DateTime.Today.AddDays(31)))
@@ -145,13 +151,11 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         if (SelectedProduct is null) return;
         var dialog = new StockInDialog(SelectedProduct, _products)
         {
-            Owner = Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
 
-        var id = SelectedProduct.Id;
-        Refresh();
-        SelectedProduct = Products.FirstOrDefault(p => p.Id == id);
+        Reload();
         Status = "Stok masuk berhasil dicatat.";
     }
 
@@ -161,10 +165,8 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         try
         {
             OperatorSession.RequireOwner();
-            var id = SelectedProduct.Id;
-            if (!OperationsDialogs.RecordLoss(Application.Current.MainWindow, _dialogs, SelectedProduct)) return;
-            Refresh();
-            SelectedProduct = Products.FirstOrDefault(p => p.Id == id);
+            if (!OperationsDialogs.RecordLoss(AppWindows.Owner!, _dialogs, SelectedProduct)) return;
+            Reload();
             Status = "Kerugian dicatat; stok dan batch sudah dikurangi.";
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Kerugian stok"); }
@@ -175,13 +177,11 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         if (SelectedProduct is null) return;
         var dialog = new StockAdjustDialog(SelectedProduct, _products, _dialogs)
         {
-            Owner = Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
 
-        var id = SelectedProduct.Id;
-        Refresh();
-        SelectedProduct = Products.FirstOrDefault(p => p.Id == id);
+        Reload();
         Status = "Koreksi stok berhasil dicatat.";
     }
 }

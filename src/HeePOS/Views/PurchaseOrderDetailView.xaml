@@ -1,0 +1,43 @@
+<UserControl x:Class="HeePOS.Views.PurchaseOrderDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <Border Style="{StaticResource CardBorder}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="{Binding SelectedOrder.Number, TargetNullValue='Pilih PO'}"
+                           FontWeight="SemiBold" FontSize="16" />
+                <TextBlock Text="{Binding SelectedOrder.SupplierName}" Style="{StaticResource MutedText}" />
+                <TextBlock Text="{Binding SelectedOrder.StatusLabel}" Style="{StaticResource MutedText}" />
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <WrapPanel>
+                    <Button Content="Cetak PO" Command="{Binding PrintOrderCommand}" Margin="0,0,6,6" />
+                    <Button Content="PDF PO" Command="{Binding SavePdfOrderCommand}" Margin="0,0,6,6" />
+                    <Button Content="Ubah" Command="{Binding EditOrderCommand}" Margin="0,0,6,6" />
+                    <Button Content="Tandai Dipesan" Command="{Binding MarkOrderedCommand}" Margin="0,0,6,6" />
+                    <Button Content="Terima" Style="{StaticResource PrimaryButton}"
+                            Command="{Binding ReceiveOrderCommand}" Margin="0,0,6,6" />
+                    <Button Content="Batalkan" Style="{StaticResource DangerButton}"
+                            Command="{Binding CancelOrderCommand}" Margin="0,0,6,6" />
+                </WrapPanel>
+            </StackPanel>
+
+            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding SelectedOrderItems}"
+                      IsReadOnly="True" BorderThickness="0" MinRowHeight="38" Margin="0,10,0,0">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Barang" Binding="{Binding Name}" Width="*" MinWidth="120" />
+                    <DataGridTextColumn Header="Satuan" Binding="{Binding UnitName}" Width="90" />
+                    <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="55" />
+                    <DataGridTextColumn Header="Diterima" Binding="{Binding ReceivedQty}" Width="75" />
+                    <DataGridTextColumn Header="Harga" Width="90">
+                        <DataGridTextColumn.Binding>
+                            <Binding Path="UnitCost" Converter="{StaticResource Rupiah}" />
+                        </DataGridTextColumn.Binding>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </Border>
+</UserControl>

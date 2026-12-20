@@ -142,7 +142,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand PriceLabelsCommand { get; }
     public RelayCommand PricingRulesCommand { get; }
 
-    private static System.Windows.Window? Owner => System.Windows.Application.Current?.MainWindow;
+    private static System.Windows.Window? Owner => AppWindows.Owner;
 
     public string OperatorLabel => OperatorSession.Current is { } op ? $"{op.Name} · {op.Role}" : "Pemilik lokal";
 
@@ -151,7 +151,7 @@ public sealed class MainViewModel : ObservableObject
     private bool RequireEmptyCart(string action)
     {
         if (Cashier.Items.Count == 0) return true;
-        System.Windows.MessageBox.Show(Owner!, $"Simpan atau selesaikan keranjang sebelum {action}.",
+        AppMessageBox.Show(Owner, $"Simpan atau selesaikan keranjang sebelum {action}.",
             "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
         return false;
     }
@@ -175,7 +175,7 @@ public sealed class MainViewModel : ObservableObject
             if (!OperatorSession.IsOwner || !OffsiteBackup.IsDue(_settings, DateTime.Now)) return;
             var last = OffsiteBackup.LastCopy(_settings);
             var age = last is null ? "belum pernah" : $"terakhir {(DateTime.Now - last.Value).Days} hari lalu";
-            var answer = System.Windows.MessageBox.Show(Owner!,
+            var answer = AppMessageBox.Show(Owner,
                 $"Backup {age} disalin ke USB atau komputer lain.\n\nBackup di komputer yang sama ikut hilang jika disk rusak, " +
                 "terbakar, atau dicuri. Salin sekarang?\n\nPilih Tidak untuk diingatkan lagi besok.",
                 "Pengingat Backup", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
@@ -189,7 +189,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!OperatorSession.IsOwner)
         {
-            System.Windows.MessageBox.Show(Owner!, "Masuk sebagai pemilik terlebih dahulu.",
+            AppMessageBox.Show(Owner, "Masuk sebagai pemilik terlebih dahulu.",
                 "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             return false;
         }
@@ -202,7 +202,7 @@ public sealed class MainViewModel : ObservableObject
         if (!RequireEmptyCart("berganti operator")) return;
         if (!OperatorSession.Configured)
         {
-            System.Windows.MessageBox.Show(Owner!, "Buat akun pemilik melalui Kelola Akun terlebih dahulu.",
+            AppMessageBox.Show(Owner, "Buat akun pemilik melalui Kelola Akun terlebih dahulu.",
                 "HeePOS", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             return;
         }
@@ -319,7 +319,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void BackupNow()
     {
-        var result = Views.BackgroundOperationWindow.Run(System.Windows.Application.Current?.MainWindow, "Backup Data",
+        var result = Views.BackgroundOperationWindow.Run(AppWindows.Owner, "Backup Data",
             (progress, _) =>
             {
                 progress.Report(new OperationProgress("Membuat dan memvalidasi backup..."));
@@ -327,7 +327,7 @@ public sealed class MainViewModel : ObservableObject
             }, allowCancellation: false);
         StatusMessage = result.Message.Split('\n')[0];
         StatusIsWarning = result.Warning || !result.Success;
-        System.Windows.MessageBox.Show(result.Message, "Backup",
+        AppMessageBox.Show(result.Message, "Backup",
             System.Windows.MessageBoxButton.OK,
             result.Success ? System.Windows.MessageBoxImage.Information : System.Windows.MessageBoxImage.Warning);
     }

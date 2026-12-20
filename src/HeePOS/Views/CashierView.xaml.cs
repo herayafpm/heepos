@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using HeePOS.Infrastructure;
 using HeePOS.ViewModels;
 
 namespace HeePOS.Views;
@@ -22,12 +23,28 @@ public partial class CashierView : UserControl
         if (ViewModel is null) return;
         ViewModel.FocusScanRequested = FocusScan;
         ViewModel.CommitCartRequested = CommitCart;
+        ViewModel.PaymentRequested = OpenPayment;
         FocusScan();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is not null) { ViewModel.FocusScanRequested = null; ViewModel.CommitCartRequested = null; }
+        if (ViewModel is not null) { ViewModel.FocusScanRequested = null; ViewModel.CommitCartRequested = null; ViewModel.PaymentRequested = null; }
+    }
+
+    private void OpenPayment()
+    {
+        var viewModel = ViewModel;
+        if (viewModel is null) return;
+        var popup = new DetailWindow("Pembayaran", new CashierPaymentView(), viewModel, 520, 680)
+        {
+            Owner = AppWindows.Owner
+        };
+        // Popup ditutup sebelum dialog transaksi berhasil muncul.
+        viewModel.SaleCompleted = popup.Close;
+        try { popup.ShowDialog(); }
+        finally { viewModel.SaleCompleted = null; }
+        FocusScan();
     }
 
     private bool CommitCart()
@@ -64,8 +81,8 @@ public partial class CashierView : UserControl
                 e.Handled = true;
                 break;
             case Key.F9:
-                if (ViewModel.CheckoutCommand.CanExecute(null))
-                    ViewModel.CheckoutCommand.Execute(null);
+                if (!e.IsRepeat && ViewModel.OpenPaymentCommand.CanExecute(null))
+                    ViewModel.OpenPaymentCommand.Execute(null);
                 e.Handled = true;
                 break;
             case Key.F6:
