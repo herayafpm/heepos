@@ -125,13 +125,14 @@ public partial class PurchaseOrderDialog : Window
             ? _productRepository?.GetByBarcode(query)
               ?? _products?.FirstOrDefault(p => p.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase))
             : null;
-        if (exact is not null)
+        if (exact is { IsStockless: false })
         {
             ProductBox.ItemsSource = new List<Product> { exact }; ProductBox.SelectedIndex = 0; return;
         }
         var source = _productRepository is not null
             ? _productRepository.GetAll(query: query, limit: 20)
             : _products!;
+        source = source.Where(p => !p.IsStockless).ToList();
         var list = query.Length == 0
             ? source.Take(20)
             : source.Where(p =>

@@ -306,6 +306,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public bool CashEnabled { get => _cashEnabled; set => Set(ref _cashEnabled, value); }
     public bool QrisEnabled { get => _qrisEnabled; set => Set(ref _qrisEnabled, value); }
     public bool TransferEnabled { get => _transferEnabled; set => Set(ref _transferEnabled, value); }
+    private long _cashRoundingStep;
+    private bool _customerDisplayEnabled;
+    public long CashRoundingStep { get => _cashRoundingStep; set => Set(ref _cashRoundingStep, value); }
+    public bool CustomerDisplayEnabled { get => _customerDisplayEnabled; set => Set(ref _customerDisplayEnabled, value); }
     public PaymentAccount? SelectedAccount { get => _selectedAccount; set => Set(ref _selectedAccount, value); }
     public string QrisStatus { get => _qrisStatus; set => Set(ref _qrisStatus, value); }
     public string QrisMerchant { get => _qrisMerchant; set => Set(ref _qrisMerchant, value); }
@@ -364,6 +368,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         ReceiptLogoPath = _settings.ReceiptLogoPath;
         CashEnabled = _settings.CashEnabled;
         QrisEnabled = _settings.QrisEnabled;
+        CashRoundingStep = _settings.CashRoundingStep;
+        CustomerDisplayEnabled = _settings.CustomerDisplayEnabled;
         TransferEnabled = _settings.TransferEnabled;
 
         Accounts.Clear();
@@ -738,7 +744,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         }
 
         _settings.SetMany([("payment.cash", CashEnabled), ("payment.qris", QrisEnabled),
-            ("payment.transfer", TransferEnabled), ("transfer.accounts", JsonSerializer.Serialize(Accounts
+            ("payment.transfer", TransferEnabled), ("cash.rounding_step", CashRoundingStep),
+            ("display.customer", CustomerDisplayEnabled), ("transfer.accounts", JsonSerializer.Serialize(Accounts
                 .Where(a => !string.IsNullOrWhiteSpace(a.AccountNumber)).ToList()))],
             "Metode pembayaran diperbarui");
         Status = "Metode pembayaran disimpan.";

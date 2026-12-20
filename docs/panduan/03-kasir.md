@@ -10,6 +10,9 @@
 
 - **Scan barcode**: arahkan scanner, barang langsung masuk.
 - **Cari nama**: ketik di kolom **SCAN BARCODE / CARI BARANG**, tekan panah bawah, pilih, lalu Enter atau klik **Tambah**.
+- **Tombol cepat**: barang tanpa barcode (es batu, telur, gorengan) bisa dipasang sebagai tombol di bawah kolom scan; klik untuk menambah satu. Tombol muncul setelah produk [ditandai favorit](04-produk.md#menambah-dan-mengubah-produk).
+- **Cek harga** (`F3`): lihat harga, stok, satuan lain, dan harga grosir tanpa memasukkan barang ke keranjang. Scan atau ketik barcode/nama, lalu Enter.
+- **Jasa** (fotokopi, ongkir, pulsa manual) dimasukkan seperti barang biasa dan tidak mengurangi stok.
 - Ubah jumlah dengan **＋** dan **−**. Buang dengan **Hapus**, atau **Kosongkan** untuk semua.
 - **Ubah satuan** mengganti misalnya pcs ke dus (bila produk punya [satuan tambahan](04-produk.md#satuan-tambahan)). Barang timbangan tidak bisa diubah satuannya.
 
@@ -58,6 +61,14 @@ Kasbon:
 
 ![Bayar kasbon](../images/kasir-member-kasbon.png)
 
+### Pembulatan tunai
+
+Bila [pembulatan tunai](11-pengaturan.md#bayar) aktif, total pembayaran **Tunai** dibulatkan ke bawah ke kelipatan Rp100 atau Rp500. Selisihnya tampil sebagai **Pembulatan** di ringkasan, struk, dan detail transaksi, dan di laporan ikut dihitung sebagai diskon. QRIS, transfer, kasbon, dan bayar terpisah tidak dibulatkan.
+
+## Layar pelanggan
+
+Bila [diaktifkan](11-pengaturan.md#bayar) dan komputer tersambung ke monitor kedua (mode **Extend** di Windows), monitor itu menampilkan nama toko, daftar belanja, total, dan QRIS. Layar muncul saat halaman Kasir dibuka dan tetap tampil saat Anda berpindah halaman. Tanpa monitor kedua tidak ada yang tampil.
+
 ## Bayar Terpisah
 
 Di popup pembayaran, klik **Bayar Terpisah** untuk menggabungkan tunai, QRIS, transfer, dan kasbon dalam satu transaksi. Kasbon hanya satu baris dan tidak boleh melebihi total.
@@ -75,6 +86,7 @@ Setelah bayar, pilih **Cetak Struk**, **Simpan PDF**, atau **Selesai**.
 | Tombol | Fungsi |
 | --- | --- |
 | `F2` | Fokus ke kolom scan |
+| `F3` | Cek harga |
 | `F4` | Fokus ke daftar belanja |
 | `F6` | Diskon transaksi |
 | `F9` | Buka popup pembayaran; di dalam popup: bayar sekarang |

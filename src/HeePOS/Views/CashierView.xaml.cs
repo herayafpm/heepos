@@ -24,12 +24,16 @@ public partial class CashierView : UserControl
         ViewModel.FocusScanRequested = FocusScan;
         ViewModel.CommitCartRequested = CommitCart;
         ViewModel.PaymentRequested = OpenPayment;
+        ViewModel.PriceCheckRequested = OpenPriceCheck;
+        var viewModel = ViewModel;
+        viewModel.DisplayRequested = () => CustomerDisplayWindow.Sync(viewModel, Window.GetWindow(this));
+        viewModel.DisplayRequested();
         FocusScan();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is not null) { ViewModel.FocusScanRequested = null; ViewModel.CommitCartRequested = null; ViewModel.PaymentRequested = null; }
+        if (ViewModel is not null) { ViewModel.FocusScanRequested = null; ViewModel.CommitCartRequested = null; ViewModel.PaymentRequested = null; ViewModel.PriceCheckRequested = null; ViewModel.DisplayRequested = null; }
     }
 
     private void OpenPayment()
@@ -44,6 +48,13 @@ public partial class CashierView : UserControl
         viewModel.SaleCompleted = popup.Close;
         try { popup.ShowDialog(); }
         finally { viewModel.SaleCompleted = null; }
+        FocusScan();
+    }
+
+    private void OpenPriceCheck()
+    {
+        if (ViewModel is null) return;
+        PriceCheckDialog.Open(ViewModel);
         FocusScan();
     }
 
@@ -78,6 +89,10 @@ public partial class CashierView : UserControl
         {
             case Key.F2:
                 FocusScan();
+                e.Handled = true;
+                break;
+            case Key.F3:
+                if (!e.IsRepeat) ViewModel.PriceCheckCommand.Execute(null);
                 e.Handled = true;
                 break;
             case Key.F9:

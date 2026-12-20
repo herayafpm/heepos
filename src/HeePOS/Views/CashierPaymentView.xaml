@@ -4,12 +4,17 @@
              xmlns:infra="clr-namespace:HeePOS.Infrastructure">
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{StaticResource PrimarySoftBrush}" CornerRadius="8" Padding="14,10">
-            <Grid>
-                <TextBlock Text="TOTAL" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Total, Converter={StaticResource Rupiah}}"
-                           HorizontalAlignment="Right" FontSize="30" FontWeight="Bold"
-                           Foreground="{StaticResource PrimaryBrush}" />
-            </Grid>
+            <StackPanel>
+                <Grid>
+                    <TextBlock Text="TOTAL" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Total, Converter={StaticResource Rupiah}}"
+                               HorizontalAlignment="Right" FontSize="30" FontWeight="Bold"
+                               Foreground="{StaticResource PrimaryBrush}" />
+                </Grid>
+                <TextBlock Text="{Binding Rounding, StringFormat='Sudah dipotong pembulatan tunai Rp {0:N0}', ConverterCulture=id-ID}"
+                           Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"
+                           Visibility="{Binding HasRounding, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
         </Border>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">

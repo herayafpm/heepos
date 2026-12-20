@@ -54,7 +54,7 @@ public sealed class OperationalReportRepository
                 cmd.CommandText = """
                     SELECT p.barcode,p.name,p.is_active,p.stock,p.min_stock,p.cost_price,p.unit,
                         COALESCE((SELECT SUM(b.qty_remaining) FROM product_batches b WHERE b.product_id=p.id AND b.expiry_date IS NOT NULL AND b.expiry_date < $today),0)
-                    FROM products p ORDER BY p.name COLLATE NOCASE,p.id
+                    FROM products p WHERE p.is_stockless=0 ORDER BY p.name COLLATE NOCASE,p.id
                     """;
                 cmd.AddParam("$today", now.ToString("yyyy-MM-dd"));
                 break;

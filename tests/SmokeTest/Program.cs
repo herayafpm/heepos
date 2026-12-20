@@ -130,6 +130,7 @@ internal static partial class Program
         opname.Close();
         CheckInputPlaceholders();
         CheckDetailViews();
+        CheckCashierFeatureViews();
     }
 
     private static void TestDateFormat()

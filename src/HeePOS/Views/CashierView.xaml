@@ -23,6 +23,10 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <StackPanel>
                         <TextBlock Text="SCAN BARCODE / CARI BARANG"
                                    Style="{StaticResource FieldLabelText}" />
@@ -31,9 +35,32 @@
                                  Text="{Binding ScanText, UpdateSourceTrigger=PropertyChanged}"
                                  KeyDown="ScanBox_KeyDown" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Tambah" Width="110" Height="48" Margin="12,0,0,0"
-                            Style="{StaticResource PrimaryButton}" Command="{Binding AddProductCommand}"
-                            VerticalAlignment="Bottom" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button Content="Tambah" Width="110" Height="48" Margin="12,0,0,0"
+                                Style="{StaticResource PrimaryButton}" Command="{Binding AddProductCommand}" />
+                        <Button Content="Cek harga (F3)" Height="48" Margin="8,0,0,0"
+                                Command="{Binding PriceCheckCommand}" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="76" Margin="0,8,0,0"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding HasFavorites, Converter={StaticResource BoolToVisibility}}">
+                        <ItemsControl ItemsSource="{Binding Favorites}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource SmallButton}" Margin="0,0,6,6" Focusable="False"
+                                            Command="{Binding DataContext.AddFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}">
+                                        <TextBlock Text="{Binding Name}" MaxWidth="160" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </Grid>
             </Border>
 
@@ -156,6 +183,12 @@
                         <Button Content="Hapus" Style="{StaticResource GhostButton}" FontSize="12"
                                 Padding="4,0" MinHeight="22" HorizontalAlignment="Right"
                                 Command="{Binding ClearTransactionDiscountCommand}" />
+                    </Grid>
+
+                    <Grid Margin="0,2" Visibility="{Binding HasRounding, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Pembulatan tunai" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="{Binding Rounding, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"
+                                   HorizontalAlignment="Right" />
                     </Grid>
 
                     <Separator Margin="0,10" Background="{StaticResource LineBrush}" />

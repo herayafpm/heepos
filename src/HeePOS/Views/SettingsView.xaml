@@ -203,6 +203,19 @@
                                     <CheckBox Content="Transfer bank" IsChecked="{Binding TransferEnabled}" />
                                 </StackPanel>
 
+                                <TextBlock Text="Pembulatan tunai" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
+                                <ComboBox SelectedValue="{Binding CashRoundingStep}" SelectedValuePath="Tag"
+                                          Width="320" HorizontalAlignment="Left" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+                                    <ComboBoxItem Content="Tanpa pembulatan"><ComboBoxItem.Tag><sys:Int64>0</sys:Int64></ComboBoxItem.Tag></ComboBoxItem>
+                                    <ComboBoxItem Content="Ke bawah, kelipatan Rp100"><ComboBoxItem.Tag><sys:Int64>100</sys:Int64></ComboBoxItem.Tag></ComboBoxItem>
+                                    <ComboBoxItem Content="Ke bawah, kelipatan Rp500"><ComboBoxItem.Tag><sys:Int64>500</sys:Int64></ComboBoxItem.Tag></ComboBoxItem>
+                                </ComboBox>
+                                <TextBlock Text="Hanya untuk pembayaran tunai penuh. QRIS, transfer, kasbon, dan bayar campuran tetap sesuai total."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+                                <CheckBox Content="Tampilkan layar pelanggan di monitor kedua" Margin="0,16,0,0"
+                                          IsChecked="{Binding CustomerDisplayEnabled}" />
+
                                 <TextBlock Text="Rekening transfer" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
                                 <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Accounts}"
                                           SelectedItem="{Binding SelectedAccount}" IsReadOnly="False"

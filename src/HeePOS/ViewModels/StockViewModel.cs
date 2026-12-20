@@ -29,8 +29,8 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         _products = products;
         _dialogs = dialogs;
 
-        StockInCommand = new RelayCommand(OpenStockIn, () => SelectedProduct is not null);
-        AdjustCommand = new RelayCommand(OpenAdjust, () => SelectedProduct is not null);
+        StockInCommand = new RelayCommand(OpenStockIn, () => SelectedProduct is { IsStockless: false });
+        AdjustCommand = new RelayCommand(OpenAdjust, () => SelectedProduct is { IsStockless: false });
         LossCommand = new RelayCommand(OpenLoss, () => SelectedProduct is not null);
         LossHistoryCommand = new RelayCommand(() => {
             try { OperationsDialogs.LossHistory(AppWindows.Owner!, _dialogs,

@@ -41,6 +41,9 @@ public sealed class SaleRepository
         sale.PaidAmount = sale.Payments.Sum(p => p.Amount);
         sale.PaymentMethod = sale.Payments.Count > 1 ? "Campuran" : sale.Payments[0].Method;
 
+        if (sale.Rounding != 0 && (sale.Payments.Count != 1 || sale.Payments[0].Method != "Tunai"))
+            throw new InvalidOperationException("Pembulatan hanya berlaku untuk pembayaran tunai penuh.");
+
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
 
@@ -105,6 +108,8 @@ public sealed class SaleRepository
             if (string.IsNullOrEmpty(item.UnitName)) item.UnitName = product.Unit;
             if (item.UnitCost != checked(product.CostPrice * item.UnitFactor))
                 throw new InvalidOperationException($"Harga atau biaya \"{product.Name}\" berubah. Hapus barang lalu scan ulang sebelum membayar.");
+            item.IsStockless = product.IsStockless;
+            if (item.IsStockless) continue;
             if (product.Stock < item.BaseQty)
                 throw new InvalidOperationException(
                     $"Stok \"{product.Name}\" tidak cukup. Tersedia {product.Stock:N0} {product.Unit}.");
@@ -134,14 +139,15 @@ public sealed class SaleRepository
                 INSERT INTO sales(number, created_at, subtotal, item_discount_total, transaction_discount,
                     member_discount, discount_label, tax_rate, tax_included, tax_amount, total,
                     paid_amount, change_amount, payment_method, payment_detail, cost_total, status,
-                    note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name)
+                    note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name, rounding)
                 VALUES($number, $created, $subtotal, $itemDiscount, $trxDiscount, $memberDiscount,
                     $discountLabel, $taxRate, $taxIncluded, $taxAmount, $total, $paid, $change,
                     $method, $detail, $cost, 'Completed', $note, $member, $memberName,
-                    $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName)
+                    $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName, $rounding)
                 """;
             cmd.AddParam("$operatorId", OperatorSession.Current?.Id);
             cmd.AddParam("$operatorName", OperatorSession.Current?.Name ?? "Pemilik lokal");
+            cmd.AddParam("$rounding", sale.Rounding);
             cmd.AddParam("$number", sale.Number);
             cmd.AddParam("$created", Db.Iso(sale.CreatedAt));
             cmd.AddParam("$subtotal", sale.Subtotal);
@@ -176,8 +182,8 @@ public sealed class SaleRepository
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO sale_items(sale_id, product_id, barcode, name, qty, unit_price, unit_cost,
-                    discount_amount, line_total, returned_qty, unit_id, unit_name, unit_factor)
-                VALUES($sale, $product, $barcode, $name, $qty, $price, $cost, $discount, $total, 0, $unitId, $unitName, $factor)
+                    discount_amount, line_total, returned_qty, unit_id, unit_name, unit_factor, is_stockless)
+                VALUES($sale, $product, $barcode, $name, $qty, $price, $cost, $discount, $total, 0, $unitId, $unitName, $factor, $stockless)
                 """;
             cmd.AddParam("$sale", saleId);
             cmd.AddParam("$product", item.ProductId);
@@ -189,10 +195,12 @@ public sealed class SaleRepository
             cmd.AddParam("$cost", item.UnitCost);
             cmd.AddParam("$discount", item.DiscountAmount);
             cmd.AddParam("$total", item.LineTotal);
+            cmd.AddParam("$stockless", item.IsStockless ? 1 : 0);
             cmd.ExecuteNonQuery();
             var itemId = LastId(conn, tx);
             itemIds.Add((item, itemId));
-            StockBatchLedger.SaveAllocation(conn, tx, itemId, batchAllocations[item]);
+            if (!item.IsStockless)
+                StockBatchLedger.SaveAllocation(conn, tx, itemId, batchAllocations[item]);
         }
 
         using (var pay = conn.CreateCommand())
@@ -350,6 +358,7 @@ public sealed class SaleRepository
         {
             var current = ProductRepository.GetForUpdate(conn, tx, item.ProductId)
                 ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+            if (item.IsStockless || current.IsStockless) continue;
             _ = checked(current.Stock + item.BaseQty);
             using (var cmd = conn.CreateCommand())
             {
@@ -493,10 +502,14 @@ public sealed class SaleRepository
                 cmd.ExecuteNonQuery();
             }
 
-            if (restock)
+            var current = ProductRepository.GetForUpdate(conn, tx, entry.Item.ProductId)
+                ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+            if (entry.Item.IsStockless || current.IsStockless)
             {
-                var current = ProductRepository.GetForUpdate(conn, tx, entry.Item.ProductId)
-                    ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+                // Jasa: hanya uang yang dikembalikan, tidak ada persediaan yang bergerak.
+            }
+            else if (restock)
+            {
                 _ = checked(current.Stock + checked(entry.Qty * entry.Item.UnitFactor));
                 using (var cmd = conn.CreateCommand())
                 {
@@ -668,7 +681,8 @@ public sealed class SaleRepository
         ShiftId = r.IsDBNull(r.GetOrdinal("shift_id")) ? null : r.GetInt64(r.GetOrdinal("shift_id")),
         CostTotal = r.GetInt64(r.GetOrdinal("cost_total")),
         Status = r.GetString(r.GetOrdinal("status")),
-        Note = r.GetString(r.GetOrdinal("note"))
+        Note = r.GetString(r.GetOrdinal("note")),
+        Rounding = r.GetInt64(r.GetOrdinal("rounding"))
     };
 
     private static SaleItem MapItem(SqliteDataReader r) => new()
@@ -686,7 +700,8 @@ public sealed class SaleRepository
         DiscountAmount = r.GetInt64(r.GetOrdinal("discount_amount")),
         LineTotal = r.GetInt64(r.GetOrdinal("line_total")),
         ReturnedQty = r.GetInt64(r.GetOrdinal("returned_qty")),
-        RefundedAmount = r.GetInt64(r.GetOrdinal("refunded_amount"))
+        RefundedAmount = r.GetInt64(r.GetOrdinal("refunded_amount")),
+        IsStockless = r.GetInt64(r.GetOrdinal("is_stockless")) != 0
     };
 
 }

@@ -114,6 +114,10 @@
 
                 <CheckBox x:Name="TrackExpiryCheck"
                           Content="Lacak tanggal kedaluwarsa per batch" Margin="0,16,0,0" />
+                <CheckBox x:Name="FavoriteCheck" Margin="0,10,0,0"
+                          Content="Tampilkan sebagai tombol cepat di Kasir" />
+                <CheckBox x:Name="StocklessCheck" Margin="0,10,0,0" Checked="Stockless_Changed" Unchecked="Stockless_Changed"
+                          Content="Jasa / tanpa stok (fotokopi, ongkir, pulsa manual)" />
                 <Button x:Name="UnitsButton" Content="Kelola satuan dan barcode tambahan" Click="Units_Click" Margin="0,12,0,0" />
 
                 <Border Background="{StaticResource DangerSoftBrush}" CornerRadius="8" Padding="10"

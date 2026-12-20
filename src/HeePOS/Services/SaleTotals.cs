@@ -45,6 +45,14 @@ public static class SaleTotals
         if (sale.TaxAmount != expectedTax)
             throw new InvalidOperationException("Nominal pajak tidak sesuai dengan tarif dan subtotal.");
 
+        if (sale.Rounding != 0)
+        {
+            if (sale.Rounding < 0 || sale.Rounding >= CashRounding.MaxStep || sale.Rounding >= expectedTotal ||
+                (expectedTotal - sale.Rounding) % CashRounding.MinStep != 0)
+                throw new InvalidOperationException("Pembulatan tunai tidak valid.");
+            expectedTotal -= sale.Rounding;
+        }
+
         if (sale.Total != expectedTotal)
             throw new InvalidOperationException("Total transaksi tidak sesuai dengan perhitungan.");
     }
