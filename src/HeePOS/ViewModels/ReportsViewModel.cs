@@ -94,10 +94,10 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         var d=new TradingDialog("Catat biaya operasional",620,600){Owner=AppWindows.Owner};
         d.Hint("Catat biaya yang sudah dibayar. Tunai mengurangi drawer shift aktif. Jangan catat ulang sebagai kas keluar umum.");
         var category=d.Field("Kategori",new System.Windows.Controls.ComboBox{IsEditable=true,ItemsSource=new[]{"Listrik","Sewa","Gaji","Transportasi","Perlengkapan","Lainnya"},SelectedIndex=0});
-        var amount=d.Field("Nominal",MoneyInput.Enable(new System.Windows.Controls.TextBox()));
+        var amount=d.Field("Nominal",MoneyInput.Enable(new HintBox { Hint = "Contoh: 50000" }));
         var method=d.Field("Metode",new System.Windows.Controls.ComboBox{ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
-        var reference=d.Field("Referensi transfer",new System.Windows.Controls.TextBox{MaxLength=200});
-        var note=d.Field("Keterangan",new System.Windows.Controls.TextBox{MaxLength=1000});
+        var reference=d.Field("Referensi transfer",new HintBox { Hint = "Nomor bukti transfer (jika transfer)", MaxLength=200 });
+        var note=d.Field("Keterangan",new HintBox { Hint = "Contoh: Token listrik bulan ini", MaxLength=1000 });
         d.Action("Catat biaya",()=>{
             if(!Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Nominal tidak valid.");
             if(!_dialogs.Confirm("Catat biaya yang sudah dibayar ini?"))return;

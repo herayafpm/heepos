@@ -1,5 +1,11 @@
 # Riwayat Perubahan
 
+## [1.5.1] - 20 Desember 2026
+
+- Perbaikan: kolom **Nominal**, **Referensi transfer**, dan **Keterangan** pada Catat Biaya, serta **Username** dan **Kata sandi** pada persetujuan pemilik / admin, kini menampilkan teks bantuan saat kosong.
+
+Skema database tetap 15; tidak ada migrasi data.
+
 ## [1.5.0] - 20 Desember 2026
 
 - **Installer: mode pembaruan**: bila HeePOS sudah terpasang, installer menampilkan versi lama → baru beserta catatan perubahan, tanpa mengulang halaman pemasangan baru. Pemulihan cadangan dan data bersih ada di pilihan **Lanjutan**.
