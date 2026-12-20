@@ -16,7 +16,8 @@
   ![Cek harga](../images/kasir-cek-harga.png)
 
 - **Jasa** (fotokopi, ongkir, pulsa manual) dimasukkan seperti barang biasa dan tidak mengurangi stok.
-- Ubah jumlah dengan **＋** dan **−**. Buang dengan **Hapus**, atau **Kosongkan** untuk semua.
+- Ubah jumlah dengan **＋** dan **−**. Buang dengan **Hapus**, atau **Kosongkan Semua** (diminta konfirmasi dulu).
+- Isi keranjang tersimpan otomatis. Bila komputer mati mendadak atau aplikasi tertutup, keranjang muncul lagi setelah masuk; periksa barang dan totalnya sebelum membayar. Nominal bayar dan metode pembayaran diisi ulang.
 - **Ubah satuan** mengganti misalnya pcs ke dus (bila produk punya [satuan tambahan](04-produk.md#satuan-tambahan)). Barang timbangan tidak bisa diubah satuannya.
 
 ![Keranjang terisi](../images/kasir-keranjang.png)

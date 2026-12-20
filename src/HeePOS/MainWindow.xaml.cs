@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     {
         if (!App.IsApplicationProcess || App.SkipClosePrompt || !IsLoaded) return;
         var warning = DataContext is ViewModels.MainViewModel { Cashier.Items.Count: > 0 }
-            ? "Keranjang yang belum disimpan atau dibayar akan hilang.\n\n"
+            ? "Keranjang tersimpan dan muncul lagi saat aplikasi dibuka.\n\n"
             : "";
         if (!AuthPage.ConfirmExit(this, warning)) e.Cancel = true;
     }

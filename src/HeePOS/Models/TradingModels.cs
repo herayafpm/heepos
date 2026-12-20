@@ -14,7 +14,8 @@ public sealed class HeldCart
     public string Summary => $"{Label} · {UpdatedAt:dd/MM HH:mm} · {Items.Count} baris";
 }
 
-public sealed record HeldCartLine(long ProductId, long? UnitId, long Qty, long Discount);
+public sealed record HeldCartLine(long ProductId, long? UnitId, long Qty, long Discount,
+    long? FixedPrice = null, long? ScaleGrams = null);
 
 public sealed class ProductUnit
 {

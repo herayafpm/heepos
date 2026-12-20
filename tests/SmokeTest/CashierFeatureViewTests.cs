@@ -21,6 +21,7 @@ internal static partial class Program
         var products = new ProductRepository();
         var favorite = new Product { Barcode = "FAV-SMOKE", Name = "Es Batu Favorit", SellPrice = 1_500, IsStockless = true, IsFavorite = true };
         products.Save(favorite);
+        new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, new SaleRepository(), settings,
             new DialogService(new AuthService(settings), new ReceiptService(settings), settings),
             new MemberRepository(), new CashDrawerRepository());

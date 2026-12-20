@@ -177,6 +177,13 @@ public sealed class RestoreService
                 using var cmd = staged.CreateCommand();
                 cmd.CommandText = "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;";
                 cmd.ExecuteNonQuery();
+                // Keranjang berjalan di backup sudah basi (mungkin sudah dibayar); jangan dimunculkan lagi.
+                cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='cart_draft'";
+                if (Convert.ToInt32(cmd.ExecuteScalar()) > 0)
+                {
+                    cmd.CommandText = "DELETE FROM cart_draft";
+                    cmd.ExecuteNonQuery();
+                }
                 cmd.CommandText = "INSERT INTO audit_logs(action, detail, created_at) VALUES('restore.success', $d, $c)";
                 cmd.AddParam("$d", "Dipulihkan dari " + path);
                 cmd.AddParam("$c", Db.Iso(DateTime.Now));

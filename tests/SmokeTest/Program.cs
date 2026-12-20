@@ -92,6 +92,7 @@ internal static partial class Program
         var products = new ProductRepository();
         var sales = new SaleRepository();
         var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+        new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, sales, settings, dialogs,
             new MemberRepository(), new CashDrawerRepository());
         var product = new Product { Barcode = "DISCOUNT-QTY", Name = "Diskon Qty",
@@ -990,6 +991,45 @@ internal static partial class Program
     }
 
 
+    /// <summary>Mengetik angka satu per satu pada kolom nominal ter-binding, seperti kasir sungguhan.</summary>
+    private static void TestMoneyTyping(CashierViewModel cashier)
+    {
+        cashier.CashReceivedText = "";
+        var box = new System.Windows.Controls.TextBox();
+        box.SetBinding(System.Windows.Controls.TextBox.TextProperty, new System.Windows.Data.Binding(nameof(cashier.CashReceivedText))
+            { Source = cashier, UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged });
+        MoneyInput.SetIsEnabled(box, true);
+        var window = new System.Windows.Window { Content = box, Width = 200, Height = 80, ShowInTaskbar = false,
+            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -3000 };
+        window.Show(); window.Activate(); window.UpdateLayout();
+        box.Focus();
+
+        void Type(string text)
+        {
+            foreach (var letter in text)
+                System.Windows.Input.TextCompositionManager.StartComposition(
+                    new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, box, letter.ToString()));
+        }
+        void Expect(string name, string text, long value) => Check(name,
+            box.Text == text && cashier.CashReceived == value, $"'{box.Text}' = {cashier.CashReceived}");
+
+        Type("1000000");
+        Expect("Mengetik nominal diberi pemisah ribuan yang benar", "1.000.000", 1_000_000);
+        System.Windows.Documents.EditingCommands.Backspace.Execute(null, box);
+        Expect("Menghapus angka terakhir memformat ulang", "100.000", 100_000);
+        box.CaretIndex = 1; Type("25");
+        Expect("Menyisipkan angka di tengah memformat ulang", "12.500.000", 12_500_000);
+        box.CaretIndex = 2;
+        box.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+            System.Windows.PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Delete)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        System.Windows.Documents.EditingCommands.Delete.Execute(null, box);
+        Expect("Delete di depan titik menghapus angka sesudahnya", "1.200.000", 1_200_000);
+        box.Text = "1.00";
+        Check("Teks bertitik yang ambigu tidak diubah diam-diam", box.Text == "1.00" && cashier.CashReceived == 0, box.Text);
+        window.Close();
+    }
+
     private static void TestStrictMoneyAndCheckout()
     {
         foreach (var pair in new[] { ("1000", 1000L), ("1.000", 1000L), ("Rp 1.000,00", 1000L),
@@ -1025,11 +1065,31 @@ internal static partial class Program
         sales.CreateSale(Make());
         Check("Checkout valid tetap berhasil", products.GetById(p.Id)!.Stock == 4, "fresh checkout");
         var settings = new SettingsRepository();
+        new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, sales, settings,
             new DialogService(new AuthService(settings), new ReceiptService(settings), settings),
             new MemberRepository(), new CashDrawerRepository());
         cashier.CashReceivedText = "1000"; cashier.CashReceivedText = "-100";
         Check("Nominal bayar invalid tidak memakai nilai lama", cashier.CashReceived == 0, "invalid cash received");
+        TestMoneyTyping(cashier);
+
+        // Keranjang berjalan: kasir baru (seperti sesudah listrik padam) melanjutkan isi yang sama.
+        CashierViewModel Reopen() => new(products, sales, settings,
+            new DialogService(new AuthService(settings), new ReceiptService(settings), settings),
+            new MemberRepository(), new CashDrawerRepository());
+        var drafts = new CartDraftRepository();
+        cashier.ClearCart();
+        cashier.AddProduct(products.GetById(p.Id)!); cashier.Items[0].Qty = 2; cashier.Items[0].DiscountAmount = 1;
+        var resumed = Reopen();
+        Check("Keranjang berjalan pulih setelah aplikasi dibuka ulang", resumed.Items.Count == 1 && resumed.Items[0].Qty == 2 &&
+            resumed.Items[0].DiscountAmount == 1 && resumed.Total == cashier.Total && resumed.Status.Contains("dipulihkan"), resumed.Status);
+        sales.CreateSale(Make());
+        Check("Pembayaran menghapus keranjang berjalan dalam transaksi yang sama", drafts.Load() is null, "draft after sale");
+        cashier.ClearCart(); cashier.AddProduct(products.GetById(p.Id)!);
+        new HeldCartRepository().Save(new HeldCart { Label = "Draft-" + p.Id, Items = new() { new(p.Id, null, 1, 0) } });
+        Check("Menyimpan keranjang menghapus keranjang berjalan", drafts.Load() is null, "draft after hold");
+        cashier.ClearCart(); cashier.AddProduct(products.GetById(p.Id)!); cashier.ClearCart();
+        Check("Mengosongkan keranjang tidak memunculkannya lagi", drafts.Load() is null && Reopen().Items.Count == 0, "draft after clear");
         var importFile = Path.Combine(AppPaths.DataDirectory, "invalid-numbers.xlsx");
         using (var book = new XLWorkbook())
         {
@@ -1242,6 +1302,7 @@ internal static partial class Program
         productList.SearchText = "PAGE-TARGET";
         Check("Filter produk mereset halaman", productList.Products.Count == 1 &&
             !productList.PreviousPageCommand.CanExecute(null), "catalog filter reset");
+        new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, sales, settings, dialogs, new MemberRepository(), new CashDrawerRepository());
         var scan = new Product { Barcode = "PAGE-SCAN", Name = "Scan immediate", Stock = 2, SellPrice = 10, CostPrice = 5 };
         products.Save(scan);
@@ -1561,6 +1622,7 @@ internal static partial class Program
         catch (InvalidOperationException) { denied = true; }
         Check("Settlement menolak pembayaran transaksi nol", denied, "zero settlement");
         var receipt = new ReceiptService(settings); var dialogs = new DialogService(new AuthService(settings), receipt, settings);
+        new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, sales, settings, dialogs, new MemberRepository(), new CashDrawerRepository());
         cashier.AddProduct(products.GetById(product.Id)!); cashier.Items[0].DiscountAmount = 10;
         Check("Aturan total nol konsisten dengan tombol checkout", cashier.Total == 0 && !cashier.CheckoutCommand.CanExecute(null) &&
@@ -1612,6 +1674,7 @@ internal static partial class Program
         var second = new Product { Barcode = "SCAN-CHOICE-B", Name = "Choice B", Stock = 10, SellPrice = 20, CostPrice = 10 };
         products.Save(first); products.Save(second);
         var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+        new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs, new MemberRepository(), new CashDrawerRepository());
         Check("Tambah tanpa input dinonaktifkan", !cashier.AddProductCommand.CanExecute(null), "empty search button");
         var focused = 0; cashier.FocusScanRequested = () => focused++;

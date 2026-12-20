@@ -143,7 +143,7 @@
                             Command="{Binding RemoveItemCommand}" />
                     <Button Content="Diskon Barang" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding DiscountItemCommand}" />
-                    <Button Content="Kosongkan" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
+                    <Button Content="Kosongkan Semua" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding ClearCommand}" />
                 </WrapPanel>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" FontSize="13"
