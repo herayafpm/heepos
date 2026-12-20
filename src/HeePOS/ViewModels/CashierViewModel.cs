@@ -35,6 +35,7 @@ public sealed class CartItem : ObservableObject
     public long UnitPrice => _effectivePrice ?? (Product.SaleUnit?.SellPrice ?? Product.SellPrice);
     private readonly long? _fixedUnitPrice;
     public bool IsScalePrice => _fixedUnitPrice.HasValue;
+    internal HeldCartLine ToLine() => new(Product.Id, Product.SaleUnit?.Id, Qty, DiscountAmount, _fixedUnitPrice, _scaleGrams);
     public void RefreshPrice(bool member)
     {
         if (_fixedUnitPrice.HasValue)
@@ -154,7 +155,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         IncreaseCommand = new RelayCommand(() => SelectedItem?.Increment(), () => SelectedItem is not null);
         DecreaseCommand = new RelayCommand(() => SelectedItem?.Decrement(), () => SelectedItem is not null);
         ChooseUnitCommand = new RelayCommand(ChooseUnit, () => SelectedItem is not null);
-        ClearCommand = new RelayCommand(ClearCart, () => Items.Count > 0);
+        ClearCommand = new RelayCommand(ConfirmClearCart, () => Items.Count > 0);
         SaveCartCommand = new RelayCommand(SaveCart, () => Items.Count > 0);
         ResumeCartCommand = new RelayCommand(ResumeCart, () => Items.Count == 0);
         DiscountItemCommand = new RelayCommand(DiscountItem, () => SelectedItem is not null);
@@ -172,6 +173,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         RefreshCommand = new RelayCommand(Refresh);
 
         Refresh();
+        RestoreDraft();
     }
 
     public ObservableCollection<CartItem> Items { get; } = new();
@@ -624,6 +626,70 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         Recalculate();
     }
 
+    private void ConfirmClearCart()
+    {
+        if (_dialogs.Confirm($"Hapus semua barang di keranjang ({Items.Count} baris)?")) ClearCart();
+    }
+
+    private bool _draftReady;
+    private string? _savedDraft = "";
+
+    /// <summary>Menulis keranjang berjalan ke database setiap kali isinya berubah.</summary>
+    private void SaveDraft()
+    {
+        if (!_draftReady) return;
+        try
+        {
+            var payload = Items.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(new HeldCart
+            {
+                Id = _heldCartId ?? 0, Revision = _heldCartRevision, Label = _heldCartLabel,
+                MemberId = SelectedMember?.Id, TransactionDiscount = TransactionDiscount,
+                DiscountLabel = TransactionDiscountLabel, PointsToRedeem = PointsToRedeem,
+                Items = Items.Select(i => i.ToLine()).ToList()
+            });
+            if (payload == _savedDraft) return;
+            new CartDraftRepository().Save(payload);
+            _savedDraft = payload;
+        }
+        catch (Exception ex) { AppLog.Error("cart", "Keranjang berjalan gagal disimpan", ex); }
+    }
+
+    /// <summary>Melanjutkan keranjang yang tertinggal; barang yang tidak bisa dijual lagi dilewati.</summary>
+    private void RestoreDraft()
+    {
+        try
+        {
+            var cart = new CartDraftRepository().Load();
+            if (cart is null) return;
+            var skipped = 0;
+            foreach (var line in cart.Items)
+            {
+                var product = _products.GetById(line.ProductId);
+                var unit = line.UnitId is long unitId ? new ProductUnitRepository().Get(unitId) : null;
+                if (product is not { IsActive: true } || line.Qty <= 0 ||
+                    line.UnitId.HasValue && (unit is not { IsActive: true } || unit.ProductId != product.Id))
+                { skipped++; continue; }
+                product.SaleUnit = unit;
+                var item = new CartItem(product, this, line.FixedPrice, line.Qty, line.ScaleGrams);
+                Items.Add(item);
+                item.DiscountAmount = line.Discount;
+            }
+            var member = cart.MemberId is long memberId ? _members.GetById(memberId) : null;
+            SelectedMember = member is { IsActive: true } ? member : null;
+            TransactionDiscount = cart.TransactionDiscount; TransactionDiscountLabel = cart.DiscountLabel;
+            _pointsToRedeem = cart.PointsToRedeem;
+            if (cart.Id > 0 && Items.Count > 0) { _heldCartId = cart.Id; _heldCartRevision = cart.Revision; _heldCartLabel = cart.Label; }
+            SelectedItem = Items.FirstOrDefault();
+            Recalculate();
+            Status = "Keranjang sebelumnya dipulihkan. Periksa barang dan total sebelum membayar." +
+                (skipped > 0 ? $" {skipped} baris dilewati karena produk/satuan sudah tidak aktif." : "");
+            _draftReady = true;
+            SaveDraft();
+        }
+        catch (Exception ex) { AppLog.Error("cart", "Keranjang berjalan gagal dipulihkan", ex); }
+        finally { _draftReady = true; }
+    }
+
     public void ClearCart()
     {
         _heldCartId = null; _heldCartRevision = 0; _heldCartLabel = "";
@@ -816,6 +882,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(TransactionDiscountLabel));
 
         if (IsQris) BuildQris();
+        SaveDraft();
     }
 
     private void BuildQris()

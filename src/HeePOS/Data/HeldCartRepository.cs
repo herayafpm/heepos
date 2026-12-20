@@ -42,6 +42,7 @@ public sealed class HeldCartRepository
         cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.AddParam("$id", cart.Id); cmd.AddParam("$rev", cart.Revision);
         var id = cmd.ExecuteScalar();
         if (id is null) throw new InvalidOperationException("Keranjang sudah diubah atau diselesaikan. Muat ulang daftar keranjang.");
+        CartDraftRepository.Clear(conn, tx);
         AuditLog.Write(conn, tx, "cart.held", $"Keranjang #{id} · {cart.Label}");
         tx.Commit();
         cart.Id = Convert.ToInt64(id); cart.Revision++;

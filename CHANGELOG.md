@@ -1,5 +1,14 @@
 # Riwayat Perubahan
 
+## [1.5.2] - 20 Desember 2026
+
+- Perbaikan: kolom nominal kini benar saat diketik angka demi angka (`1000000` menjadi `1.000.000`, sebelumnya `1.000000`). Berlaku untuk semua kolom nominal.
+- **Pilih produk lebih cepat**: di Label Harga, Grosir & Promo, dan Purchase Order, kotak cari dan daftar produk menjadi satu. Ketik nama atau barcode, lalu pilih dari daftar atau tekan Enter. Di Purchase Order, barang pertama tidak lagi terpilih otomatis.
+- **Keranjang kasir tidak hilang** saat komputer mati mendadak atau aplikasi tertutup: isinya tersimpan otomatis dan muncul lagi setelah masuk.
+- Tombol **Kosongkan** menjadi **Kosongkan Semua** dan meminta konfirmasi.
+
+Skema database naik menjadi 16 (tabel keranjang berjalan); data lama tidak diubah.
+
 ## [1.5.1] - 20 Desember 2026
 
 - Perbaikan: kolom **Nominal**, **Referensi transfer**, dan **Keterangan** pada Catat Biaya, serta **Username** dan **Kata sandi** pada persetujuan pemilik / admin, kini menampilkan teks bantuan saat kosong.

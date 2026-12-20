@@ -60,6 +60,7 @@ public sealed class SaleRepository
                 ?? throw new InvalidOperationException("Buka shift kas di menu Kas sebelum menerima pembayaran tunai.");
         }
 
+        CartDraftRepository.Clear(conn, tx);
         if (sale.HeldCartId.HasValue)
             HeldCartRepository.Consume(conn, tx, sale.HeldCartId.Value, sale.HeldCartRevision);
 

@@ -68,6 +68,11 @@ public static class MoneyInput
     private static void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         // Hanya angka dan tombol navigasi/edit yang diizinkan.
+        // Delete tepat di depan titik ribuan: lompati titiknya supaya angka berikutnya yang terhapus.
+        var box = (TextBox)sender;
+        if (e.Key == Key.Delete && box.SelectionLength == 0 && box.CaretIndex < box.Text.Length
+            && box.Text[box.CaretIndex] == '.') box.CaretIndex++;
+
         if (e.Key >= Key.D0 && e.Key <= Key.D9) return;
         if (e.Key >= Key.NumPad0 && e.Key <= Key.NumPad9) return;
         if (e.Key is Key.Back or Key.Delete or Key.Left or Key.Right or Key.Home or Key.End
@@ -100,12 +105,16 @@ public static class MoneyInput
     private static void OnTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_updating) return;
-        FormatBox((TextBox)sender);
+        var box = (TextBox)sender;
+        // Mengetik atau menghapus membuat titik lama salah letak (mis. "1.0000"), jadi titik itu
+        // diabaikan. Teks yang masuk membawa titik sendiri tetap diperiksa ketat.
+        var regroup = e.Changes.All(c => !box.Text.Substring(c.Offset, c.AddedLength).Contains('.'));
+        FormatBox(box, regroup);
     }
 
     private static void OnLostFocus(object sender, RoutedEventArgs e) => FormatBox((TextBox)sender);
 
-    private static void FormatBox(TextBox box)
+    private static void FormatBox(TextBox box, bool regroup = false)
     {
         if (_updating) return;
 
@@ -114,7 +123,9 @@ public static class MoneyInput
         var digitsBeforeCaret = original.Take(Math.Min(caret, original.Length)).Count(char.IsDigit);
         if (original.Length == 0) return;
         var negative = original.StartsWith('-') && Negative(box);
-        if (!Services.Money.TryParse(negative ? original[1..] : original, out var value)) return;
+        var number = negative ? original[1..] : original;
+        if (regroup) number = number.Replace(".", "");
+        if (!Services.Money.TryParse(number, out var value)) return;
         var formatted = (negative ? "-" : "") + value.ToString("N0", Id);
         if (formatted == original) return;
 

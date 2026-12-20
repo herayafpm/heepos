@@ -104,6 +104,7 @@ public sealed class ScaleBarcodeTests
             settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
                 ("scale.mode", "weight"), ("scale.value_digits", 5)]);
             var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            new CartDraftRepository().Save(null);
             var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
                 new MemberRepository(), new CashDrawerRepository());
             cashier.ScanText = Ean13("2" + "777777" + "01250");
@@ -113,6 +114,13 @@ public sealed class ScaleBarcodeTests
             Assert.Equal(1_250, item.Qty);
             Assert.Equal(15, item.UnitPrice);
             Assert.Equal(18_750, item.LineTotal);
+
+            // Sesudah aplikasi dibuka ulang, gram dan harga timbangan tetap sama.
+            var resumed = Assert.Single(new CashierViewModel(products, new SaleRepository(), settings, dialogs,
+                new MemberRepository(), new CashDrawerRepository()).Items);
+            Assert.True(resumed.IsScalePrice);
+            Assert.Equal((item.Qty, item.UnitPrice, item.UnitFactor, item.LineTotal),
+                (resumed.Qty, resumed.UnitPrice, resumed.UnitFactor, resumed.LineTotal));
         }
         finally
         {
@@ -142,6 +150,7 @@ public sealed class ScaleBarcodeTests
             settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"),
                 ("scale.mode", "price"), ("scale.value_digits", 5)]);
             var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            new CartDraftRepository().Save(null);
             var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
                 new MemberRepository(), new CashDrawerRepository());
             cashier.ScanText = Ean13("2" + "888888" + "01250");
@@ -205,6 +214,7 @@ public sealed class ScaleBarcodeTests
             settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "weight"),
                 ("scale.value_digits", 5), (ScaleBarcode.PricePerSetting, "kg")]);
             var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            new CartDraftRepository().Save(null);
             var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
                 new MemberRepository(), new CashDrawerRepository());
             cashier.ScanText = Ean13("2" + "555555" + "01250");
@@ -264,6 +274,7 @@ public sealed class ScaleBarcodeTests
             settings.SetMany([("scale.enabled", true), ("scale.prefix", "2"), ("scale.mode", "price"),
                 ("scale.value_digits", 5), (ScaleBarcode.PricePerSetting, "gram")]);
             var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+            new CartDraftRepository().Save(null);
             var cashier = new CashierViewModel(products, new SaleRepository(), settings, dialogs,
                 new MemberRepository(), new CashDrawerRepository());
             cashier.ScanText = Ean13("2" + plu + "03000");   // Rp3.000 at Rp20/gram = 150 g

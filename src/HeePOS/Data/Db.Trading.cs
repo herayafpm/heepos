@@ -2,6 +2,13 @@ namespace HeePOS.Data;
 
 public static partial class Db
 {
+    private const string Migration16 = """
+        CREATE TABLE cart_draft(
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            payload TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        """;
+
     private const string Migration8 = """
         CREATE TABLE held_carts(
             id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL,
