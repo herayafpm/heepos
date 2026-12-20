@@ -26,7 +26,7 @@ public sealed class DashboardRepository
         using (var q = conn.CreateCommand())
         {
             q.Transaction = tx;
-            q.CommandText = "SELECT COUNT(*), COALESCE(SUM(CASE WHEN stock<=0 THEN 1 ELSE 0 END),0) FROM products WHERE is_active=1 AND stock<=min_stock";
+            q.CommandText = "SELECT COUNT(*), COALESCE(SUM(CASE WHEN stock<=0 THEN 1 ELSE 0 END),0) FROM products WHERE is_active=1 AND is_stockless=0 AND stock<=min_stock";
             using var r = q.ExecuteReader(); r.Read();
             low = r.GetInt32(0); outOfStock = r.GetInt32(1);
         }
@@ -47,7 +47,7 @@ public sealed class DashboardRepository
         using (var q = conn.CreateCommand())
         {
             q.Transaction = tx;
-            q.CommandText = "SELECT name, stock, unit FROM products WHERE is_active=1 AND stock<=min_stock ORDER BY stock, name LIMIT $n";
+            q.CommandText = "SELECT name, stock, unit FROM products WHERE is_active=1 AND is_stockless=0 AND stock<=min_stock ORDER BY stock, name LIMIT $n";
             q.AddParam("$n", AlertLimit);
             using var r = q.ExecuteReader();
             while (r.Read())

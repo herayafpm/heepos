@@ -21,7 +21,7 @@ public sealed class ReorderRepository
         using var c = Db.Open(); using var tx = c.BeginTransaction(deferred: true);
         using var q = c.CreateCommand(); q.Transaction = tx;
         q.CommandText = """
-            SELECT id FROM products WHERE is_active=1 AND stock<=min_stock
+            SELECT id FROM products WHERE is_active=1 AND is_stockless=0 AND stock<=min_stock
                 AND ($query='' OR instr(lower(name),lower($query))>0 OR instr(lower(barcode),lower($query))>0)
             ORDER BY name,id LIMIT 101 OFFSET $offset
             """;

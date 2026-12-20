@@ -101,7 +101,7 @@ public partial class StockOpnameDialog : Window
 
     private void AddRow(Product product, StockOpnameItem? saved)
     {
-        if (!_rowIds.Add(product.Id)) return;
+        if (product.IsStockless || !_rowIds.Add(product.Id)) return;
         var row = new OpnameRow(product, saved);
         row.PropertyChanged += Row_PropertyChanged;
         Rows.Add(row);

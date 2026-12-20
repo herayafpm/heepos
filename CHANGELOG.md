@@ -1,5 +1,15 @@
 # Riwayat Perubahan
 
+## [Belum dirilis]
+
+Skema database naik dari 13 ke 14 (migrasi otomatis saat aplikasi dibuka).
+
+- **Tombol produk cepat**: tandai produk sebagai favorit untuk tombol sekali klik di Kasir.
+- **Pembulatan tunai**: pilihan membulatkan total tunai ke bawah ke kelipatan Rp100 atau Rp500; di laporan ikut dihitung sebagai diskon.
+- **Jasa / tanpa stok**: produk seperti fotokopi, ongkir, atau pulsa manual dijual tanpa mengurangi stok.
+- **Layar pelanggan**: monitor kedua menampilkan belanjaan, total, dan QRIS.
+- **Cek harga (F3)**: lihat harga dan stok tanpa memasukkan barang ke keranjang.
+
 ## [1.4.0] - 20 Desember 2026
 
 Kandidat uji, skema tetap 13 (tidak ada migrasi). Perubahan tampilan dan alur: detail dan pembayaran dibuka di popup, teks panjang turun baris.

@@ -45,7 +45,9 @@ public sealed class CartItem : ObservableObject
         OnPropertyChanged(nameof(UnitPrice)); OnPropertyChanged(nameof(Gross)); OnPropertyChanged(nameof(LineTotal));
         OnPropertyChanged(nameof(DiscountAmount)); OnPropertyChanged(nameof(DiscountLabel));
     }
-    public long Stock => Product.Stock / UnitFactor;
+    public long Stock => Available(Product) / UnitFactor;
+    /// <summary>Stok yang boleh dijual; jasa tidak dibatasi.</summary>
+    internal static long Available(Product product) => product.IsStockless ? long.MaxValue : product.Stock;
 
     public long Qty
     {
@@ -261,6 +263,22 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public bool TaxIncluded => _settings.TaxIncluded;
     public long TaxAmount { get; private set; }
     public long Total { get; private set; }
+    /// <summary>Total sebelum pembulatan tunai.</summary>
+    public long ExactTotal { get; private set; }
+    public long Rounding { get; private set; }
+    public bool HasRounding => Rounding > 0;
+
+    private void ApplyRounding()
+    {
+        Rounding = IsCash ? CashRounding.Amount(ExactTotal, _settings.CashRoundingStep) : 0;
+        Total = ExactTotal - Rounding;
+        PointsEarnedPreview = SelectedMember is not null && Total > 0 ? _loyaltyRules.Earn(Total) : 0;
+        OnPropertyChanged(nameof(Rounding));
+        OnPropertyChanged(nameof(HasRounding));
+        OnPropertyChanged(nameof(Total));
+        OnPropertyChanged(nameof(PointsEarnedPreview));
+        OnPropertyChanged(nameof(Change));
+    }
     public long MemberDiscount { get; private set; }
     private LoyaltyRules _loyaltyRules = new();
     public long PointsEarnedPreview { get; private set; }
@@ -341,13 +359,15 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         get => _selectedPayment;
         set
         {
+            var wasCash = IsCash;
             if (!Set(ref _selectedPayment, value)) return;
+            ApplyRounding();
             OnPropertyChanged(nameof(IsCash));
             OnPropertyChanged(nameof(IsQris));
             OnPropertyChanged(nameof(IsTransfer));
             if (IsQris) BuildQris();
             else QrisImage = null;
-            if (IsCash && CashReceived == 0) CashReceived = Total;
+            if (IsCash && (CashReceived == 0 || !wasCash)) CashReceived = Total;
             if (!IsCash) CashReceived = Total;
         }
     }
@@ -397,7 +417,48 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                           ?? PaymentOptions.FirstOrDefault();
 
         SelectedAccount = PaymentAccounts.FirstOrDefault();
+        LoadFavorites();
         Recalculate();
+        DisplayRequested?.Invoke();
+    }
+
+    public ObservableCollection<Product> Favorites { get; } = new();
+    public bool HasFavorites => Favorites.Count > 0;
+    public string StoreName => _settings.StoreName;
+    public bool CustomerDisplayEnabled => _settings.CustomerDisplayEnabled;
+    public RelayCommand AddFavoriteCommand => _addFavorite ??= new RelayCommand(AddFavorite);
+    private RelayCommand? _addFavorite;
+    public RelayCommand PriceCheckCommand => _priceCheck ??= new RelayCommand(() => PriceCheckRequested?.Invoke());
+    private RelayCommand? _priceCheck;
+    public Action? PriceCheckRequested { get; set; }
+    public Action? DisplayRequested { get; set; }
+
+    private void LoadFavorites()
+    {
+        Favorites.Clear();
+        foreach (var product in _products.GetFavorites()) Favorites.Add(product);
+        OnPropertyChanged(nameof(HasFavorites));
+        OnPropertyChanged(nameof(StoreName));
+    }
+
+    private void AddFavorite(object? parameter)
+    {
+        if (parameter is not Product favorite || !CommitCart()) return;
+        // Ambil ulang agar harga dan stok yang dipakai terkini.
+        var product = _products.GetById(favorite.Id);
+        if (product is { IsActive: true }) AddProduct(product);
+        FocusScanRequested?.Invoke();
+    }
+
+    /// <summary>Cari produk untuk Cek Harga tanpa mengubah keranjang.</summary>
+    public Product? LookupPrice(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return null;
+        if (ScaleBarcode.TryParse(text, _settings, out var scale) && _products.GetByScalePlu(scale.Plu) is { } weighed)
+            return weighed;
+        var product = _products.GetByBarcode(text) ?? _products.Search(text, 1).FirstOrDefault();
+        return product;
     }
 
     private void UpdateSearch()
@@ -492,7 +553,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
-        if (checked(inCart + grams) > product.Stock)
+        if (checked(inCart + grams) > CartItem.Available(product))
         {
             Status = $"Stok \"{product.Name}\" tidak cukup untuk barcode timbangan ini.";
             _dialogs.Info($"Stok \"{product.Name}\" tidak cukup untuk jumlah timbangan ini.", "Stok Tidak Cukup");
@@ -510,7 +571,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public void AddProduct(Product product)
     {
-        if (product.Stock < (product.SaleUnit?.Factor ?? 1))
+        if (CartItem.Available(product) < (product.SaleUnit?.Factor ?? 1))
         {
             Status = $"Stok \"{product.Name}\" habis.";
             _dialogs.Info($"Stok \"{product.Name}\" sedang habis.", "Stok Habis");
@@ -519,11 +580,11 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
         var factor = product.SaleUnit?.Factor ?? 1;
         var inCart = Items.Where(i => i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
-        if (checked(inCart + factor) > product.Stock) { Status = "Jumlah dalam keranjang melebihi stok dasar tersedia."; return; }
+        if (checked(inCart + factor) > CartItem.Available(product)) { Status = "Jumlah dalam keranjang melebihi stok dasar tersedia."; return; }
         var existing = Items.FirstOrDefault(i => i.Product.Id == product.Id && i.Product.SaleUnit?.Id == product.SaleUnit?.Id);
         if (existing is not null)
         {
-            if (existing.Qty >= product.Stock / factor)
+            if (existing.Qty >= CartItem.Available(product) / factor)
             {
                 Status = $"Jumlah \"{product.Name}\" sudah mencapai stok tersedia.";
                 return;
@@ -587,7 +648,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             var merged = Items.FirstOrDefault(i => i != original && i.Product.Id == product.Id && i.Product.SaleUnit?.Id == product.SaleUnit?.Id);
             var qty = checked(original.Qty + (merged?.Qty ?? 0));
             var otherQty = Items.Where(i => i != original && i != merged && i.Product.Id == product.Id).Sum(i => checked(i.Qty * i.UnitFactor));
-            if (checked(otherQty + qty * unit.Factor) > product.Stock)
+            if (checked(otherQty + qty * unit.Factor) > CartItem.Available(product))
                 throw new InvalidOperationException($"Stok tidak cukup untuk {qty:N0} {unit.Name}. Tersedia {product.Stock:N0} {product.Unit}.");
             var replacement = new CartItem(product, this) { Qty=qty, DiscountAmount=checked(original.DiscountAmount + (merged?.DiscountAmount ?? 0)) };
             if (merged is not null) Items.Remove(merged);
@@ -721,19 +782,16 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
         }
 
         TaxAmount = tax;
-        Total = total;
-        PointsEarnedPreview = SelectedMember is not null && total > 0 ? _loyaltyRules.Earn(total) : 0;
+        ExactTotal = total;
+        ApplyRounding();
 
         if (!IsCash) CashReceived = Total;
-        else if (CashReceived == 0 && total > 0) CashReceived = 0;
 
         OnPropertyChanged(nameof(Subtotal));
         OnPropertyChanged(nameof(ItemDiscountTotal));
         OnPropertyChanged(nameof(TaxAmount));
-        OnPropertyChanged(nameof(Total));
         OnPropertyChanged(nameof(CheckoutHint));
         OnPropertyChanged(nameof(MemberDiscount));
-        OnPropertyChanged(nameof(PointsEarnedPreview));
         OnPropertyChanged(nameof(PointsToRedeem));
         OnPropertyChanged(nameof(RedeemLabel));
         OnPropertyChanged(nameof(Change));
@@ -862,7 +920,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                 Detail = detail
             }
         };
-        CompleteSale(payments, method == "Tunai" ? Change : 0);
+        CompleteSale(payments, method == "Tunai" ? Change : 0, Rounding);
     }
 
     private void SplitPayment()
@@ -874,7 +932,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             return;
         }
 
-        var dialog = new Views.SplitPaymentDialog(Total, _settings, SelectedMember)
+        var dialog = new Views.SplitPaymentDialog(ExactTotal, _settings, SelectedMember)
         {
             Owner = AppWindows.Owner
         };
@@ -882,19 +940,19 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
         var payments = dialog.Payments;
         var paid = payments.Sum(p => p.Amount);
-        if (paid < Total)
+        if (paid < ExactTotal)
         {
-            _dialogs.Info($"Pembayaran {Money.Format(paid)} masih kurang dari total {Money.Format(Total)}.",
+            _dialogs.Info($"Pembayaran {Money.Format(paid)} masih kurang dari total {Money.Format(ExactTotal)}.",
                 "Pembayaran");
             return;
         }
 
         var method = payments.Count == 1 ? payments[0].Method : "Campuran";
         var detail = string.Join(" + ", payments.Select(p => $"{p.Method} {p.Amount:N0}"));
-        CompleteSale(payments, Math.Max(0, paid - Total));
+        CompleteSale(payments, Math.Max(0, paid - ExactTotal), rounding: 0);
     }
 
-    private void CompleteSale(List<SalePayment> payments, long change)
+    private void CompleteSale(List<SalePayment> payments, long change, long rounding)
     {
         try
         {
@@ -911,14 +969,15 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                 TaxRate = TaxEnabled ? TaxRate : 0,
                 TaxIncluded = TaxIncluded,
                 TaxAmount = TaxAmount,
-                Total = Total,
+                Total = ExactTotal - rounding,
+                Rounding = rounding,
                 PaidAmount = payments.Sum(p => p.Amount),
                 ChangeAmount = change,
                 PaymentMethod = method,
                 PaymentDetail = detail,
                 MemberId = SelectedMember?.Id,
                 MemberName = SelectedMember?.Name ?? "",
-                PointsEarned = SelectedMember is null ? 0 : PointsEarnedPreview,
+                PointsEarned = SelectedMember is null ? 0 : _loyaltyRules.Earn(ExactTotal - rounding),
                 PointsRedeemed = PointsToRedeem,
                 LoyaltyPolicy = _loyaltyRules,
                 ShiftId = _cash.GetOpenShift()?.Id,

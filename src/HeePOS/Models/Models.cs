@@ -18,8 +18,12 @@ public sealed class Product
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
-    public bool IsLowStock => Stock <= MinStock;
-    public string StockLabel => $"{Stock:N0} {Unit}";
+    public bool IsLowStock => !IsStockless && Stock <= MinStock;
+    public string StockLabel => IsStockless ? "Jasa" : $"{Stock:N0} {Unit}";
+    /// <summary>Tampil sebagai tombol cepat di Kasir.</summary>
+    public bool IsFavorite { get; set; }
+    /// <summary>Jasa atau barang tanpa persediaan: stok tidak dihitung.</summary>
+    public bool IsStockless { get; set; }
     public Product Clone() => (Product)MemberwiseClone();
 }
 
@@ -68,6 +72,8 @@ public sealed class Sale
     public long ItemDiscountTotal { get; set; }
     public long TransactionDiscount { get; set; }
     public long MemberDiscount { get; set; }
+    /// <summary>Potongan pembulatan tunai; Total sudah dikurangi nilai ini.</summary>
+    public long Rounding { get; set; }
     public string DiscountLabel { get; set; } = "";
     public decimal TaxRate { get; set; }
     public bool TaxIncluded { get; set; }
@@ -109,6 +115,8 @@ public sealed class SaleItem
     public long? UnitId { get; set; }
     public string UnitName { get; set; } = "";
     public long UnitFactor { get; set; } = 1;
+    /// <summary>Jasa/tanpa stok saat dijual: retur dan pembatalan tidak mengembalikan persediaan.</summary>
+    public bool IsStockless { get; set; }
     public long BaseQty => checked(Qty * UnitFactor);
     public long Id { get; set; }
     public long SaleId { get; set; }

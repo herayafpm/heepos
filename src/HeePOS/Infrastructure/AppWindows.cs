@@ -11,7 +11,7 @@ public static class AppWindows
         {
             var app = Application.Current;
             if (app is null) return null;
-            var windows = app.Windows.OfType<Window>().Where(w => w.IsVisible).ToList();
+            var windows = app.Windows.OfType<Window>().Where(w => w.IsVisible && w is not Views.CustomerDisplayWindow).ToList();
             return windows.LastOrDefault(w => w.IsActive)
                 ?? windows.LastOrDefault(w => w is Views.DetailWindow)
                 ?? app.MainWindow;

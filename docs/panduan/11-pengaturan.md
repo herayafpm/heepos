@@ -31,6 +31,13 @@ Pilih metode yang dipakai (minimal satu) dan tambahkan rekening transfer lewat *
 
 ![Metode bayar](../images/pengaturan-bayar.png)
 
+Di bagian yang sama:
+
+- **Pembulatan tunai**: tanpa pembulatan (bawaan), ke bawah kelipatan Rp100, atau ke bawah kelipatan Rp500. Hanya untuk [pembayaran tunai penuh](03-kasir.md#pembulatan-tunai).
+- **Tampilkan layar pelanggan di monitor kedua**: lihat [Layar pelanggan](03-kasir.md#layar-pelanggan).
+
+Klik **Simpan Metode Pembayaran** setelah mengubahnya.
+
 ## QRIS
 
 1. **Unggah Gambar QRIS** toko, atau tempel teks payload lalu **Gunakan Payload**.

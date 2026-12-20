@@ -17,7 +17,7 @@ public sealed class SettingsRepository
         "drawer.enabled", "drawer.printer", "drawer.pin",
         "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits", "scale.price_per",
         "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
-        "payment.transfer", "transfer.accounts"
+        "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer"
     };
 
     public SettingsRepository()
@@ -191,6 +191,9 @@ public sealed class SettingsRepository
     public bool CashEnabled { get => GetBool("payment.cash", true); set => Set("payment.cash", value); }
     public bool QrisEnabled { get => GetBool("payment.qris", true); set => Set("payment.qris", value); }
     public bool TransferEnabled { get => GetBool("payment.transfer", true); set => Set("payment.transfer", value); }
+    /// <summary>Pembulatan tunai ke bawah: 0 (mati), 100, atau 500 rupiah.</summary>
+    public long CashRoundingStep { get => GetLong("cash.rounding_step"); set => Set("cash.rounding_step", value); }
+    public bool CustomerDisplayEnabled { get => GetBool("display.customer"); set => Set("display.customer", value); }
 
     public string InstallId => Get("install.id");
 

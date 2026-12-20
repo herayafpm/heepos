@@ -131,14 +131,23 @@ public sealed class ProductRepository
                 throw new InvalidOperationException($"PLU timbangan \"{scalePlu}\" sudah dipakai produk lain.");
         }
 
+        if (product.IsStockless)
+        {
+            if (productId != 0 && GetForUpdate(conn, tx, productId) is { Stock: not 0 })
+                throw new InvalidOperationException("Stok produk masih ada. Kosongkan lewat Koreksi Stok sebelum menjadikannya jasa (tanpa stok).");
+            product.Stock = 0;
+            product.MinStock = 0;
+            product.TrackExpiry = false;
+        }
+
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         if (productId == 0)
         {
             cmd.CommandText = """
                 INSERT INTO products(barcode, scale_plu, name, category, unit, cost_price, sell_price, stock, min_stock,
-                    track_expiry, is_active, created_at, updated_at)
-                VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated)
+                    track_expiry, is_active, created_at, updated_at, is_favorite, is_stockless)
+                VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated, $favorite, $stockless)
                 """;
         }
         else
@@ -146,7 +155,8 @@ public sealed class ProductRepository
             cmd.CommandText = """
                 UPDATE products SET barcode = $barcode, scale_plu = $scalePlu, name = $name,
                     category = $category, unit = $unit, cost_price = $cost, sell_price = $sell,
-                    min_stock = $min, track_expiry = $track, updated_at = $updated
+                    min_stock = $min, track_expiry = $track, updated_at = $updated,
+                    is_favorite = $favorite, is_stockless = $stockless
                 WHERE id = $id
                 """;
             cmd.AddParam("$id", productId);
@@ -162,6 +172,8 @@ public sealed class ProductRepository
         cmd.AddParam("$min", product.MinStock);
         cmd.AddParam("$track", product.TrackExpiry ? 1 : 0);
         cmd.AddParam("$updated", Db.Iso(DateTime.Now));
+        cmd.AddParam("$favorite", product.IsFavorite ? 1 : 0);
+        cmd.AddParam("$stockless", product.IsStockless ? 1 : 0);
         if (productId == 0)
         {
             cmd.AddParam("$stock", product.Stock);
@@ -481,6 +493,25 @@ public sealed class ProductRepository
         tx.Commit();
     }
 
+    /// <summary>Produk untuk tombol cepat di Kasir.</summary>
+    public List<Product> GetFavorites(int limit = 60)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM products WHERE is_active = 1 AND is_favorite = 1 ORDER BY name COLLATE NOCASE LIMIT $limit";
+        cmd.AddParam("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<Product>();
+        while (reader.Read()) list.Add(Map(reader));
+        return list;
+    }
+
+    internal static void RequireStocked(Product product)
+    {
+        if (product.IsStockless)
+            throw new InvalidOperationException($"\"{product.Name}\" adalah jasa (tanpa stok); persediaannya tidak dicatat.");
+    }
+
     public void StockIn(long productId, long qty, long unitCost, string supplier, DateTime? expiry, string note)
     {
         if (qty <= 0) throw new ArgumentException("Jumlah stok masuk harus lebih dari nol.");
@@ -491,6 +522,7 @@ public sealed class ProductRepository
 
         var product = GetForUpdate(conn, tx, productId)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+        RequireStocked(product);
 
         var newStock = product.Stock + qty;
         var newCost = unitCost > 0
@@ -535,6 +567,7 @@ public sealed class ProductRepository
         OperatorSession.ValidateOwner(conn, tx);
         var product = GetForUpdate(conn, tx, productId)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
+        RequireStocked(product);
         if (product.Stock + delta < 0)
             throw new InvalidOperationException("Stok tidak boleh menjadi negatif.");
 
@@ -674,6 +707,8 @@ public sealed class ProductRepository
         Stock = r.GetInt64(r.GetOrdinal("stock")),
         MinStock = r.GetInt64(r.GetOrdinal("min_stock")),
         TrackExpiry = r.GetInt64(r.GetOrdinal("track_expiry")) != 0,
+        IsFavorite = r.GetInt64(r.GetOrdinal("is_favorite")) != 0,
+        IsStockless = r.GetInt64(r.GetOrdinal("is_stockless")) != 0,
         IsActive = r.GetInt64(r.GetOrdinal("is_active")) != 0,
         CreatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("created_at"))),
         UpdatedAt = Db.ParseDate(r.GetString(r.GetOrdinal("updated_at")))

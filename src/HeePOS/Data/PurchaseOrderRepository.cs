@@ -101,6 +101,7 @@ public sealed class PurchaseOrderRepository
             var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId);
             if (product is null || !product.IsActive)
                 throw new InvalidOperationException($"Produk {line.Name} tidak ditemukan atau nonaktif.");
+            ProductRepository.RequireStocked(product);
             ProductUnitRepository.Validate(conn, tx, product, line.UnitId, line.UnitFactor, line.UnitName);
             _ = checked(line.Qty * line.UnitFactor);
             if (string.IsNullOrEmpty(line.UnitName)) line.UnitName = product.Unit;
@@ -256,6 +257,7 @@ public sealed class PurchaseOrderRepository
                 throw new InvalidOperationException($"Qty {line.Name} melebihi sisa pesanan.");
             var product = ProductRepository.GetForUpdate(conn, tx, line.ProductId)
                           ?? throw new InvalidOperationException($"Produk \"{line.Name}\" tidak ditemukan.");
+            ProductRepository.RequireStocked(product);
             var qty = checked(delivery.Qty * line.UnitFactor);
             var baseCost = HeePOS.Services.Money.Round((decimal)line.UnitCost / line.UnitFactor);
             var newStock = checked(product.Stock + qty);

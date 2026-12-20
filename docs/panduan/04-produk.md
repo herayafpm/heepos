@@ -21,6 +21,8 @@ Klik **Tambah Produk** atau pilih barang lalu **Ubah Produk**.
 | Stok awal | Hanya untuk produk baru. Setelahnya ubah lewat [Stok](05-stok-opname.md) |
 | Stok minimum | Batas peringatan |
 | Lacak tanggal kedaluwarsa per batch | Untuk barang yang bisa kedaluwarsa |
+| Tampilkan sebagai tombol cepat di Kasir | Memasang produk sebagai [tombol favorit](03-kasir.md#memasukkan-barang) |
+| Jasa / tanpa stok | Untuk fotokopi, ongkir, pulsa manual: tidak ada stok, stok minimum, atau kedaluwarsa, dan stok masuk ditolak. Produk yang masih punya stok harus dikosongkan dulu lewat Koreksi Stok |
 
 Klik **Simpan Produk** (gulir ke bawah bila tombol belum terlihat). Produk yang tidak dijual lagi cukup di-**Aktifkan / Nonaktifkan**.
 

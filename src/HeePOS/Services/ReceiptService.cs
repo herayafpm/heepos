@@ -219,6 +219,9 @@ public sealed class ReceiptService
         if (sale.TaxAmount > 0)
             AddTotalRow(totalsGroup, $"Pajak ({sale.TaxRate:0.##}%)" + (sale.TaxIncluded ? " *" : ""), sale.TaxAmount, profile);
 
+        if (sale.Rounding > 0)
+            AddTotalRow(totalsGroup, "Pembulatan", -sale.Rounding, profile);
+
         var totalRow = new TableRow();
         totalRow.Cells.Add(Cell("TOTAL", profile.FontSize + 2, TextAlignment.Left, FontWeights.Bold));
         totalRow.Cells.Add(Cell(sale.Total.ToString("N0"), profile.FontSize + 2, TextAlignment.Right, FontWeights.Bold));

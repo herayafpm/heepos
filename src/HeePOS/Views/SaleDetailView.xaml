@@ -42,6 +42,20 @@
                             <TextBlock Text="{Binding SelectedSale.TaxAmount, Converter={StaticResource Rupiah}}"
                                        HorizontalAlignment="Right" />
                         </Grid>
+                        <Grid Margin="0,2">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSale.Rounding}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <TextBlock Text="Pembulatan" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding SelectedSale.Rounding, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
                         <Grid Margin="0,6,0,0">
                             <TextBlock Text="Total" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding SelectedSale.Total, Converter={StaticResource Rupiah}}"

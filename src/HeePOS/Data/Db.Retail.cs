@@ -2,6 +2,21 @@ namespace HeePOS.Data;
 
 public static partial class Db
 {
+    // Tombol produk cepat, produk tanpa stok (jasa), dan pembulatan tunai.
+    // Trigger menjaga agar produk jasa tidak pernah memiliki persediaan dari jalur mana pun.
+    private const string Migration14 = """
+        ALTER TABLE products ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1));
+        ALTER TABLE products ADD COLUMN is_stockless INTEGER NOT NULL DEFAULT 0 CHECK(is_stockless IN (0,1));
+        ALTER TABLE sale_items ADD COLUMN is_stockless INTEGER NOT NULL DEFAULT 0 CHECK(is_stockless IN (0,1));
+        ALTER TABLE sales ADD COLUMN rounding INTEGER NOT NULL DEFAULT 0 CHECK(rounding>=0);
+        CREATE TRIGGER product_stockless_insert BEFORE INSERT ON products
+        WHEN NEW.is_stockless=1 AND NEW.stock<>0
+        BEGIN SELECT RAISE(ABORT,'Produk jasa (tanpa stok) tidak memiliki persediaan.'); END;
+        CREATE TRIGGER product_stockless_update BEFORE UPDATE OF stock,is_stockless ON products
+        WHEN NEW.is_stockless=1 AND NEW.stock<>0
+        BEGIN SELECT RAISE(ABORT,'Produk jasa (tanpa stok) tidak memiliki persediaan. Kosongkan stok lebih dulu.'); END;
+        """;
+
     // Kasbon pelanggan: saldo = SUM(amount); positif berarti member berutang ke toko.
     private const string Migration13 = """
         ALTER TABLE members ADD COLUMN credit_limit INTEGER NOT NULL DEFAULT 0 CHECK(credit_limit>=0);

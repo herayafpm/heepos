@@ -47,14 +47,26 @@ public partial class ProductEditorDialog : Window
             StockBox.IsEnabled = false;
             MinStockBox.Text = _product.MinStock.ToString("N0");
             TrackExpiryCheck.IsChecked = _product.TrackExpiry;
+            FavoriteCheck.IsChecked = _product.IsFavorite;
+            StocklessCheck.IsChecked = _product.IsStockless;
             StockHint.Visibility = Visibility.Visible;
         }
 
+        Stockless_Changed(this, new RoutedEventArgs());
         ScalePluBox.TextChanged += (_, _) => UpdateScaleCostHint();
         CostBox.TextChanged += (_, _) => UpdateScaleCostHint();
         UnitBox.TextChanged += (_, _) => UpdateScaleCostHint();
         UpdateScaleCostHint();
         Loaded += (_, _) => BarcodeBox.Focus();
+    }
+
+    private void Stockless_Changed(object sender, RoutedEventArgs e)
+    {
+        var stocked = StocklessCheck.IsChecked != true;
+        StockBox.IsEnabled = stocked && _isNew;
+        MinStockBox.IsEnabled = stocked;
+        TrackExpiryCheck.IsEnabled = stocked;
+        if (!stocked) TrackExpiryCheck.IsChecked = false;
     }
 
     // Cost is stored as whole rupiah per base unit, so a weighed (gram) product cannot
@@ -114,6 +126,8 @@ public partial class ProductEditorDialog : Window
             _product.SellPrice = sell;
             _product.MinStock = Math.Max(0, minStock);
             _product.TrackExpiry = TrackExpiryCheck.IsChecked == true;
+            _product.IsFavorite = FavoriteCheck.IsChecked == true;
+            _product.IsStockless = StocklessCheck.IsChecked == true;
             if (_isNew)
             {
                 _product.Stock = Math.Max(0, stock);
