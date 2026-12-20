@@ -1,6 +1,6 @@
 # Panduan Pengguna HeePOS
 
-Panduan pemakaian HeePOS 1.3.0 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
+Panduan pemakaian HeePOS 1.4.0 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
 
 ![Beranda HeePOS](../images/beranda.png)
 

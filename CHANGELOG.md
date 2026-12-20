@@ -1,6 +1,8 @@
 # Riwayat Perubahan
 
-## [Belum dirilis]
+## [1.4.0] - 20 Desember 2026
+
+Kandidat uji, skema tetap 13 (tidak ada migrasi). Perubahan tampilan dan alur: detail dan pembayaran dibuka di popup, teks panjang turun baris.
 
 - **Detail di jendela terpisah**: halaman Riwayat, Stok, Pembelian (PO), dan Member kini hanya menampilkan daftar. Pilih baris lalu **Lihat Detail**, **Kelola Stok**, **Lihat Detail PO**, atau **Kelola Member** (bisa juga klik dua kali atau Enter).
 - Teks panjang di tabel kini turun baris, tidak terpotong; judul kolom tidak patah di tengah kata.

@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.3.0**, skema data **13**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.4.0**, skema data **13**.
 
 ## Menyiapkan
 
@@ -57,12 +57,12 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.3.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.4.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.3.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.4.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -72,8 +72,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.3.0",
-  "file": "HeePOS-Setup-1.3.0.exe",
+  "version": "1.4.0",
+  "file": "HeePOS-Setup-1.4.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
@@ -107,7 +107,7 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 
 ## Dokumen rilis dan fitur
 
-- [RELEASE-1.3.0.md](RELEASE-1.3.0.md), [RELEASE-1.2.8.md](RELEASE-1.2.8.md), [CHANGELOG](../CHANGELOG.md)
+- [RELEASE-1.4.0.md](RELEASE-1.4.0.md), [RELEASE-1.2.8.md](RELEASE-1.2.8.md), [CHANGELOG](../CHANGELOG.md)
 - [Fitur perdagangan](TRADING-FEATURES.md), [akun, label, harga](RETAIL-FEATURES.md), [fitur bisnis](BUSINESS-FEATURES.md), [operasional](OPERATIONS-FEATURES.md)
 
 ## Status

@@ -17,7 +17,7 @@ internal static partial class Program
             {
                 var window = new HeePOS.MainWindow();
                 FrameworkElement view = page == "cashier" ? new CashierView() : new ReportsView();
-                window.DataContext = new { Current = view, PageTitle = "Laporan / Kasir", PageSubtitle = "Data sintetis untuk pemeriksaan tata letak", TodayLabel = "10 November 2026 14:00", StoreName = "Toko Uji", AppVersion = "1.3.0" };
+                window.DataContext = new { Current = view, PageTitle = "Laporan / Kasir", PageSubtitle = "Data sintetis untuk pemeriksaan tata letak", TodayLabel = "10 November 2026 14:00", StoreName = "Toko Uji", AppVersion = "1.4.0" };
                 var root = (FrameworkElement)window.Content;
                 RenderInventoryVisual(root, (int)size.Width, (int)size.Height, Path.Combine(output, $"{page}-{size.Width}.png"));
                 var scroll = (ScrollViewer)window.FindName("WorkspaceScroll");
