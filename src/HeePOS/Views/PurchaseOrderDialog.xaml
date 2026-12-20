@@ -62,9 +62,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="Cari barang" Style="{StaticResource FieldLabelText}" />
-                    <TextBox x:Name="SearchBox" TextChanged="Search_TextChanged"
-                             infra:Placeholder.Text="Nama atau barcode" />
-                    <ComboBox x:Name="ProductBox" Margin="0,6,0,0"
+                    <ComboBox x:Name="ProductBox" infra:Placeholder.Text="Ketik nama atau barcode"
                               SelectionChanged="Product_SelectionChanged">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>

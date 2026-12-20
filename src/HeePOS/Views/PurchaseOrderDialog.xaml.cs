@@ -107,40 +107,25 @@ public partial class PurchaseOrderDialog : Window
         }
 
         ItemsGrid.ItemsSource = Lines;
-        RefreshSearch();
+        ProductSearch.Attach(ProductBox, FindProducts);
         UpdateTotal();
-        Loaded += (_, _) => SearchBox.Focus();
+        Loaded += (_, _) => ProductBox.Focus();
     }
 
     public ObservableCollection<PoDraftLine> Lines { get; } = new();
 
-    private void Search_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
-        => RefreshSearch();
-
-    private void RefreshSearch()
+    private IReadOnlyList<Product> FindProducts(string query)
     {
-        if (_productRepository is null && _products is null) return;
-        var query = (SearchBox.Text ?? "").Trim();
         var exact = query.Length > 0
             ? _productRepository?.GetByBarcode(query)
               ?? _products?.FirstOrDefault(p => p.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase))
             : null;
-        if (exact is { IsStockless: false })
-        {
-            ProductBox.ItemsSource = new List<Product> { exact }; ProductBox.SelectedIndex = 0; return;
-        }
-        var source = _productRepository is not null
-            ? _productRepository.GetAll(query: query, limit: 20)
-            : _products!;
-        source = source.Where(p => !p.IsStockless).ToList();
-        var list = query.Length == 0
-            ? source.Take(20)
-            : source.Where(p =>
-                    p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    p.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Take(20);
-        ProductBox.ItemsSource = list.ToList();
-        ProductBox.SelectedIndex = ProductBox.Items.Count > 0 ? 0 : -1;
+        if (exact is { IsStockless: false }) return [exact];
+        var source = _productRepository?.GetAll(query: query, limit: 20) ?? _products!;
+        return source.Where(p => !p.IsStockless &&
+                (p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                 p.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .Take(20).ToList();
     }
 
     private void Product_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -210,10 +195,8 @@ public partial class PurchaseOrderDialog : Window
         }
 
         QtyBox.Text = "1";
-        SearchBox.Text = "";
-        RefreshSearch();
+        ComboBoxClear.Clear(ProductBox);
         UpdateTotal();
-        SearchBox.Focus();
     }
 
     private void RemoveLine_Click(object sender, RoutedEventArgs e)

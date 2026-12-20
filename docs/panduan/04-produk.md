@@ -48,7 +48,7 @@ Buka menu **Grosir & Promo** (Pemilik dan Admin). Atur per satuan: jumlah minimu
 
 ## Label harga dan barcode
 
-Buka menu **Label Harga**. Ukuran 62×35 mm, susunan 3×7 pada A4, 1–200 per barang, maksimal 1000 label sekali cetak. Cetak pada skala **100%**.
+Buka menu **Label Harga**, lalu di kotak **Produk** ketik nama atau barcode dan pilih dari daftar (atau tekan Enter). Ukuran 62×35 mm, susunan 3×7 pada A4, 1–200 per barang, maksimal 1000 label sekali cetak. Cetak pada skala **100%**.
 
 ![Label](../images/produk-label.png)
 

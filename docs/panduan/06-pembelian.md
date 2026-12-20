@@ -17,7 +17,7 @@ Klik **Pemasok Baru** atau **Ubah Pemasok**.
 Alur status: **Draf → Dipesan → Diterima sebagian → Diterima** (atau **Dibatalkan**).
 
 1. Klik **PO Baru**, pilih pemasok dan tanggal.
-2. Cari barang, isi qty dan harga beli, klik **Tambah**.
+2. Ketik nama atau barcode di kotak **Cari barang**, pilih dari daftar (atau tekan Enter), isi qty dan harga beli, klik **Tambah**.
 3. Klik **Simpan PO**.
 4. Pilih PO → **Lihat Detail PO** (atau klik dua kali / tekan Enter).
 5. **Cetak PO** / **PDF PO** untuk dikirim ke pemasok.
