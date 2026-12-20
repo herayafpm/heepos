@@ -1384,11 +1384,26 @@ internal static partial class Program
         Check("Edit overflow draf tidak mengubah harga lama", rejected && line.UnitCost == 20, "overflow edit");
         dialog.Close();
         var searchDialog = new HeePOS.Views.PurchaseOrderDialog(null, new[] { supplier }, orders, products);
-        var searchBox = (System.Windows.Controls.TextBox)searchDialog.FindName("SearchBox");
         var productBox = (System.Windows.Controls.ComboBox)searchDialog.FindName("ProductBox");
-        searchBox.Text = "DRAFT-FIRST";
+        searchDialog.ShowInTaskbar = false; searchDialog.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+        searchDialog.Left = -3000; searchDialog.Show(); searchDialog.Activate(); searchDialog.UpdateLayout();
+        var input = (System.Windows.Controls.TextBox)productBox.Template.FindName("PART_EditableTextBox", productBox);
+        input.Focus();
+        // Diketik huruf demi huruf: daftar yang terbuka tidak boleh membuat teks tertimpa.
+        foreach (var letter in "draf fir")
+            System.Windows.Input.TextCompositionManager.StartComposition(
+                new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, input, letter.ToString()));
         Check("PO mencari produk lewat SQL tanpa memuat katalog",
-            productBox.Items.OfType<Product>().Any(p => p.Id == first.Id), $"{productBox.Items.Count} hasil");
+            input.Text == "draf fir" && productBox.SelectedItem is null &&
+            productBox.Items.OfType<Product>().Single().Id == first.Id, $"'{input.Text}' {productBox.Items.Count} hasil");
+        productBox.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+            System.Windows.PresentationSource.FromVisual(searchDialog)!, 0, System.Windows.Input.Key.Enter)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        Check("Enter memilih hasil teratas pada pilihan produk",
+            (productBox.SelectedItem as Product)?.Id == first.Id && input.Text == first.Name && !productBox.IsDropDownOpen, input.Text);
+        HeePOS.Infrastructure.ComboBoxClear.Clear(productBox);
+        Check("Hapus pilihan produk mengembalikan daftar penuh",
+            productBox.SelectedItem is null && input.Text == "" && productBox.Items.Count >= 2, $"{productBox.Items.Count} hasil");
         searchDialog.Close();
         var po = new PurchaseOrder { SupplierId = supplier.Id, Items = { new PurchaseOrderItem
             { ProductId = first.Id, Barcode = first.Barcode, Name = first.Name, Qty = 2, UnitCost = 5 } } };

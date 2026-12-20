@@ -109,18 +109,10 @@ internal static class RetailDialogs
     }
     private static (ComboBox List, Action Reload) ProductPicker(FormPanel d)
     {
-        var query=d.Field("Cari nama / barcode",new HintBox { Hint = "Ketik nama atau barcode produk" });
-        var products=d.Field("Produk (maksimal 100 hasil)",new ComboBox{DisplayMemberPath="Name"});
-        ComboBoxClear.SetIsEnabled(products,true);
-        query.TextChanged+=(_,_)=>products.ItemsSource=new ProductRepository().GetAll(query:query.Text,limit:100);
-        void Reload()
-        {
-            var selected=(products.SelectedItem as Product)?.Id;
-            var items=new ProductRepository().GetAll(query:query.Text,limit:100);
-            products.ItemsSource=items;
-            products.SelectedItem=items.FirstOrDefault(p=>p.Id==selected);
-        }
-        return (products,Reload);
+        var products=d.Field("Produk",new ComboBox{DisplayMemberPath="Name"});
+        Placeholder.SetText(products,"Ketik nama atau barcode produk");
+        var reload=ProductSearch.Attach(products,query=>new ProductRepository().GetAll(query:query,limit:100));
+        return (products,reload);
     }
     private sealed record UnitChoice(long? Id,string Name,string Barcode,long Price) { public override string ToString()=>Name; }
     private static ComboBox UnitPicker(FormPanel d,ComboBox products)
