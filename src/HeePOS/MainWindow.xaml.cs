@@ -13,6 +13,24 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Closing += OnClosing;
+    }
+
+    /// <summary>Masuk (atau membuat akun pemilik pertama) sebelum jendela utama ditampilkan.</summary>
+    internal bool SignIn()
+    {
+        if (OperatorSession.Configured) return RetailDialogs.Login(this);
+        AppLog.Info("auth", "Belum ada akun operator; meminta pembuatan pemilik pertama.");
+        return RetailDialogs.FirstOwner(this);
+    }
+
+    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (!App.IsApplicationProcess || App.SkipClosePrompt || !IsLoaded) return;
+        var warning = DataContext is ViewModels.MainViewModel { Cashier.Items.Count: > 0 }
+            ? "Keranjang yang belum disimpan atau dibayar akan hilang.\n\n"
+            : "";
+        if (!AuthPage.ConfirmExit(this, warning)) e.Cancel = true;
     }
 
     private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -29,13 +47,6 @@ public partial class MainWindow : Window
         if (_shown) return;
         _shown = true;
         if (!App.IsApplicationProcess) return;
-        if (!OperatorSession.Configured)
-        {
-            AppLog.Info("auth", "Belum ada akun operator; meminta pembuatan pemilik pertama.");
-            if (!RetailDialogs.FirstOwner(this)) { Close(); return; }
-        }
-        else if (!RetailDialogs.Login(this)) { Close(); return; }
-
         if (DataContext is ViewModels.MainViewModel vm)
         {
             vm.RefreshAccess();

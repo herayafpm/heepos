@@ -112,7 +112,7 @@ public sealed class ProductRepository
         var productId = product.Id;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
 
         using (var check = conn.CreateCommand())
         {
@@ -225,7 +225,7 @@ public sealed class ProductRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         var now = Db.Iso(DateTime.Now);
 
         using var insert = conn.CreateCommand();
@@ -413,7 +413,7 @@ public sealed class ProductRepository
     private static void CreateCategory(string name, bool rejectDuplicate)
     {
         using var conn = Db.Open(); using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         using (var check = conn.CreateCommand())
         {
             check.Transaction = tx; check.CommandText = "SELECT id FROM categories WHERE name=$name COLLATE NOCASE";
@@ -485,7 +485,7 @@ public sealed class ProductRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "UPDATE products SET is_active = $a, updated_at = $u WHERE id = $id";
@@ -526,7 +526,7 @@ public sealed class ProductRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
 
         foreach (var line in lines)
         {
@@ -600,7 +600,7 @@ public sealed class ProductRepository
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
 
         ApplyStockIn(conn, tx, productId, qty, unitCost, supplier, expiry, note);
         tx.Commit();
@@ -611,7 +611,7 @@ public sealed class ProductRepository
     {
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         var product = GetForUpdate(conn, tx, productId)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
         RequireStocked(product);

@@ -148,7 +148,7 @@ public partial class StockOpnameDialog : Window
             ProductId = r.Product.Id, SystemStock = r.SystemStock, PhysicalStock = r.PhysicalStock!.Value
         }).ToList();
         if (items.Count == 0) throw new InvalidOperationException("Isi stok fisik minimal satu barang. Kosong berarti belum dihitung.");
-        if (!_dialogs.RequireOwner()) return false;
+        if (!_dialogs.RequireManager()) return false;
         _draft.Items = items; _draft.Note = NoteBox.Text.Trim();
         _opnames.SaveDraft(_draft);
         _saved = true; _dirty = false;

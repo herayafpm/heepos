@@ -80,7 +80,7 @@ public sealed class MembersViewModel : ObservableObject, IRefreshable
     private void RunCredit(string title, Func<Member, bool> action, bool owner = false)
     {
         if (SelectedMember is null) return;
-        if (owner && !_dialogs.RequireOwner()) return;
+        if (owner && !_dialogs.RequireManager()) return;
         try
         {
             var id = SelectedMember.Id;

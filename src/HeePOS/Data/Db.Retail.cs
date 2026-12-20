@@ -71,6 +71,22 @@ public static partial class Db
             shift_id INTEGER REFERENCES cash_shifts(id));
         """;
 
+    // Peran Admin. Pemilik hanya satu: yang aktif dan paling awal; pemilik lain menjadi Admin.
+    private const string Migration15 = """
+        CREATE TABLE operators_new(id INTEGER PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Pemilik','Admin','Kasir')),
+            password TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+            failures INTEGER NOT NULL DEFAULT 0, locked_until TEXT NOT NULL DEFAULT '');
+        INSERT INTO operators_new(id,username,name,role,password,active,failures,locked_until)
+        SELECT id,username,name,
+            CASE WHEN role='Pemilik' AND id<>(SELECT id FROM operators WHERE role='Pemilik' ORDER BY active DESC,id LIMIT 1)
+                THEN 'Admin' ELSE role END,
+            password,active,failures,locked_until FROM operators;
+        DROP TABLE operators;
+        ALTER TABLE operators_new RENAME TO operators;
+        CREATE UNIQUE INDEX ux_operators_owner ON operators(role) WHERE role='Pemilik';
+        """;
+
     private const string Migration9 = """
         CREATE TABLE operators(id INTEGER PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE UNIQUE,
             name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Pemilik','Kasir')),

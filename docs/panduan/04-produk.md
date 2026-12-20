@@ -42,13 +42,13 @@ Dari **Ubah Produk → Kelola satuan dan barcode tambahan**, buat misalnya "dus 
 
 ## Harga grosir dan promo
 
-Klik **Harga Grosir / Promo** (khusus pemilik). Atur per satuan: jumlah minimum, rentang tanggal, dan opsi khusus member. Bila beberapa aturan cocok, dipakai yang termurah; potongan tidak dijumlahkan.
+Buka menu **Grosir & Promo** (khusus pemilik). Atur per satuan: jumlah minimum, rentang tanggal, dan opsi khusus member. Bila beberapa aturan cocok, dipakai yang termurah; potongan tidak dijumlahkan.
 
 ![Harga grosir](../images/produk-harga-grosir.png)
 
 ## Label harga dan barcode
 
-Klik **Label Harga / Barcode**. Ukuran 62×35 mm, susunan 3×7 pada A4, 1–200 per barang, maksimal 1000 label sekali cetak. Cetak pada skala **100%**.
+Buka menu **Label Harga**. Ukuran 62×35 mm, susunan 3×7 pada A4, 1–200 per barang, maksimal 1000 label sekali cetak. Cetak pada skala **100%**.
 
 ![Label](../images/produk-label.png)
 

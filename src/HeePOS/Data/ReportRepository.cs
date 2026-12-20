@@ -10,7 +10,7 @@ public sealed class ReportRepository
     public ReportSnapshot LoadSnapshot(DateTime from, DateTime to, CancellationToken cancellationToken = default,
         IProgress<OperationProgress>? progress = null)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         from = from.Date; to = to.Date;
         if (to < from) throw new InvalidOperationException("Tanggal akhir laporan tidak boleh sebelum tanggal awal.");
         cancellationToken.ThrowIfCancellationRequested();
@@ -63,7 +63,7 @@ public sealed class ReportRepository
 
     public ReportSummary GetSummary(DateTime from, DateTime to)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         using var conn = Db.Open();
         return ReadSummary(conn, null, from, to);
     }
@@ -91,7 +91,7 @@ public sealed class ReportRepository
 
     public List<DailyPoint> GetDaily(DateTime from, DateTime to)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         using var conn = Db.Open();
         return ReadDaily(conn, null, from, to);
     }
@@ -115,7 +115,7 @@ public sealed class ReportRepository
 
     public List<TopProduct> GetTopProducts(DateTime from, DateTime to, int limit = 10)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         using var conn = Db.Open();
         return ReadTopProducts(conn, null, from, to, limit);
     }
@@ -155,7 +155,7 @@ public sealed class ReportRepository
 
     public List<PaymentBreakdown> GetPayments(DateTime from, DateTime to)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         using var conn = Db.Open();
         return ReadPayments(conn, null, from, to);
     }

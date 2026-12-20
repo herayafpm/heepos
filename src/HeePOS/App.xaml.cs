@@ -15,6 +15,15 @@ public partial class App : Application
     internal static bool IsApplicationProcess =>
         string.Equals(Assembly.GetEntryAssembly()?.GetName().Name, "HeePOS", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Penutupan oleh aplikasi sendiri (restore, pembaruan, batal masuk, logoff) tidak ditanyakan.</summary>
+    internal static bool SkipClosePrompt { get; set; }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        SkipClosePrompt = true;
+        base.OnSessionEnding(e);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -60,6 +69,11 @@ public partial class App : Application
             var viewModel = new MainViewModel();
             var window = new MainWindow { DataContext = viewModel };
             MainWindow = window;
+            if (!window.SignIn())
+            {
+                Shutdown(0);
+                return;
+            }
             window.Show();
             AppLog.Info("app", "Jendela utama terbuka");
         }

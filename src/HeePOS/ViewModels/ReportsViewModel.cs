@@ -90,7 +90,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     }
     private void AddExpense()
     {
-        if(!_dialogs.RequireOwner())return;
+        if(!_dialogs.RequireManager())return;
         var d=new TradingDialog("Catat biaya operasional",620,600){Owner=AppWindows.Owner};
         d.Hint("Catat biaya yang sudah dibayar. Tunai mengurangi drawer shift aktif. Jangan catat ulang sebagai kas keluar umum.");
         var category=d.Field("Kategori",new System.Windows.Controls.ComboBox{IsEditable=true,ItemsSource=new[]{"Listrik","Sewa","Gaji","Transportasi","Perlengkapan","Lainnya"},SelectedIndex=0});

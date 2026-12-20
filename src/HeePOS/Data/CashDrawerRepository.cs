@@ -105,7 +105,7 @@ public sealed class CashDrawerRepository
             throw new InvalidOperationException("Jenis atau arah nominal kas tidak valid.");
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         AddMovement(conn, tx, shiftId, type, signedAmount, note.Trim(), Db.Iso(DateTime.Now));
         AuditLog.Write(conn, tx, "cash." + type, $"Shift #{shiftId}, {signedAmount:N0}, {note.Trim()}");
         tx.Commit();

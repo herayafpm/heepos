@@ -46,7 +46,7 @@ public sealed class MemberCreditRepository
     /// <summary>Member yang saldo kasbonnya tidak nol, terbesar dulu.</summary>
     public List<MemberDebtor> GetDebtors()
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         using var conn = Db.Open();
         return ReadDebtors(conn, null);
     }
@@ -69,7 +69,7 @@ public sealed class MemberCreditRepository
     {
         if (limit < 0 || limit > 1_000_000_000_000) throw new InvalidOperationException("Batas kasbon harus 0 atau lebih (0 = kasbon tidak diizinkan).");
         using var conn = Db.Open(); using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = "UPDATE members SET credit_limit=$limit,updated_at=$now WHERE id=$id";
         cmd.AddParam("$limit", limit); cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.AddParam("$id", memberId);
@@ -111,7 +111,7 @@ public sealed class MemberCreditRepository
         if (signedAmount == 0 || reason.Length is < 1 or > 1000)
             throw new InvalidOperationException("Isi nominal koreksi (bukan nol) dan alasan.");
         using var conn = Db.Open(); using var tx = conn.BeginTransaction();
-        OperatorSession.ValidateOwner(conn, tx);
+        OperatorSession.ValidateManager(conn, tx);
         RequireMember(conn, tx, memberId, requireActive: false);
         Insert(conn, tx, memberId, "Koreksi", signedAmount, null, "", "", reason, null);
         AuditLog.Write(conn, tx, "member.credit_adjust", $"member #{memberId} · {signedAmount:N0} · {reason}");

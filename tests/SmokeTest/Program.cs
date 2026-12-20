@@ -59,6 +59,7 @@ internal static partial class Program
             Check("Versi skema database", Db.GetSchemaVersion() == Db.CurrentSchemaVersion,
                 Db.GetSchemaVersion().ToString());
             TestDateFormat();
+            TestOperatorRoleMigration();
             TestMemberReversalMigration();
             var settings = new SettingsRepository();
             settings.StoreName = "Toko Uji";

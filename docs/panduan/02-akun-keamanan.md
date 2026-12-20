@@ -4,19 +4,22 @@
 
 ## Akun operator
 
-Ada dua peran:
+Ada tiga peran:
 
-- **Pemilik**: semua menu dan tindakan.
-- **Kasir**: hanya Kasir, Riwayat, dan Kas.
+- **Pemilik** (hanya satu akun): semua menu dan tindakan.
+- **Admin**: barang, stok, pembelian, member, laporan, persetujuan di kasir, dan mengelola akun Kasir.
+- **Kasir**: hanya Kasir, Label Harga, Riwayat, dan Kas.
 
-Pemilik menambah akun lewat **Kelola Akun**.
+Hanya Pemilik yang dapat mengatur akun Admin, backup dan pemulihan, pembaruan aplikasi, PIN, aturan poin, serta pengaturan toko, pajak, struk, dan pembayaran. Di Pengaturan, Admin hanya melihat kartu akun.
+
+Pemilik dan Admin menambah akun di **Pengaturan → Keamanan → Kelola Akun**.
 
 ![Kelola akun](../images/akun-operator.png)
 
 Aturannya:
 
 - Kata sandi minimal 8 karakter.
-- Harus selalu ada minimal satu pemilik aktif.
+- Akun Pemilik tidak dapat dinonaktifkan atau diubah perannya. Data lama dengan beberapa pemilik: pemilik aktif paling awal tetap Pemilik, sisanya menjadi Admin.
 - Ganti operator hanya bisa saat keranjang kosong.
 - Lima kali gagal masuk mengunci sementara selama 2 menit.
 
@@ -28,7 +31,7 @@ Bila kasir melakukan tindakan berikut, muncul dialog **Persetujuan pemilik**:
 - retur,
 - pembatalan transaksi.
 
-Pemilik mengisi username dan kata sandinya lalu klik **Setujui**. Persetujuan berlaku hanya untuk satu tindakan itu. Diskon manual hanya dapat diberikan oleh pemilik.
+Pemilik atau Admin mengisi username dan kata sandinya lalu klik **Setujui**. Persetujuan berlaku hanya untuk satu tindakan itu. Diskon manual hanya dapat diberikan atau disetujui Pemilik atau Admin.
 
 ## PIN dan authenticator (opsional)
 

@@ -7,18 +7,21 @@ using HeePOS.Models;
 
 namespace HeePOS.Views;
 
-// Shared layout for operational forms: a scrollable body and a fixed action/error area.
-internal sealed class TradingDialog : Window
+// Isi formulir operasional: badan yang bisa digulir dan area aksi/pesan salah yang tetap.
+// Dipakai sebagai isi popup (TradingDialog) maupun halaman di menu samping.
+internal sealed class FormPanel : UserControl, ViewModels.IRefreshable
 {
     internal StackPanel Body { get; } = new();
     internal WrapPanel Actions { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right };
     private readonly TextBlock _error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
-    internal TradingDialog(string title, double width = 640, double height = 570)
+    private readonly string _title;
+
+    /// <summary>Memuat ulang data saat halaman dibuka dari menu.</summary>
+    internal Action? Reload { get; set; }
+
+    internal FormPanel(string title)
     {
-        Title = title; Width = width; Height = height; MinWidth = 420; MinHeight = 330;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
-        Background = Brushes.White; FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
-        if (TryFindResource("TextBrush") is Brush text) Foreground = text;
+        _title = title;
         var root = new DockPanel { Margin = new Thickness(22) };
         var footer = new StackPanel { Margin = new Thickness(0,12,0,0) };
         footer.Children.Add(_error); footer.Children.Add(Actions);
@@ -26,13 +29,16 @@ internal sealed class TradingDialog : Window
         root.Children.Add(new ScrollViewer { Content = Body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = root;
     }
-    protected override void OnSourceInitialized(EventArgs e)
+
+    public void Refresh() => Run(() => Reload?.Invoke());
+
+    // Aksi terakhir adalah aksi utama bila ada lebih dari satu.
+    internal void MarkPrimary()
     {
-        base.OnSourceInitialized(e);
-        // The confirming action is the last button; make it the primary one when several are offered.
         if (Actions.Children.Count > 1 && Actions.Children[^1] is Button last && TryFindResource("PrimaryButton") is Style primary)
             last.Style = primary;
     }
+
     internal void Hint(string text) => Body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12), Foreground = TryFindResource("MutedBrush") as Brush ?? Brushes.Gray });
     internal T Field<T>(string label, T control) where T : Control
     {
@@ -44,17 +50,42 @@ internal sealed class TradingDialog : Window
     internal void Action(string label, Action action)
     {
         var button = new Button { Content = label, Margin = new Thickness(8,12,0,0), MinWidth = 90 };
-        button.Click += (_,_) =>
-        {
-            try { _error.Text = ""; action(); }
-            catch (Exception ex)
-            {
-                AppLog.Error("dialog", $"Aksi gagal: {Title}", ex);
-                _error.Text = ex.Message;
-            }
-        };
+        button.Click += (_,_) => Run(action);
         Actions.Children.Add(button);
     }
+
+    private void Run(Action action)
+    {
+        try { _error.Text = ""; action(); }
+        catch (Exception ex)
+        {
+            AppLog.Error("dialog", $"Aksi gagal: {_title}", ex);
+            _error.Text = ex.Message;
+        }
+    }
+}
+
+internal sealed class TradingDialog : Window
+{
+    private readonly FormPanel _form;
+    internal StackPanel Body => _form.Body;
+    internal WrapPanel Actions => _form.Actions;
+    internal TradingDialog(string title, double width = 640, double height = 570)
+    {
+        Title = title; Width = width; Height = height; MinWidth = 420; MinHeight = 330;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
+        Background = Brushes.White; FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
+        if (TryFindResource("TextBrush") is Brush text) Foreground = text;
+        Content = _form = new FormPanel(title);
+    }
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _form.MarkPrimary();
+    }
+    internal void Hint(string text) => _form.Hint(text);
+    internal T Field<T>(string label, T control) where T : Control => _form.Field(label, control);
+    internal void Action(string label, Action action) => _form.Action(label, action);
     internal static string? AskText(string title, string label, string initial = "", string hint = "Ketik di sini")
     {
         var dialog = new TradingDialog(title, 490, 340) { Owner = AppWindows.Owner };

@@ -31,6 +31,15 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private readonly UpdateService _update;
 
     private string _storeName = "";
+
+    /// <summary>Diisi jendela utama: kelola akun butuh keadaan keranjang dan sesi operator.</summary>
+    public System.Windows.Input.ICommand? ManageAccountsCommand { get; set; }
+
+    /// <summary>Selain Pemilik hanya kartu akun di tab Keamanan yang ditampilkan.</summary>
+    public bool OwnerOnlyVisible => OperatorSession.IsOwner;
+    public int SelectedTab { get => _selectedTab; set => Set(ref _selectedTab, value); }
+    private int _selectedTab;
+    private const int SecurityTab = 7;
     private string _storeAddress = "";
     private string _storePhone = "";
     private bool _taxEnabled;
@@ -371,6 +380,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     public void Refresh()
     {
+        OnPropertyChanged(nameof(OwnerOnlyVisible));
+        if (!OwnerOnlyVisible) SelectedTab = SecurityTab;
         ShowShortcuts(Shortcuts.Load(_settings));
         StoreName = _settings.StoreName;
         StoreAddress = _settings.StoreAddress;
@@ -633,6 +644,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             info += "Data lama dicadangkan di:\n" + result.BackupFolder + "\n\n";
         info += "Aplikasi akan ditutup. Buka kembali untuk memakai data hasil pemulihan.";
         _dialogs.Info(info, "Pemulihan Berhasil");
+        App.SkipClosePrompt = true;
         Application.Current.Shutdown();
     }
 
@@ -1101,6 +1113,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             _update.Apply(_lastUpdate);
             _dialogs.Info("Installer pembaruan sedang dijalankan. Aplikasi akan ditutup dan dibuka kembali otomatis.",
                 "Pasang Pembaruan");
+            App.SkipClosePrompt = true;
             Application.Current.Shutdown();
         }
         catch (Exception ex)

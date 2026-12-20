@@ -26,7 +26,7 @@ internal static class OperationsDialogs
 
     internal static void Expenses(Window owner, DialogService dialogs, DateTime initialFrom, DateTime initialTo)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         var repo = new ExpenseRepository();
         var d = new TradingDialog("Riwayat / batalkan biaya", 1050, 730) { Owner = owner };
         d.Hint("Periode menyaring tanggal pencatatan biaya. Pembatalan hanya sekali dan tetap menyimpan catatan asli. Tunai dikembalikan ke shift yang sedang terbuka; shift lama tidak diubah.");
@@ -71,7 +71,7 @@ internal static class OperationsDialogs
                     if (row.Method == "Transfer" && string.IsNullOrWhiteSpace(reference.Text))
                         throw new InvalidOperationException("Isi referensi pengembalian transfer atau koreksi pencatatan.");
                     if (confirmed.IsChecked != true) throw new InvalidOperationException("Konfirmasikan pengembalian atau koreksi terlebih dahulu.");
-                    if (!dialogs.RequireOwner()) return;
+                    if (!dialogs.RequireManager()) return;
                     if (AppMessageBox.Show(e, $"Batalkan biaya #{row.Id} sebesar {row.AmountLabel}?", "Pembatalan biaya",
                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                     repo.Cancel(row.Id, reason.Text, reference.Text); e.DialogResult = true;
@@ -90,7 +90,7 @@ internal static class OperationsDialogs
 
     internal static bool RecordLoss(Window owner, DialogService dialogs, Product product)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         var fresh = new ProductRepository().GetById(product.Id)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
         if (fresh.Stock <= 0) throw new InvalidOperationException("Produk tidak memiliki stok untuk dicatat sebagai kerugian.");
@@ -121,7 +121,7 @@ internal static class OperationsDialogs
                 throw new InvalidOperationException("Pilih batch dan isi jumlah positif yang tidak melebihi stok/batch.");
             if (string.IsNullOrWhiteSpace(reason.Text)) throw new InvalidOperationException("Isi alasan kerugian.");
             var total = checked(count * fresh.CostPrice);
-            if (!dialogs.RequireOwner()) return;
+            if (!dialogs.RequireManager()) return;
             if (AppMessageBox.Show(d, $"Catat {k.ToLowerInvariant()} {count:N0} {fresh.Unit} dari batch #{choice.Batch.Id}?\nNilai kerugian {Money.Format(total)}.",
                     "Kerugian stok", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             new StockLossRepository().Record(fresh, choice.Batch, count, k, reason.Text); d.DialogResult = true;
@@ -131,7 +131,7 @@ internal static class OperationsDialogs
 
     internal static void LossHistory(Window owner, DialogService dialogs, DateTime initialFrom, DateTime initialTo)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         var repo = new StockLossRepository();
         var d = new TradingDialog("Riwayat kerugian stok", 1080, 700) { Owner = owner };
         var from = d.Field("Dari", new DatePicker { SelectedDate = initialFrom });
@@ -142,7 +142,7 @@ internal static class OperationsDialogs
         Column(grid, "Produk", "ProductName", 190); Column(grid, "Batch", "BatchId", 75);
         Column(grid, "Jenis", "Kind", 115); Column(grid, "Jumlah", "Qty", 80, "N0");
         Column(grid, "Satuan", "Unit", 80); Column(grid, "Kerugian", "TotalLabel", 135);
-        Column(grid, "Alasan", "Reason", 260); Column(grid, "Pemilik", "OperatorName", 150);
+        Column(grid, "Alasan", "Reason", 260); Column(grid, "Operator", "OperatorName", 150);
         var page = new TextBlock { Margin = new Thickness(0, 10, 0, 0) }; d.Body.Children.Add(page);
         int index = 0; bool more = false;
         void Load()
@@ -176,7 +176,7 @@ internal static class OperationsDialogs
 
     internal static PurchaseOrder? Reorder(Window owner, DialogService dialogs)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         var repo = new ReorderRepository();
         var d = new TradingDialog("Saran belanja ulang", 1140, 810) { Owner = owner };
         d.Hint("Produk aktif dengan stok ≤ minimum. Target = minimum × pengali (minimum nol memakai target 1). Saran = target − stok − sisa PO, paling kecil nol. PO draf, dipesan dan diterima sebagian dari semua pemasok turut dihitung.");
@@ -235,7 +235,7 @@ internal static class OperationsDialogs
             }
             if (requests.Count == 0) throw new InvalidOperationException("Centang minimal satu produk.");
             var total = requests.Sum(r => checked(r.Qty * r.Snapshot.UnitCost));
-            if (!dialogs.RequireOwner()) return;
+            if (!dialogs.RequireManager()) return;
             if (AppMessageBox.Show(d, $"Buat draf PO untuk {s.Name}?\n{requests.Count} produk, perkiraan nilai {Money.Format(total)}.\nStok dan utang belum berubah. Periksa harga dan jumlah di draf sebelum dipesan.",
                     "Draf belanja ulang", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             created = repo.CreateDraft(s.Id, requests, loadedMultiplier, note.Text); d.DialogResult = true;

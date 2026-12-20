@@ -82,4 +82,79 @@ public sealed class AuthorizationTests
             cmd.ExecuteNonQuery();
         }
     }
+
+    [Fact]
+    public void Admin_manages_goods_and_cashiers_but_not_owner_matters()
+    {
+        try
+        {
+            OperatorSession.Save(new OperatorAccount(0, "adm-owner", "Pemilik Uji", "Pemilik", true), "password123");
+            Assert.True(OperatorSession.Login("adm-owner", "password123"));
+            var owner = OperatorSession.Current!;
+            OperatorSession.Save(new OperatorAccount(0, "adm-admin", "Admin Uji", "Admin", true), "password123");
+            Assert.True(OperatorSession.Login("adm-admin", "password123"));
+            var admin = OperatorSession.Current!;
+
+            Assert.True(OperatorSession.IsManager);
+            Assert.False(OperatorSession.IsOwner);
+            new SupplierRepository().Save(new Supplier { Name = "Pemasok Admin" });
+            OperatorSession.Save(new OperatorAccount(0, "adm-cashier", "Kasir Uji", "Kasir", true), "password123");
+            Assert.Throws<InvalidOperationException>(() =>
+                OperatorSession.Save(new OperatorAccount(0, "adm-other", "Admin Lain", "Admin", true), "password123"));
+            Assert.Throws<InvalidOperationException>(() => OperatorSession.Save(owner with { Name = "Diubah" }, "password999"));
+            Assert.Throws<InvalidOperationException>(() => OperatorSession.Save(admin with { Role = "Kasir" }, ""));
+            Assert.Throws<InvalidOperationException>(() =>
+                new SettingsRepository().SetMany([("store.name", "Toko Admin")]));
+
+            Assert.True(OperatorSession.Login("adm-cashier", "password123"));
+            Assert.False(OperatorSession.IsManager);
+            Assert.False(OperatorSession.Approve("adm-cashier", "password123"));
+            Assert.True(OperatorSession.Approve("adm-admin", "password123"));
+        }
+        finally
+        {
+            OperatorSession.Logout();
+            using var conn = Db.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM operators";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    [Fact]
+    public void Session_survives_account_management_unless_rights_change()
+    {
+        try
+        {
+            OperatorSession.Save(new OperatorAccount(0, "keep-owner", "Pemilik Uji", "Pemilik", true), "password123");
+            Assert.False(OperatorSession.RefreshCurrent());
+            Assert.True(OperatorSession.Login("keep-owner", "password123"));
+            var me = OperatorSession.Current!;
+
+            Assert.True(OperatorSession.RefreshCurrent());
+            OperatorSession.Save(me with { Name = "Nama Baru" }, "");
+            Assert.True(OperatorSession.RefreshCurrent());
+            Assert.Equal("Nama Baru", OperatorSession.Current!.Name);
+
+            Assert.Throws<InvalidOperationException>(() => OperatorSession.Save(me with { Role = "Kasir" }, ""));
+            Assert.Throws<InvalidOperationException>(() => OperatorSession.Save(me with { Active = false }, ""));
+            Assert.Throws<InvalidOperationException>(() =>
+                OperatorSession.Save(new OperatorAccount(0, "keep-second", "Pemilik Dua", "Pemilik", true), "password123"));
+            using (var conn = Db.Open())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE operators SET active=0";
+                cmd.ExecuteNonQuery();
+            }
+            Assert.False(OperatorSession.RefreshCurrent());
+        }
+        finally
+        {
+            OperatorSession.Logout();
+            using var conn = Db.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM operators";
+            cmd.ExecuteNonQuery();
+        }
+    }
 }

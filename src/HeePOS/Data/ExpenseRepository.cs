@@ -8,7 +8,7 @@ public sealed class ExpenseRepository
 {
     public List<OperatingExpense> GetAll(DateTime from, DateTime to, bool includeCancelled, int offset = 0)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         if (to.Date < from.Date || offset < 0) throw new InvalidOperationException("Periode atau halaman tidak valid.");
         using var c = Db.Open();
         using var q = c.CreateCommand();
@@ -32,12 +32,12 @@ public sealed class ExpenseRepository
 
     public void Cancel(long expenseId, string reason, string reference)
     {
-        OperatorSession.RequireOwner();
+        OperatorSession.RequireManager();
         reason = reason.Trim(); reference = reference.Trim();
         if (reason.Length is < 1 or > 1000 || reference.Length > 200)
             throw new InvalidOperationException("Isi alasan pembatalan (maksimal 1.000 karakter).");
         using var c = Db.Open(); using var tx = c.BeginTransaction();
-        OperatorSession.ValidateOwner(c, tx);
+        OperatorSession.ValidateManager(c, tx);
         using var q = c.CreateCommand(); q.Transaction = tx;
         q.CommandText = """
             SELECT e.amount,e.method FROM operating_expenses e

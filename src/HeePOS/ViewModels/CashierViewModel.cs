@@ -1006,9 +1006,9 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
                 Payments = payments
             };
 
-            using var approval = !OperatorSession.IsOwner && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0))
+            using var approval = !OperatorSession.IsManager && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0))
                 ? _dialogs.ApproveAction("discount-checkout",$"Sahkan diskon transaksi. Total akhir {Money.Format(sale.Total)}; diskon manual {Money.Format(sale.TransactionDiscount + sale.Items.Sum(i=>i.DiscountAmount))}.") : null;
-            if(!OperatorSession.IsOwner && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0)) && approval is null) return;
+            if(!OperatorSession.IsManager && (sale.TransactionDiscount>0 || sale.Items.Any(i=>i.DiscountAmount>0)) && approval is null) return;
             _sales.CreateSale(sale);
             var drawerError = sale.Payments.Any(p => p.Method == "Tunai" && p.Amount > 0) ? _dialogs.OpenDrawerForSale() : null;
             ClearCart();

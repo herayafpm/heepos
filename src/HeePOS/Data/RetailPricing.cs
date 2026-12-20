@@ -25,7 +25,7 @@ public static class RetailPricing
     }
     public static void Save(PriceRule rule)
     {
-        OperatorSession.RequireOwner(); if(string.IsNullOrWhiteSpace(rule.Title)||rule.MinQty<1||rule.Price<1||rule.Ends.Date<rule.Starts.Date) throw new InvalidOperationException("Isi judul, jumlah/harga positif dan periode yang valid.");
+        OperatorSession.RequireManager(); if(string.IsNullOrWhiteSpace(rule.Title)||rule.MinQty<1||rule.Price<1||rule.Ends.Date<rule.Starts.Date) throw new InvalidOperationException("Isi judul, jumlah/harga positif dan periode yang valid.");
         using var c=Db.Open();using var tx=c.BeginTransaction();
         if(rule.UnitId.HasValue && ProductUnitRepository.Get(c,tx,rule.UnitId.Value)?.ProductId!=rule.ProductId) throw new InvalidOperationException("Satuan tidak sesuai produk.");
         using var q=c.CreateCommand();q.Transaction=tx;

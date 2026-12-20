@@ -4,9 +4,9 @@ Source pengembangan 10 November 2026, skema 9. Installer 1.2.5 tetap skema 7. Fi
 
 ## Akun operator
 
-Jika belum ada akun sama sekali, aplikasi meminta pembuatan akun Pemilik saat pertama dibuka; menutup dialog tersebut menutup aplikasi. Akun berikutnya dikelola melalui tombol **Kelola Akun** pada sidebar. Kata sandi minimal delapan karakter. PIN pemilik lama tetap diminta jika aktif. Akun dapat diubah, dinonaktifkan atau direset sandinya; minimal satu pemilik harus tetap aktif. Setelah pengelolaan akun aplikasi meminta login kembali. Startup berikutnya wajib login. Menutup dialog login menutup aplikasi.
+Jika belum ada akun sama sekali, aplikasi meminta pembuatan akun Pemilik saat pertama dibuka; menutup dialog tersebut menutup aplikasi. Akun berikutnya dikelola lewat **Pengaturan → Keamanan → Kelola Akun**. Kata sandi minimal delapan karakter. PIN pemilik lama tetap diminta jika aktif. Akun dapat diubah, dinonaktifkan atau direset sandinya; minimal satu pemilik harus tetap aktif. Setelah pengelolaan akun aplikasi meminta login kembali. Startup berikutnya wajib login. Menutup dialog login menutup aplikasi.
 
-**Ganti Operator** meminta login baru. Selesaikan atau simpan keranjang terlebih dahulu. Akun Kasir dapat mengakses Kasir, Riwayat dan Kas, serta mencetak label; halaman lain tidak ditampilkan pada navigasi kasir. Perubahan produk/harga, retur/void, pengaturan, diskon manual, pengelolaan akun/promo dan kas masuk/keluar manual memerlukan sesi pemilik. Untuk diskon pemilik, simpan keranjang lalu berganti operator. Lima kegagalan login mengunci akun dua menit, tersimpan di database; sandi disimpan sebagai hash PBKDF2 dengan salt acak.
+**Ganti Operator** meminta login baru. Selesaikan atau simpan keranjang terlebih dahulu. Akun Kasir dapat mengakses Kasir, Riwayat dan Kas, serta mencetak label lewat menu **Label Harga**; halaman lain tidak ditampilkan pada navigasi kasir. Perubahan produk/harga, retur/void, diskon manual, pengelolaan akun Kasir/promo dan kas masuk/keluar manual memerlukan sesi Pemilik atau Admin. Pengaturan, backup, pembaruan, serta akun Admin hanya untuk Pemilik (satu akun). Untuk memberi diskon sendiri, simpan keranjang lalu berganti operator. Lima kegagalan login mengunci akun dua menit, tersimpan di database; sandi disimpan sebagai hash PBKDF2 dengan salt acak.
 
 Penjualan menyimpan ID/nama operator sebagai snapshot; nama tercetak pada struk baru maupun cetak ulang. Penjualan lama ditandai Belum tercatat. Pembuka shift menggunakan identitas sesi, audit menyertakan nama operator. Shift tetap satu drawer bersama, bukan drawer terpisah per operator. **Kelola Akun → Laporan kasir** menyediakan periode, jumlah transaksi dan penjualan aktif bruto; void dikecualikan dan retur belum dikurangkan. Cetak/PDF tersedia.
 
@@ -18,7 +18,7 @@ Pratinjau menggunakan label 62 × 35 mm, tiga kolom dan tujuh baris pada A4, mar
 
 ## Harga grosir / promo
 
-Pemilik membuka **Harga Grosir / Promo**. Cari produk, pilih satuan, Tambah aturan: judul, jumlah minimum, harga per satuan, tanggal mulai/berakhir, khusus member opsional dan status aktif. Ubah aturan untuk mengganti atau menonaktifkannya. Satuan aturan yang sudah ada tetap; buat aturan baru bila satuannya berbeda.
+Pemilik membuka menu **Grosir & Promo**. Cari produk, pilih satuan, Tambah aturan: judul, jumlah minimum, harga per satuan, tanggal mulai/berakhir, khusus member opsional dan status aktif. Ubah aturan untuk mengganti atau menonaktifkannya. Satuan aturan yang sudah ada tetap; buat aturan baru bila satuannya berbeda.
 
 Minimum 1 dapat digunakan untuk promo biasa; minimum lebih besar untuk grosir. Tanggal inklusif mengikuti tanggal lokal komputer. Aturan berlaku menurut jumlah pada satu baris/satuan keranjang: 2 dus tidak dihitung sebagai 24 pcs untuk aturan satuan pcs. Harga termurah antara reguler dan seluruh aturan yang berlaku dipilih; aturan tidak ditumpuk. Harga khusus member berlaku ketika member dipilih. Diskon manual pemilik, poin dan pajak mengikuti perhitungan transaksi yang ada.
 
