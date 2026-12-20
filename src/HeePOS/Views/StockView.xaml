@@ -20,103 +20,40 @@
                        Foreground="{StaticResource MutedBrush}" FontSize="13" />
         </StackPanel>
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.05*" />
-                <ColumnDefinition Width="14" />
-                <ColumnDefinition Width="1.25*" />
-            </Grid.ColumnDefinitions>
+        <TabControl Grid.Row="1">
+            <TabItem Header="Daftar Stok">
+                <Border Style="{StaticResource CardBorder}" Padding="0">
+                    <DockPanel>
+                        <StackPanel infra:Gap.Spacing="8" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
+                            <Button Content="Sebelumnya" Command="{Binding PreviousProductCommand}" Style="{StaticResource GhostButton}" />
+                            <TextBlock Text="{Binding ProductPageLabel}" VerticalAlignment="Center" Margin="8,0" />
+                            <Button Content="Berikutnya" Command="{Binding NextProductCommand}" Style="{StaticResource GhostButton}" />
+                            <Button x:Name="DetailButton" Content="Kelola Stok" Style="{StaticResource PrimaryButton}" />
+                        </StackPanel>
+                        <DataGrid x:Name="ProductGrid" Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Products}"
+                                  SelectedItem="{Binding SelectedProduct}" BorderThickness="0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*" MinWidth="150" />
 
-            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0">
-                <DockPanel>
-                    <StackPanel infra:Gap.Spacing="8" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
-                        <Button Content="Sebelumnya" Command="{Binding PreviousProductCommand}" Style="{StaticResource GhostButton}" />
-                        <TextBlock Text="{Binding ProductPageLabel}" VerticalAlignment="Center" Margin="8,0" />
-                        <Button Content="Berikutnya" Command="{Binding NextProductCommand}" Style="{StaticResource GhostButton}" />
-                    </StackPanel>
-                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Products}"
-                              SelectedItem="{Binding SelectedProduct}" BorderThickness="0">
+                                <DataGridTextColumn Header="Stok" Binding="{Binding StockLabel}" Width="160" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </TabItem>
+            <TabItem Header="Segera Kedaluwarsa" ToolTip="Akan kedaluwarsa dalam 30 hari">
+                <Border Style="{StaticResource CardBorder}" Padding="0">
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding ExpiringSoon}"
+                              BorderThickness="0" MinRowHeight="42">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*" MinWidth="150" />
-                        
-                            <DataGridTextColumn Header="Stok" Binding="{Binding StockLabel}" Width="90" />
+                            <DataGridTextColumn Header="Barang" Binding="{Binding ProductName}" Width="*" />
+                            <DataGridTextColumn Header="Kedaluwarsa" Width="110"
+                                                Binding="{Binding ExpiryDate, StringFormat=dd/MM/yyyy}" />
+                            <DataGridTextColumn Header="Sisa" Binding="{Binding QtyRemaining}" Width="80" />
                         </DataGrid.Columns>
                     </DataGrid>
-                </DockPanel>
-            </Border>
-
-            <Grid Grid.Column="2">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{Binding SelectedProductLabel}" FontSize="18" FontWeight="Bold"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}"
-                                   FontSize="13" Margin="0,2,0,10" />
-                        <WrapPanel infra:Gap.Spacing="8">
-                            <Button Content="Stok Masuk" Style="{StaticResource PrimaryButton}"
-                                    Command="{Binding StockInCommand}" Margin="0,0,8,0" />
-                            <Button Content="Koreksi Stok" Style="{StaticResource DangerButton}"
-                                    Command="{Binding AdjustCommand}" />
-                            <Button Content="Catat Kerugian" Command="{Binding LossCommand}" />
-                        </WrapPanel>
-                    </StackPanel>
                 </Border>
-
-                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="10">
-                    <TabControl>
-                        <TabItem Header="Batch" ToolTip="Batch produk">
-                            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Batches}"
-                                      BorderThickness="0" RowHeight="42">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Kedaluwarsa" Width="120"
-                                                        Binding="{Binding ExpiryLabel}" />
-                                    <DataGridTextColumn Header="Sisa" Binding="{Binding QtyRemaining}" Width="80" />
-                                    <DataGridTextColumn Header="Harga Beli" Width="120">
-                                        <DataGridTextColumn.Binding>
-                                            <Binding Path="UnitCost" Converter="{StaticResource Rupiah}" />
-                                        </DataGridTextColumn.Binding>
-                                    </DataGridTextColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </TabItem>
-                        <TabItem Header="Kedaluwarsa" ToolTip="Akan kedaluwarsa dalam 30 hari">
-                            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding ExpiringSoon}"
-                                      BorderThickness="0" RowHeight="42">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Barang" Binding="{Binding ProductName}" Width="*" />
-                                    <DataGridTextColumn Header="Kedaluwarsa" Width="110"
-                                                        Binding="{Binding ExpiryDate, StringFormat=dd/MM/yyyy}" />
-                                    <DataGridTextColumn Header="Sisa" Binding="{Binding QtyRemaining}" Width="80" />
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </TabItem>
-                        <TabItem Header="Riwayat" ToolTip="Riwayat pergerakan stok">
-                            <DockPanel>
-                    <StackPanel infra:Gap.Spacing="8" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
-                        <Button Content="Sebelumnya" Command="{Binding PreviousMovementCommand}" Style="{StaticResource GhostButton}" />
-                        <TextBlock Text="{Binding MovementPageLabel}" VerticalAlignment="Center" Margin="8,0" />
-                        <Button Content="Berikutnya" Command="{Binding NextMovementCommand}" Style="{StaticResource GhostButton}" />
-                    </StackPanel>
-                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Movements}"
-                                          BorderThickness="0" RowHeight="42">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Waktu" Width="130"
-                                                            Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
-                                        <DataGridTextColumn Header="Perubahan" Binding="{Binding QtyDelta}" Width="80" />
-                                        <DataGridTextColumn Header="Jenis" Binding="{Binding Type}" Width="100" />
-                                        <DataGridTextColumn Header="Catatan" Binding="{Binding Note}" Width="*" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                </DockPanel>
-                        </TabItem>
-                    </TabControl>
-                </Border>
-            </Grid>
-        </Grid>
+            </TabItem>
+        </TabControl>
     </Grid>
 </UserControl>

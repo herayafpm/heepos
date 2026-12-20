@@ -36,13 +36,13 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
 
         FinanceCommand = new RelayCommand(() => {
             if (!_dialogs.RequireOwner()) return;
-            try { new SupplierFinanceWindow(_dialogs) { Owner=System.Windows.Application.Current.MainWindow }.ShowDialog(); }
+            try { new SupplierFinanceWindow(_dialogs) { Owner=AppWindows.Owner }.ShowDialog(); }
             catch(Exception ex) { _dialogs.Error(ex.Message, "Utang & Retur Pemasok"); }
         });
         RefreshCommand = new RelayCommand(Refresh);
         ReorderCommand = new RelayCommand(() => {
             try {
-                var order = OperationsDialogs.Reorder(System.Windows.Application.Current.MainWindow, _dialogs);
+                var order = OperationsDialogs.Reorder(AppWindows.Owner!, _dialogs);
                 if (order is null) return;
                 OrderFrom = DateTime.Today.AddDays(-90); OrderTo = DateTime.Today; OrderStatus = "Draf";
                 RefreshOrders(); SelectedOrder = Orders.FirstOrDefault(o => o.Id == order.Id);
@@ -163,6 +163,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
 
     private void RefreshOrders()
     {
+        var selectedId = SelectedOrder?.Id ?? 0;
         Orders.Clear();
         var status = OrderStatus switch
         {
@@ -174,6 +175,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
             _ => null
         };
         foreach (var order in _orders.GetAll(OrderFrom, OrderTo, status)) Orders.Add(order);
+        SelectedOrder = Orders.FirstOrDefault(o => o.Id == selectedId);
         OrderStatusText = $"{Orders.Count:N0} PO.";
     }
 
@@ -190,7 +192,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
     {
         var dialog = new SupplierEditorDialog(null, _suppliers)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() == true) RefreshSuppliers();
     }
@@ -225,7 +227,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         if (SelectedSupplier is null) return;
         var dialog = new SupplierEditorDialog(SelectedSupplier, _suppliers)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() == true) RefreshSuppliers();
     }
@@ -261,7 +263,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
 
         var dialog = new PurchaseOrderDialog(null, suppliers, _orders, _products)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() == true)
         {
@@ -277,7 +279,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
         if (full is null) return;
         var dialog = new PurchaseOrderDialog(full, _suppliers.GetAll(), _orders, _products)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() == true)
         {
@@ -309,7 +311,7 @@ public sealed class PurchasingViewModel : ObservableObject, IRefreshable
             if (order is null) return;
             var dialog = new PurchaseReceiptDialog(order, _orders)
             {
-                Owner = System.Windows.Application.Current.MainWindow
+                Owner = AppWindows.Owner
             };
             if (dialog.ShowDialog() != true) return;
             RefreshOrders();

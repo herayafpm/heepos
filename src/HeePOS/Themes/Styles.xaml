@@ -168,6 +168,7 @@
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Padding" Value="6,6" />
     </Style>
 
     <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
@@ -837,6 +838,15 @@
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="MinHeight" Value="42" />
+        <!-- Judul kolom yang panjang turun baris, tidak terpotong. -->
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="AppCell" TargetType="DataGridCell">
@@ -887,8 +897,8 @@
         <Setter Property="HeadersVisibility" Value="Column" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
         <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource LineBrush}" />
-        <Setter Property="RowHeight" Value="44" />
-        <Setter Property="ColumnHeaderHeight" Value="42" />
+        <Setter Property="MinRowHeight" Value="44" />
+        <Setter Property="infra:GridText.Wrap" Value="True" />
         <Setter Property="Background" Value="White" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="BorderThickness" Value="1" />

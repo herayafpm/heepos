@@ -18,35 +18,35 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="6,0,0,22">
-                    <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource PrimaryGradientBrush}">
+                <DockPanel Grid.Row="0" Margin="6,0,0,22">
+                    <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="12" Background="{StaticResource PrimaryGradientBrush}">
                         <TextBlock Text="H" FontSize="21" FontWeight="Bold" Foreground="White"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding StoreName}" Foreground="White" FontWeight="SemiBold"
                                    FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                   MaxWidth="132" MaxHeight="38" LineHeight="17"
+                                   MaxHeight="38" LineHeight="17"
                                    ToolTip="{Binding StoreName}" />
                         <TextBlock Text="POS Offline" Foreground="{StaticResource SidebarMutedBrush}"
                                    FontSize="12" />
                     </StackPanel>
-                </StackPanel>
+                </DockPanel>
 
                 <ListBox Grid.Row="1" Style="{StaticResource NavListBox}"
                          ItemsSource="{Binding VisibleNavItems}" SelectedItem="{Binding SelectedNav}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
+                            <DockPanel>
                                 <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                           Width="26" VerticalAlignment="Center" />
+                                           Width="26" VerticalAlignment="Center" DockPanel.Dock="Left" />
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding Subtitle}" FontSize="11"
                                                Foreground="{StaticResource SidebarMutedBrush}"
-                                               TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
-                            </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

@@ -54,7 +54,7 @@ public sealed class SupplierFinanceWindow : Window
         catch (Exception ex)
         {
             AppLog.Error("supplier-finance", Title, ex);
-            MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppMessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
     private void AddButton(Panel panel,string label,Action action)
@@ -84,7 +84,7 @@ public sealed class SupplierFinanceWindow : Window
         dialog.Action("Batal",()=>dialog.DialogResult=false);
         dialog.Action("Simpan tagihan",()=>{
             if(supplier.SelectedItem is not Supplier s || !Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Pilih pemasok dan isi nominal utang.");
-            if(MessageBox.Show(dialog,"Catat saldo utang ini tanpa menambah stok?","Simpan tagihan",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(AppMessageBox.Show(dialog,"Catat saldo utang ini tanpa menambah stok?","Simpan tagihan",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             _repo.AddOpeningInvoice(s.Id,reference.Text,date.SelectedDate??throw new InvalidOperationException("Isi tanggal faktur."),due.SelectedDate??throw new InvalidOperationException("Isi jatuh tempo."),value,note.Text); dialog.DialogResult=true;
         }); dialog.ShowDialog();
     }
@@ -100,7 +100,7 @@ public sealed class SupplierFinanceWindow : Window
         dialog.Action("Batal",()=>dialog.DialogResult=false);
         dialog.Action("Catat pembayaran",()=>{
             if(!Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Nominal tidak valid.");
-            if(MessageBox.Show(dialog,$"Dana {Money.Format(value)} sudah dibayarkan ke pemasok?","Konfirmasi pembayaran",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(AppMessageBox.Show(dialog,$"Dana {Money.Format(value)} sudah dibayarkan ke pemasok?","Konfirmasi pembayaran",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             _repo.Pay(invoice.Id,value,(string)method.SelectedItem,reference.Text); dialog.DialogResult=true;
         }); dialog.ShowDialog();
     }
@@ -114,7 +114,7 @@ public sealed class SupplierFinanceWindow : Window
         var reference=d.Field("Referensi transfer",new HintBox { Hint = "Nomor referensi transfer yang diterima",MaxLength=200});
         d.Action("Catat penerimaan",()=>{
             if(!Money.TryParse(amount.Text,out var value))throw new InvalidOperationException("Nominal tidak valid.");
-            if(MessageBox.Show(d,"Dana sudah diterima?","Konfirmasi refund",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(AppMessageBox.Show(d,"Dana sudah diterima?","Konfirmasi refund",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             _repo.ReceiveRefund(invoice.Id,value,(string)method.SelectedItem,reference.Text); d.DialogResult=true;
         }); d.ShowDialog();
     }
@@ -154,7 +154,7 @@ public sealed class SupplierFinanceWindow : Window
             }
             var refund=Math.Max(0,total-invoice.Balance);
             if(refund>0 && (string)method.SelectedItem=="Transfer" && string.IsNullOrWhiteSpace(reference.Text))throw new InvalidOperationException("Isi referensi refund transfer yang diterima.");
-            if(MessageBox.Show(dialog,$"Kembalikan barang ke pemasok dengan nilai {Money.Format(total)}?\nPotong utang: {Money.Format(Math.Min(total,invoice.Balance))}.\nRefund {Money.Format(refund)}: {method.SelectedItem}. Pilih Tunai/Transfer hanya bila dana sudah diterima.","Konfirmasi retur",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(AppMessageBox.Show(dialog,$"Kembalikan barang ke pemasok dengan nilai {Money.Format(total)}?\nPotong utang: {Money.Format(Math.Min(total,invoice.Balance))}.\nRefund {Money.Format(refund)}: {method.SelectedItem}. Pilih Tunai/Transfer hanya bila dana sudah diterima.","Konfirmasi retur",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             _repo.Return(invoice.Id,requests,(string)method.SelectedItem,note.Text,reference.Text,invoice.Balance); dialog.DialogResult=true;
         }); dialog.ShowDialog();
     }

@@ -26,7 +26,7 @@ public sealed class TextReportWindow : Window
             catch (Exception ex)
             {
                 AppLog.Error("report.print", title, ex);
-                MessageBox.Show(this, ex.Message, "Cetak laporan");
+                AppMessageBox.Show(this, ex.Message, "Cetak laporan");
             }
         };
         var pdfButton = new Button { Content = "Simpan PDF", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,0) };
@@ -41,13 +41,13 @@ public sealed class TextReportWindow : Window
             try
             {
                 new ReceiptService(new SettingsRepository()).SaveReportPdf(title, body, dialog.FileName);
-                MessageBox.Show(this, "PDF disimpan:\n" + dialog.FileName, "Simpan PDF",
+                AppMessageBox.Show(this, "PDF disimpan:\n" + dialog.FileName, "Simpan PDF",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 AppLog.Error("report.pdf", title, ex);
-                MessageBox.Show(this, ex.Message, "Simpan PDF");
+                AppMessageBox.Show(this, ex.Message, "Simpan PDF");
             }
         };
         var excelButton = new Button { Content = "Simpan Excel", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,6,0) };
@@ -62,13 +62,13 @@ public sealed class TextReportWindow : Window
             try
             {
                 TextReportExcel.Write(dialog.FileName, title, body);
-                MessageBox.Show(this, "Excel disimpan:\n" + dialog.FileName, "Simpan Excel",
+                AppMessageBox.Show(this, "Excel disimpan:\n" + dialog.FileName, "Simpan Excel",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 AppLog.Error("report.excel", title, ex);
-                MessageBox.Show(this, ex.Message, "Simpan Excel");
+                AppMessageBox.Show(this, ex.Message, "Simpan Excel");
             }
         };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,0,12) };

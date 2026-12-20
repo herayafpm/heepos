@@ -92,7 +92,7 @@ public sealed class StockOpnameViewModel : ObservableObject, IRefreshable
 
         var dialog = new StockOpnameDialog(_products, _opnames, _dialogs, draft)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         dialog.ShowDialog();
         if (dialog.Completed || dialog.DraftSaved)

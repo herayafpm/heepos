@@ -27,7 +27,7 @@ public sealed class DialogService
         _settings = settings;
     }
 
-    private static Window? Owner => Application.Current?.MainWindow;
+    private static Window? Owner => AppWindows.Owner;
 
     public bool PrintReport(string title, string body) => _receipt.PrintReport(title, body);
 
@@ -105,16 +105,16 @@ public sealed class DialogService
     }
 
     public bool Confirm(string message, string title = "Konfirmasi")
-        => MessageBox.Show(Owner!, message, title, MessageBoxButton.YesNo,
+        => AppMessageBox.Show(Owner, message, title, MessageBoxButton.YesNo,
             MessageBoxImage.Question) == MessageBoxResult.Yes;
 
     public void Info(string message, string title = "Informasi")
-        => MessageBox.Show(Owner!, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+        => AppMessageBox.Show(Owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
     public void Error(string message, string title = "Terjadi Kesalahan")
     {
         AppLog.Warning("ui.error", title + ": " + message.ReplaceLineEndings(" "));
-        MessageBox.Show(Owner!, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        AppMessageBox.Show(Owner, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     public DiscountInput? AskDiscount(string title, string subject)

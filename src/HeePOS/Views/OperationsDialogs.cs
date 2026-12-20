@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -71,7 +72,7 @@ internal static class OperationsDialogs
                         throw new InvalidOperationException("Isi referensi pengembalian transfer atau koreksi pencatatan.");
                     if (confirmed.IsChecked != true) throw new InvalidOperationException("Konfirmasikan pengembalian atau koreksi terlebih dahulu.");
                     if (!dialogs.RequireOwner()) return;
-                    if (MessageBox.Show(e, $"Batalkan biaya #{row.Id} sebesar {row.AmountLabel}?", "Pembatalan biaya",
+                    if (AppMessageBox.Show(e, $"Batalkan biaya #{row.Id} sebesar {row.AmountLabel}?", "Pembatalan biaya",
                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                     repo.Cancel(row.Id, reason.Text, reference.Text); e.DialogResult = true;
                 });
@@ -121,7 +122,7 @@ internal static class OperationsDialogs
             if (string.IsNullOrWhiteSpace(reason.Text)) throw new InvalidOperationException("Isi alasan kerugian.");
             var total = checked(count * fresh.CostPrice);
             if (!dialogs.RequireOwner()) return;
-            if (MessageBox.Show(d, $"Catat {k.ToLowerInvariant()} {count:N0} {fresh.Unit} dari batch #{choice.Batch.Id}?\nNilai kerugian {Money.Format(total)}.",
+            if (AppMessageBox.Show(d, $"Catat {k.ToLowerInvariant()} {count:N0} {fresh.Unit} dari batch #{choice.Batch.Id}?\nNilai kerugian {Money.Format(total)}.",
                     "Kerugian stok", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             new StockLossRepository().Record(fresh, choice.Batch, count, k, reason.Text); d.DialogResult = true;
         });
@@ -234,7 +235,7 @@ internal static class OperationsDialogs
             if (requests.Count == 0) throw new InvalidOperationException("Centang minimal satu produk.");
             var total = requests.Sum(r => checked(r.Qty * r.Snapshot.UnitCost));
             if (!dialogs.RequireOwner()) return;
-            if (MessageBox.Show(d, $"Buat draf PO untuk {s.Name}?\n{requests.Count} produk, perkiraan nilai {Money.Format(total)}.\nStok dan utang belum berubah. Periksa harga dan jumlah di draf sebelum dipesan.",
+            if (AppMessageBox.Show(d, $"Buat draf PO untuk {s.Name}?\n{requests.Count} produk, perkiraan nilai {Money.Format(total)}.\nStok dan utang belum berubah. Periksa harga dan jumlah di draf sebelum dipesan.",
                     "Draf belanja ulang", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             created = repo.CreateDraft(s.Id, requests, loadedMultiplier, note.Text); d.DialogResult = true;
         });

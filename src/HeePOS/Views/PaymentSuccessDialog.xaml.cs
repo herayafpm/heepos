@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using System.Windows;
 using Microsoft.Win32;
 using HeePOS.Models;
@@ -55,7 +56,7 @@ public partial class PaymentSuccessDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Simpan PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppMessageBox.Show(this, ex.Message, "Simpan PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

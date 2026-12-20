@@ -134,7 +134,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
     {
         var dialog = new CashAmountDialog("Buka Kas", "Kas awal di drawer", "Buka Kas", 0)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -154,7 +154,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
             "Hitung uang fisik di drawer. Kas seharusnya " + Money.Format(ExpectedCash),
             "Tutup Kas", ExpectedCash)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -178,7 +178,7 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         var title = type == "in" ? "Kas Masuk" : "Kas Keluar";
         var dialog = new CashAmountDialog(title, title, "Simpan", 0)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
         if (dialog.Amount <= 0)

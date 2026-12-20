@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using System.Windows;
 using System.Windows.Controls;
 using HeePOS.Data;
@@ -34,7 +35,7 @@ internal static class ProductUnitsDialog
 
     internal static ProductUnit? Pick(Product product)
     {
-        var dialog = new TradingDialog("Pilih satuan · " + product.Name, 580, 390) { Owner = Application.Current.MainWindow };
+        var dialog = new TradingDialog("Pilih satuan · " + product.Name, 580, 390) { Owner = AppWindows.Owner };
         var units = new List<ProductUnit> { new() { ProductId=product.Id, Name=product.Unit, Factor=1, SellPrice=product.SellPrice } };
         units.AddRange(new ProductUnitRepository().GetAll(product.Id));
         var list = dialog.Field("Satuan penjualan", new ComboBox { ItemsSource=units, DisplayMemberPath="Label", SelectedIndex=0 });

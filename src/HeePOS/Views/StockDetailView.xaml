@@ -1,0 +1,67 @@
+<UserControl x:Class="HeePOS.Views.StockDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:HeePOS.Infrastructure">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{Binding SelectedProductLabel}" FontSize="18" FontWeight="Bold"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}"
+                           FontSize="13" Margin="0,2,0,10" />
+                <WrapPanel infra:Gap.Spacing="8">
+                    <Button Content="Stok Masuk" Style="{StaticResource PrimaryButton}"
+                            Command="{Binding StockInCommand}" Margin="0,0,8,0" />
+                    <Button Content="Koreksi Stok" Style="{StaticResource DangerButton}"
+                            Command="{Binding AdjustCommand}" />
+                    <Button Content="Catat Kerugian" Command="{Binding LossCommand}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="10">
+            <TabControl>
+                <TabItem Header="Batch" ToolTip="Batch produk">
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Batches}"
+                              BorderThickness="0" MinRowHeight="42">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Kedaluwarsa" Width="120"
+                                                Binding="{Binding ExpiryLabel}" />
+                            <DataGridTextColumn Header="Sisa" Binding="{Binding QtyRemaining}" Width="80" />
+                            <DataGridTextColumn Header="Harga Beli" Width="120">
+                                <DataGridTextColumn.Binding>
+                                    <Binding Path="UnitCost" Converter="{StaticResource Rupiah}" />
+                                </DataGridTextColumn.Binding>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+
+                <TabItem Header="Riwayat" ToolTip="Riwayat pergerakan stok">
+                    <DockPanel>
+            <StackPanel infra:Gap.Spacing="8" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="6">
+                <Button Content="Sebelumnya" Command="{Binding PreviousMovementCommand}" Style="{StaticResource GhostButton}" />
+                <TextBlock Text="{Binding MovementPageLabel}" VerticalAlignment="Center" Margin="8,0" />
+                <Button Content="Berikutnya" Command="{Binding NextMovementCommand}" Style="{StaticResource GhostButton}" />
+            </StackPanel>
+            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Movements}"
+                                  BorderThickness="0" MinRowHeight="42">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Waktu" Width="130"
+                                                    Binding="{Binding CreatedAt, StringFormat=dd/MM/yyyy HH:mm}" />
+                                <DataGridTextColumn Header="Perubahan" Binding="{Binding QtyDelta}" Width="80" />
+                                <DataGridTextColumn Header="Jenis" Binding="{Binding Type}" Width="100" />
+                                <DataGridTextColumn Header="Catatan" Binding="{Binding Note}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+        </DockPanel>
+                </TabItem>
+            </TabControl>
+        </Border>
+    </Grid>
+</UserControl>

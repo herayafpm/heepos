@@ -235,7 +235,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder di USB atau komputer lain" };
             if (dialog.ShowDialog() != true) return;
             var target = dialog.FolderName;
-            var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Salin Backup",
+            var result = BackgroundOperationWindow.Run(AppWindows.Owner, "Salin Backup",
                 (progress, _) =>
                 {
                     progress.Report(new OperationProgress("Menyalin dan memverifikasi backup..."));
@@ -504,7 +504,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         try
         {
             SaveBackupSettings();
-            var result = BackgroundOperationWindow.Run(Application.Current?.MainWindow, "Backup Data",
+            var result = BackgroundOperationWindow.Run(AppWindows.Owner, "Backup Data",
                 (progress, _) =>
                 {
                     progress.Report(new OperationProgress("Membuat dan memvalidasi backup..."));
@@ -846,7 +846,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void EnablePin()
     {
-        var dialog = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = System.Windows.Application.Current.MainWindow };
+        var dialog = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() == true)
         {
             Refresh();
@@ -867,7 +867,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     private void ResetPinTotp()
     {
-        var dialog = new TotpResetWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        var dialog = new TotpResetWindow(_auth) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() == true)
         {
             Refresh();
@@ -878,10 +878,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private void SupportReset()
     {
         if (_auth.HasPendingSupportRecovery) { EnablePin(); return; }
-        var dialog = new SupportResetWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        var dialog = new SupportResetWindow(_auth) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() != true) return;
 
-        var setup = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = System.Windows.Application.Current.MainWindow };
+        var setup = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = AppWindows.Owner };
         if (setup.ShowDialog() == true)
         {
             Refresh();
@@ -898,7 +898,7 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     private void ChangeTotp()
     {
         if (!_dialogs.RequireOwner()) return;
-        var dialog = new TotpEnrollWindow(_auth) { Owner = System.Windows.Application.Current.MainWindow };
+        var dialog = new TotpEnrollWindow(_auth) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() == true && dialog.ResultSecret is not null && dialog.ResultCode is not null)
         {
             try

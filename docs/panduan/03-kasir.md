@@ -35,7 +35,9 @@ Bila pelanggan masih ingin mengambil barang, klik **Simpan keranjang** dan beri 
 
 ## Pembayaran
 
-Pilih **METODE PEMBAYARAN**, lalu klik **BAYAR SEKARANG (F9)**.
+Klik **BAYAR (F9)** untuk membuka popup pembayaran. Pilih **METODE PEMBAYARAN**, lalu klik **BAYAR SEKARANG** atau tekan `F9` sekali lagi. `Enter` tidak menyelesaikan transaksi, supaya scan barcode yang tidak sengaja tidak tercatat sebagai pembayaran. **Tutup** (`Esc`) kembali ke keranjang tanpa membayar. Popup tertutup sendiri setelah transaksi berhasil.
+
+![Popup pembayaran tunai](../images/kasir-bayar-tunai.png)
 
 | Metode | Cara |
 | --- | --- |
@@ -58,7 +60,7 @@ Kasbon:
 
 ## Bayar Terpisah
 
-Klik **Bayar Terpisah** untuk menggabungkan tunai, QRIS, transfer, dan kasbon dalam satu transaksi. Kasbon hanya satu baris dan tidak boleh melebihi total.
+Di popup pembayaran, klik **Bayar Terpisah** untuk menggabungkan tunai, QRIS, transfer, dan kasbon dalam satu transaksi. Kasbon hanya satu baris dan tidak boleh melebihi total.
 
 ![Pembayaran terpisah](../images/kasir-bayar-terpisah.png)
 
@@ -75,7 +77,7 @@ Setelah bayar, pilih **Cetak Struk**, **Simpan PDF**, atau **Selesai**.
 | `F2` | Fokus ke kolom scan |
 | `F4` | Fokus ke daftar belanja |
 | `F6` | Diskon transaksi |
-| `F9` | Bayar |
+| `F9` | Buka popup pembayaran; di dalam popup: bayar sekarang |
 | `Esc` | Bersihkan kolom scan |
 | `Delete` | Hapus barang terpilih (bukan saat mengetik) |
 | `↓` | Pindah ke hasil pencarian |

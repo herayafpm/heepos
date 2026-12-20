@@ -161,6 +161,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             () => TransactionDiscount > 0);
         CashExactCommand = new RelayCommand(() => CashReceived = Total, () => Total > 0);
         CashRoundCommand = new RelayCommand(SetQuickCash);
+        OpenPaymentCommand = new RelayCommand(OpenPayment, CanCheckout);
         CheckoutCommand = new RelayCommand(Checkout, CanCheckout);
         SplitPaymentCommand = new RelayCommand(SplitPayment, CanCheckout);
         FindMemberCommand = new RelayCommand(FindMember);
@@ -189,6 +190,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public RelayCommand ClearTransactionDiscountCommand { get; }
     public RelayCommand CashExactCommand { get; }
     public RelayCommand CashRoundCommand { get; }
+    public RelayCommand OpenPaymentCommand { get; }
     public RelayCommand CheckoutCommand { get; }
     public RelayCommand SplitPaymentCommand { get; }
     public RelayCommand FindMemberCommand { get; }
@@ -198,6 +200,8 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public Action? FocusScanRequested { get; set; }
     public Func<bool>? CommitCartRequested { get; set; }
+    public Action? PaymentRequested { get; set; }
+    public Action? SaleCompleted { get; set; }
 
     private bool CommitCart()
     {
@@ -795,6 +799,11 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     private bool CanCheckout() => Items.Count > 0 && Total > 0;
 
+    private void OpenPayment()
+    {
+        if (CommitCart() && CanCheckout()) PaymentRequested?.Invoke();
+    }
+
     private void Checkout()
     {
         if (!CommitCart()) return;
@@ -867,7 +876,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
         var dialog = new Views.SplitPaymentDialog(Total, _settings, SelectedMember)
         {
-            Owner = System.Windows.Application.Current.MainWindow
+            Owner = AppWindows.Owner
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -935,6 +944,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
             _sales.CreateSale(sale);
             var drawerError = sale.Payments.Any(p => p.Method == "Tunai" && p.Amount > 0) ? _dialogs.OpenDrawerForSale() : null;
             ClearCart();
+            SaleCompleted?.Invoke();
             Status = $"Transaksi {sale.Number} berhasil. Kembalian {Money.Format(sale.ChangeAmount)}." + (drawerError is null ? "" : " " + drawerError);
             _dialogs.ShowPaymentSuccess(sale);
             FocusScanRequested?.Invoke();

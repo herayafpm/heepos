@@ -1,16 +1,14 @@
 using System.Windows.Controls;
-using System.Windows.Input;
-using HeePOS.ViewModels;
+using HeePOS.Infrastructure;
 
 namespace HeePOS.Views;
 
 public partial class MembersView : UserControl
 {
-    public MembersView() => InitializeComponent();
-
-    private void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    public MembersView()
     {
-        if (DataContext is MembersViewModel vm && vm.EditCommand.CanExecute(null))
-            vm.EditCommand.Execute(null);
+        InitializeComponent();
+        RowActivation.Attach(MemberGrid, ManageButton,
+            () => DetailWindow.Open("Kelola Member", new MemberDetailView(), DataContext, 600, 720));
     }
 }

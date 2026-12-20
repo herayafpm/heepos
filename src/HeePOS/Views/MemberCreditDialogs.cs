@@ -10,7 +10,7 @@ namespace HeePOS.Views;
 /// <summary>Dialog kasbon pelanggan: batas, terima pembayaran, riwayat.</summary>
 internal static class MemberCreditDialogs
 {
-    private static Window? Owner => Application.Current?.MainWindow;
+    private static Window? Owner => AppWindows.Owner;
 
     internal static bool SetLimit(Member member, MemberCreditRepository repo)
     {

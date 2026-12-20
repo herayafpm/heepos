@@ -1,3 +1,4 @@
+using HeePOS.Infrastructure;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
@@ -45,7 +46,7 @@ internal static class BackupKeyWizard
             if (sameDrive)
                 message += "\n\nPERHATIAN: lokasi ini berada di drive yang sama dengan data HeePOS. " +
                            "Jika drive rusak, salinan ini ikut hilang. Salin juga ke flashdisk atau komputer lain.";
-            MessageBox.Show(dialog, message, "Kunci Backup", MessageBoxButton.OK,
+            AppMessageBox.Show(dialog, message, "Kunci Backup", MessageBoxButton.OK,
                 sameDrive ? MessageBoxImage.Warning : MessageBoxImage.Information);
             dialog.DialogResult = true;
         });

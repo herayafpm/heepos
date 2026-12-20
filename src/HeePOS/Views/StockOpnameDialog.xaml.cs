@@ -90,7 +90,7 @@ public partial class StockOpnameDialog : Window
         Loaded += (_, _) => SearchBox.Focus();
         Closing += (_, e) =>
         {
-            if (_dirty && MessageBox.Show("Perubahan belum disimpan. Tutup dan abaikan perubahan?", "Stok Opname",
+            if (_dirty && AppMessageBox.Show("Perubahan belum disimpan. Tutup dan abaikan perubahan?", "Stok Opname",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { e.Cancel = true; return; }
         };
     }
@@ -167,7 +167,7 @@ public partial class StockOpnameDialog : Window
 
     private void Recount_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Muat stok terbaru dan kosongkan SEMUA hasil hitung di dialog ini? Hitung fisik kembali setelahnya.",
+        if (AppMessageBox.Show("Muat stok terbaru dan kosongkan SEMUA hasil hitung di dialog ini? Hitung fisik kembali setelahnya.",
             "Hitung Ulang", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
@@ -189,7 +189,7 @@ public partial class StockOpnameDialog : Window
     {
         try
         {
-            if (MessageBox.Show("Selesaikan opname dan sesuaikan stok untuk semua barang yang sudah diisi? Barang kosong dilewati.",
+            if (AppMessageBox.Show("Selesaikan opname dan sesuaikan stok untuk semua barang yang sudah diisi? Barang kosong dilewati.",
                 "Stok Opname", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!PersistDraft()) return;
             _opnames.CompleteDraft(_draft.Id, _draft.Revision);

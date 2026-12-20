@@ -75,7 +75,7 @@ public sealed class PurchaseReceiptDialog : Window
                     receipt.Add(new PurchaseReceiptLine(row.Item.Id, qty, expiry));
                 }
                 if (receipt.Count == 0) throw new InvalidOperationException("Isi minimal satu qty penerimaan.");
-                if (MessageBox.Show(this, "Simpan penerimaan dan tambahkan stok sesuai qty yang diisi?", "Terima PO",
+                if (AppMessageBox.Show(this, "Simpan penerimaan dan tambahkan stok sesuai qty yang diisi?", "Terima PO",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 orders.Receive(order.Id, receipt, invoiceRef.Text, due.SelectedDate ?? throw new InvalidOperationException("Isi jatuh tempo."));
                 DialogResult = true;

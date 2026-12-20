@@ -42,7 +42,7 @@ public partial class MainWindow : Window
             vm.RefreshOperator();
             if (vm.HasStartupMessage)
             {
-                MessageBox.Show(this, vm.StartupMessage, "Backup",
+                AppMessageBox.Show(this, vm.StartupMessage, "Backup",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             vm.PromptBackupKeyExport();
