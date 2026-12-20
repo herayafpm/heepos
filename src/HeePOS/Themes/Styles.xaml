@@ -111,6 +111,8 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="15,8" />
         <Setter Property="MinHeight" Value="38" />
+        <!-- Tombol yang lebih kecil tetap di tengah baris, tidak meregang atau menempel ke atas. -->
+        <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Background" Value="White" />
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
@@ -362,6 +364,28 @@
                             </ToggleButton>
                         </Grid>
 
+                        <Button x:Name="ClearButton" Content="✕" Visibility="Collapsed"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,34,0"
+                                Width="24" Height="24" Cursor="Hand" Focusable="False" FontSize="11"
+                                Foreground="{StaticResource MutedBrush}" ToolTip="Hapus pilihan"
+                                AutomationProperties.Name="Hapus pilihan"
+                                Command="{x:Static infra:ComboBoxClear.Command}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Back" Background="Transparent" CornerRadius="6">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Back" Property="Background"
+                                                    Value="{StaticResource PrimarySoftBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
                                Placement="Bottom" AllowsTransparency="True" StaysOpen="False"
                                Focusable="False" PopupAnimation="Fade">
@@ -392,7 +416,28 @@
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                             <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="FullToggle" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="ClearButton" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="PART_EditableTextBox" Property="Margin" Value="5,0,24,0" />
                         </Trigger>
+                        <Trigger Property="infra:ComboBoxClear.IsEnabled" Value="True">
+                            <Setter TargetName="ClearButton" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ContentSite" Property="Margin" Value="9,0,28,0" />
+                        </Trigger>
+                        <!-- Tombol hapus hanya ada saat ada yang bisa dihapus. -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsEditable" Value="False" />
+                                <Condition Property="SelectedIndex" Value="-1" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="ClearButton" Property="Visibility" Value="Collapsed" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsEditable" Value="True" />
+                                <Condition Property="Text" Value="" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="ClearButton" Property="Visibility" Value="Collapsed" />
+                        </MultiTrigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Root" Property="BorderBrush"
                                     Value="{StaticResource PrimaryBrush}" />
@@ -404,11 +449,14 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Root" Property="Background" Value="#FAF8FF" />
                             <Setter TargetName="Root" Property="Opacity" Value="0.65" />
+                            <Setter TargetName="ClearButton" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <!-- Delete/Backspace mengosongkan pilihan yang boleh dikosongkan. -->
+        <Setter Property="infra:ComboBoxClear.Keys" Value="True" />
     </Style>
 
     <Style TargetType="ComboBoxItem">

@@ -57,6 +57,34 @@ internal static partial class Program
         Pump();
         var shown = Find<TextBlock>(Part<ContentPresenter>(named, "ContentSite"), "")?.Text;
         Check("Pilihan tertutup menampilkan nama sesuai DisplayMemberPath", shown == "Dus isi 40", $"tampil={shown}");
+
+        // Tombol hapus pilihan: hanya pada pilihan yang boleh kosong, dan hanya saat terisi.
+        var typed = new ComboBox { IsEditable = true, ItemsSource = new[] { "A" } };
+        var optional = new ComboBox { ItemsSource = new[] { "A" } };
+        ComboBoxClear.SetIsEnabled(optional, true);
+        var required = new ComboBox { ItemsSource = new[] { "A" }, SelectedIndex = 0 };
+        foreach (var box in new[] { typed, optional, required }) panel.Children.Add(box);
+        Pump();
+        bool CanClear(ComboBox box) => Part<Button>(box, "ClearButton").IsVisible;
+        Check("Tombol hapus tidak ada saat pilihan kosong", !CanClear(typed) && !CanClear(optional), "tampil");
+        typed.SelectedIndex = 0; optional.SelectedIndex = 0;
+        Pump();
+        Check("Tombol hapus tampil saat pilihan terisi", CanClear(typed) && CanClear(optional), "tidak tampil");
+        Check("Pilihan wajib tidak punya tombol hapus", !CanClear(required), "tampil");
+        foreach (var box in new[] { typed, optional })
+        {
+            var button = Part<Button>(box, "ClearButton");
+            button.Command.Execute(button.CommandParameter);
+        }
+        Pump();
+        Check("Hapus pilihan mengembalikan placeholder",
+            typed.Text == "" && typed.SelectedIndex == -1 && optional.SelectedIndex == -1 && Shown(typed) && Shown(optional) && !CanClear(typed) && !CanClear(optional),
+            $"teks={typed.Text} indeks={typed.SelectedIndex}/{optional.SelectedIndex}");
+        var suppliers = new ComboBox { IsEditable = true, DisplayMemberPath = "Name", ItemsSource = new[] { new HeePOS.Models.Supplier { Name = "CV Maju" } } };
+        panel.Children.Add(suppliers);
+        suppliers.SelectedIndex = 0;
+        Pump();
+        Check("Pilihan ketik pemasok berisi nama pemasok", suppliers.Text == "CV Maju", $"teks={suppliers.Text}");
         window.Close();
 
         static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

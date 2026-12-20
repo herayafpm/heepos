@@ -83,6 +83,8 @@ Setelah bayar, pilih **Cetak Struk**, **Simpan PDF**, atau **Selesai**.
 
 ## Pintasan keyboard
 
+Tombol `F2`, `F3`, `F4`, `F6`, `F9`, dan `Delete` bisa diganti Pemilik di [Pengaturan → Shortcut](11-pengaturan.md#shortcut). Tabel ini memakai bawaannya.
+
 | Tombol | Fungsi |
 | --- | --- |
 | `F2` | Fokus ke kolom scan |

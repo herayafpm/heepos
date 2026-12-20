@@ -38,7 +38,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
                         <Button Content="Tambah" Width="110" Height="48" Margin="12,0,0,0"
                                 Style="{StaticResource PrimaryButton}" Command="{Binding AddProductCommand}" />
-                        <Button Content="Cek harga (F3)" Height="48" Margin="8,0,0,0"
+                        <Button Content="{Binding PriceCheckLabel}" Height="48" Margin="8,0,0,0"
                                 Command="{Binding PriceCheckCommand}" />
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="76" Margin="0,8,0,0"
@@ -135,15 +135,15 @@
                     <Button Content="Ubah satuan" Command="{Binding ChooseUnitCommand}" Style="{StaticResource SmallButton}" Margin="0,0,6,6" />
                     <Button Content="Simpan keranjang" Command="{Binding SaveCartCommand}" Style="{StaticResource SmallButton}" Margin="0,0,6,6" />
                     <Button Content="Lanjutkan keranjang" Command="{Binding ResumeCartCommand}" Style="{StaticResource SmallButton}" Margin="0,0,6,6" />
-                    <Button Content="＋" Width="46" Style="{StaticResource SmallButton}"
+                    <Button Content="＋" Width="46" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding IncreaseCommand}" ToolTip="Tambah jumlah" />
-                    <Button Content="−" Width="46" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                    <Button Content="−" Width="46" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding DecreaseCommand}" ToolTip="Kurangi jumlah" />
-                    <Button Content="Hapus" Width="80" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                    <Button Content="Hapus" Width="80" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding RemoveItemCommand}" />
-                    <Button Content="Diskon Barang" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                    <Button Content="Diskon Barang" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding DiscountItemCommand}" />
-                    <Button Content="Kosongkan" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                    <Button Content="Kosongkan" Style="{StaticResource SmallButton}" Margin="0,0,6,6"
                             Command="{Binding ClearCommand}" />
                 </WrapPanel>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" FontSize="13"
@@ -200,7 +200,7 @@
                                    Foreground="{StaticResource PrimaryBrush}" />
                     </Grid>
 
-                    <Button Content="Diskon Transaksi (F6)" Style="{StaticResource SmallButton}"
+                    <Button Content="{Binding DiscountLabel}" Style="{StaticResource SmallButton}"
                             HorizontalAlignment="Right" Margin="0,8,0,0"
                             Command="{Binding DiscountTransactionCommand}" />
 
@@ -228,7 +228,7 @@
                                    Style="{StaticResource MutedText}" />
                     </StackPanel>
 
-                    <Button Content="BAYAR  (F9)" Style="{StaticResource PrimaryButton}"
+                    <Button Content="{Binding PayLabel}" Style="{StaticResource PrimaryButton}"
                             Margin="0,20,0,0" MinHeight="52" FontSize="15"
                             Command="{Binding OpenPaymentCommand}" ToolTip="{Binding CheckoutHint}" ToolTipService.ShowOnDisabled="True" />
                 </StackPanel>

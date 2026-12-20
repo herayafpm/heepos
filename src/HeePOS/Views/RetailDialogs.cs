@@ -4,6 +4,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using HeePOS.Data;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
@@ -77,6 +78,7 @@ internal static class RetailDialogs
     {
         var query=d.Field("Cari nama / barcode",new HintBox { Hint = "Ketik nama atau barcode produk" });
         var products=d.Field("Produk (maksimal 100 hasil)",new ComboBox{DisplayMemberPath="Name",ItemsSource=new ProductRepository().GetAll(limit:100)});
+        ComboBoxClear.SetIsEnabled(products,true);
         query.TextChanged+=(_,_)=>products.ItemsSource=new ProductRepository().GetAll(query:query.Text,limit:100);
         return products;
     }
@@ -85,7 +87,7 @@ internal static class RetailDialogs
     {
         var units=d.Field("Satuan",new ComboBox());
         products.SelectionChanged+=(_,_)=>{
-            if(products.SelectedItem is not Product p) return;
+            if(products.SelectedItem is not Product p){units.ItemsSource=null;return;}
             var choices=new List<UnitChoice>{new(null,p.Unit,p.Barcode,p.SellPrice)};
             choices.AddRange(new ProductUnitRepository().GetAll(p.Id).Select(u=>new UnitChoice(u.Id,u.Name,u.Barcode,u.SellPrice)));
             units.ItemsSource=choices;units.SelectedIndex=0;
@@ -97,7 +99,7 @@ internal static class RetailDialogs
         d.Hint("Harga berlaku per satuan yang dipilih, menurut jumlah pada satu baris keranjang. Jika beberapa aturan berlaku, harga termurah menang; tidak dijumlahkan. Minimum 1 untuk promo biasa. Diskon manual dan poin tetap dihitung setelah harga ini.");
         var products=ProductPicker(d);var units=UnitPicker(d,products);
         var list=d.Field("Aturan produk",new ListBox{Height=180,DisplayMemberPath="Label"});
-        void Load(){if(products.SelectedItem is Product p)list.ItemsSource=RetailPricing.Rules(p.Id);}
+        void Load(){list.ItemsSource=products.SelectedItem is Product p?RetailPricing.Rules(p.Id):null;}
         products.SelectionChanged+=(_,_)=>Load();
         void Edit(PriceRule? rule)
         {
@@ -106,13 +108,13 @@ internal static class RetailDialogs
             e.Hint(p.Name+" · "+(rule is null?u.Name:"satuan mengikuti aturan tersimpan"));
             var title=e.Field("Nama aturan",new HintBox { Hint = "Contoh: Grosir minimal 5 dus",Text=rule?.Title??"",MaxLength=100});
             var qty=e.Field("Jumlah minimum dalam satuan ini",new HintBox { Hint = "Contoh: 5",Text=(rule?.MinQty??1).ToString()});
-            var price=e.Field("Harga per satuan (rupiah, angka bulat)",new HintBox { Hint = "Contoh: 45000",Text=(rule?.Price??u.Price).ToString()});
+            var price=e.Field("Harga per satuan (rupiah, angka bulat)",MoneyInput.Enable(new HintBox { Hint = "Contoh: 45000",Text=(rule?.Price??u.Price).ToString()}));
             var start=e.Field("Mulai (inklusif)",new DatePicker{SelectedDate=rule?.Starts??DateTime.Today});
             var end=e.Field("Berakhir (inklusif)",new DatePicker{SelectedDate=rule?.Ends??DateTime.Today.AddMonths(1)});
             var member=e.Field("Pelanggan",new CheckBox{Content="Khusus member",IsChecked=rule?.MemberOnly??false});
             var active=e.Field("Status",new CheckBox{Content="Aktif",IsChecked=rule?.Active??true});
             e.Action("Simpan",()=>{
-                if(!long.TryParse(qty.Text,out var q)||!long.TryParse(price.Text,out var v)||start.SelectedDate is null||end.SelectedDate is null) throw new InvalidOperationException("Isi angka bulat dan tanggal.");
+                if(!long.TryParse(qty.Text,out var q)||!Money.TryParse(price.Text,out var v)||start.SelectedDate is null||end.SelectedDate is null) throw new InvalidOperationException("Isi angka bulat dan tanggal.");
                 RetailPricing.Save(new(rule?.Id??0,p.Id,rule is null?u.Id:rule.UnitId,title.Text,q,v,member.IsChecked==true,start.SelectedDate.Value,end.SelectedDate.Value,active.IsChecked==true));e.DialogResult=true;
             });if(e.ShowDialog()==true)Load();
         }

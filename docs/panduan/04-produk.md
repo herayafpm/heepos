@@ -28,6 +28,8 @@ Klik **Simpan Produk** (gulir ke bawah bila tombol belum terlihat). Produk yang 
 
 ## Kategori
 
+Di formulir produk, pilih kategori dari daftar atau ketik sendiri. Tombol **×** di ujung isian mengosongkannya kembali.
+
 Klik **Kategori** untuk tambah, ubah, atau hapus. Kategori hanya bisa dihapus bila tidak dipakai produk.
 
 ![Kategori](../images/produk-kategori.png)

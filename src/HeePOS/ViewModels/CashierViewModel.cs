@@ -350,7 +350,7 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
 
     public string CheckoutHint => Items.Count > 0 && Total <= 0
         ? "Total transaksi harus lebih dari nol. Periksa harga atau kurangi diskon."
-        : "Selesaikan pembayaran (F9).";
+        : $"Selesaikan pembayaran ({Shortcuts[ShortcutAction.Payment]}).";
 
     public long Change => Math.Max(0, CashReceived - Total);
 
@@ -400,8 +400,17 @@ public sealed class CashierViewModel : ObservableObject, IRefreshable
     public string QrisMessage { get => _qrisMessage; private set => Set(ref _qrisMessage, value); }
     public string Status { get => _status; set => Set(ref _status, value); }
 
+    public Shortcuts Shortcuts { get; private set; } = Shortcuts.Defaults;
+    public string PriceCheckLabel => $"Cek harga ({Shortcuts[ShortcutAction.PriceCheck]})";
+    public string DiscountLabel => $"Diskon Transaksi ({Shortcuts[ShortcutAction.DiscountTransaction]})";
+    public string PayLabel => $"BAYAR  ({Shortcuts[ShortcutAction.Payment]})";
+    public string PayNowLabel => $"BAYAR SEKARANG  ({Shortcuts[ShortcutAction.Payment]})";
+
     public void Refresh()
     {
+        Shortcuts = Shortcuts.Load(_settings);
+        foreach (var label in new[] { nameof(PriceCheckLabel), nameof(DiscountLabel), nameof(PayLabel), nameof(PayNowLabel), nameof(CheckoutHint) })
+            OnPropertyChanged(label);
         _loyaltyRules = LoyaltyRules.Read(_settings);
         PaymentOptions.Clear();
         if (_settings.CashEnabled) PaymentOptions.Add(new PaymentOption { Name = "Tunai", IsEnabled = true });

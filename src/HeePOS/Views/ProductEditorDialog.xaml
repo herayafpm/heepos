@@ -49,23 +49,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Kategori" Style="{StaticResource FieldLabelText}" />
-                        <Grid>
-                            <ComboBox x:Name="CategoryBox" infra:Placeholder.Text="Pilih atau ketik kategori" IsEditable="True" IsTextSearchEnabled="True" />
-                            <TextBlock Text="Pilih atau ketik kategori" Foreground="{StaticResource MutedBrush}"
-                                       FontSize="13" Margin="7,0,34,0" VerticalAlignment="Center"
-                                       IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, ElementName=CategoryBox}" Value="">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
+                        <ComboBox x:Name="CategoryBox" infra:Placeholder.Text="Pilih atau ketik kategori" IsEditable="True" IsTextSearchEnabled="True" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Satuan dasar (stok)" Style="{StaticResource FieldLabelText}" />

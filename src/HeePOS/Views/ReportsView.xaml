@@ -21,24 +21,28 @@
                 <Button Content="Hari Ini" Style="{StaticResource GhostButton}" Command="{Binding TodayCommand}" />
                 <Button Content="Bulan Ini" Style="{StaticResource GhostButton}" Command="{Binding MonthCommand}" />
             </WrapPanel>
-            <WrapPanel>
+            <WrapPanel infra:Gap.Spacing="8">
                 <Button Content="Ekspor Excel" Style="{StaticResource PrimaryButton}"
-                        Command="{Binding ExportCommand}" Margin="0,0,6,0" />
-                <Button Content="Cetak" Command="{Binding PrintCommand}" Margin="0,0,6,0" />
+                        Command="{Binding ExportCommand}" />
+                <Button Content="Cetak" Command="{Binding PrintCommand}" />
                 <Button Content="Simpan PDF" Command="{Binding SavePdfCommand}" />
             </WrapPanel>
         </StackPanel>
 
         <DockPanel Grid.Row="1">
             <WrapPanel infra:Gap.Spacing="8" DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button Content="Produk Terlaris" Command="{Binding BestSellerReportCommand}" />
+                <Button Content="Per Kategori" Command="{Binding CategoryReportCommand}" />
+                <Button Content="Per Jam" Command="{Binding HourlyReportCommand}" />
+                <Button Content="Per Hari" Command="{Binding WeekdayReportCommand}" />
                 <Button Content="Per Kasir Bersih" Command="{Binding OperatorReportCommand}" />
                 <Button Content="Biaya Operasional" Command="{Binding ExpenseReportCommand}" />
                 <Button Content="Catat Biaya" Command="{Binding AddExpenseCommand}" />
                 <Button Content="Riwayat / Batalkan Biaya" Command="{Binding ExpenseHistoryCommand}" />
                 <Button Content="Kerugian Stok" Command="{Binding StockLossReportCommand}" />
-                <Button Content="Pembelian" Command="{Binding PurchaseReportCommand}" Margin="0,0,6,0" />
-                <Button Content="Member" Command="{Binding MemberReportCommand}" Margin="0,0,6,0" />
-                <Button Content="Stok Saat Ini" Command="{Binding StockReportCommand}" Margin="0,0,6,0" />
+                <Button Content="Pembelian" Command="{Binding PurchaseReportCommand}" />
+                <Button Content="Member" Command="{Binding MemberReportCommand}" />
+                <Button Content="Stok Saat Ini" Command="{Binding StockReportCommand}" />
                 <Button Content="Transfer per Rekening" Command="{Binding TransferReportCommand}" />
                 <Button Content="Stok Lambat / Mati" Command="{Binding SlowMovingReportCommand}" />
                 <Button Content="Laba per Produk" Command="{Binding MarginReportCommand}" />

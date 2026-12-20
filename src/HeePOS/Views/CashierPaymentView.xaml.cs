@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using HeePOS.Infrastructure;
 using HeePOS.ViewModels;
 
 namespace HeePOS.Views;
@@ -29,7 +30,7 @@ public partial class CashierPaymentView : UserControl
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.F9 || DataContext is not CashierViewModel viewModel) return;
+        if (DataContext is not CashierViewModel viewModel || viewModel.Shortcuts.Match(e) != ShortcutAction.Payment) return;
         // Tombol yang ditahan sejak membuka popup tidak boleh langsung membayar.
         if (!e.IsRepeat && viewModel.CheckoutCommand.CanExecute(null)) viewModel.CheckoutCommand.Execute(null);
         e.Handled = true;

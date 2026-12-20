@@ -18,7 +18,7 @@
         </Border>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <Button Content="BAYAR SEKARANG  (F9)" Style="{StaticResource PrimaryButton}"
+            <Button Content="{Binding PayNowLabel}" Style="{StaticResource PrimaryButton}"
                     MinHeight="52" FontSize="15"
                     Command="{Binding CheckoutCommand}" ToolTip="{Binding CheckoutHint}" ToolTipService.ShowOnDisabled="True" />
             <Button Content="Bayar Terpisah" Margin="0,8,0,0"

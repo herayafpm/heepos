@@ -43,6 +43,10 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         StockReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Stock));
         TransferReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Transfers));
         MarginReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Margin));
+        BestSellerReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.BestSellers));
+        CategoryReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Categories));
+        HourlyReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Hourly));
+        WeekdayReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Weekday));
         CreditReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.Credit));
         SlowMovingReportCommand = new RelayCommand(() => ShowOperational(OperationalReportKind.SlowMoving));
         RefreshCommand = new RelayCommand(Refresh);
@@ -90,7 +94,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
         var d=new TradingDialog("Catat biaya operasional",620,600){Owner=AppWindows.Owner};
         d.Hint("Catat biaya yang sudah dibayar. Tunai mengurangi drawer shift aktif. Jangan catat ulang sebagai kas keluar umum.");
         var category=d.Field("Kategori",new System.Windows.Controls.ComboBox{IsEditable=true,ItemsSource=new[]{"Listrik","Sewa","Gaji","Transportasi","Perlengkapan","Lainnya"},SelectedIndex=0});
-        var amount=d.Field("Nominal",new System.Windows.Controls.TextBox());
+        var amount=d.Field("Nominal",MoneyInput.Enable(new System.Windows.Controls.TextBox()));
         var method=d.Field("Metode",new System.Windows.Controls.ComboBox{ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
         var reference=d.Field("Referensi transfer",new System.Windows.Controls.TextBox{MaxLength=200});
         var note=d.Field("Keterangan",new System.Windows.Controls.TextBox{MaxLength=1000});
@@ -107,6 +111,10 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
     public RelayCommand TransferReportCommand { get; }
     public RelayCommand SlowMovingReportCommand { get; }
     public RelayCommand CreditReportCommand { get; }
+    public RelayCommand BestSellerReportCommand { get; }
+    public RelayCommand CategoryReportCommand { get; }
+    public RelayCommand HourlyReportCommand { get; }
+    public RelayCommand WeekdayReportCommand { get; }
     public RelayCommand MarginReportCommand { get; }
     private void ShowOperational(OperationalReportKind kind)
     {
