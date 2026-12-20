@@ -23,6 +23,20 @@ public static class MoneyInput
     public static bool GetIsEnabled(DependencyObject element)
         => (bool)element.GetValue(IsEnabledProperty);
 
+    /// <summary>Izinkan tanda minus di depan, mis. untuk koreksi saldo kasbon.</summary>
+    public static readonly DependencyProperty AllowNegativeProperty = DependencyProperty.RegisterAttached(
+        "AllowNegative", typeof(bool), typeof(MoneyInput), new PropertyMetadata(false));
+
+    /// <summary>Mengaktifkan format nominal pada input yang dibuat lewat kode.</summary>
+    public static T Enable<T>(T box, bool allowNegative = false) where T : TextBox
+    {
+        box.SetValue(AllowNegativeProperty, allowNegative);
+        SetIsEnabled(box, true);
+        return box;
+    }
+
+    private static bool Negative(object sender) => (bool)((TextBox)sender).GetValue(AllowNegativeProperty);
+
     private static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not TextBox box) return;
@@ -48,7 +62,7 @@ public static class MoneyInput
 
     private static void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        if (!e.Text.All(char.IsDigit)) e.Handled = true;
+        if (!e.Text.All(c => char.IsDigit(c) || (c == '-' && Negative(sender)))) e.Handled = true;
     }
 
     private static void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -58,6 +72,7 @@ public static class MoneyInput
         if (e.Key >= Key.NumPad0 && e.Key <= Key.NumPad9) return;
         if (e.Key is Key.Back or Key.Delete or Key.Left or Key.Right or Key.Home or Key.End
             or Key.Tab or Key.Enter or Key.Escape) return;
+        if (e.Key is Key.OemMinus or Key.Subtract && Negative(sender)) return;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && e.Key is Key.A or Key.C or Key.V or Key.X)
             return;
 
@@ -67,15 +82,16 @@ public static class MoneyInput
     private static void OnPaste(object sender, DataObjectPastingEventArgs e)
     {
         if (!e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText)) return;
-        var text = e.SourceDataObject.GetData(DataFormats.UnicodeText) as string ?? "";
-        if (!Services.Money.TryParse(text, out var amount))
+        var text = (e.SourceDataObject.GetData(DataFormats.UnicodeText) as string ?? "").Trim();
+        var negative = text.StartsWith('-') && Negative(sender);
+        if (!Services.Money.TryParse(negative ? text[1..] : text, out var amount))
         {
             e.CancelCommand();
             return;
         }
 
         if (sender is not TextBox box) return;
-        var digits = amount.ToString(CultureInfo.InvariantCulture);
+        var digits = (negative ? "-" : "") + amount.ToString(CultureInfo.InvariantCulture);
         box.Text = digits;
         box.CaretIndex = digits.Length;
         e.CancelCommand();
@@ -97,8 +113,9 @@ public static class MoneyInput
         var caret = box.CaretIndex;
         var digitsBeforeCaret = original.Take(Math.Min(caret, original.Length)).Count(char.IsDigit);
         if (original.Length == 0) return;
-        if (!Services.Money.TryParse(original, out var value)) return;
-        var formatted = value.ToString("N0", Id);
+        var negative = original.StartsWith('-') && Negative(box);
+        if (!Services.Money.TryParse(negative ? original[1..] : original, out var value)) return;
+        var formatted = (negative ? "-" : "") + value.ToString("N0", Id);
         if (formatted == original) return;
 
         _updating = true;

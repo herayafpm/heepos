@@ -29,6 +29,7 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
         _products = products;
         _dialogs = dialogs;
 
+        ReceiveGoodsCommand = new RelayCommand(ReceiveGoods);
         StockInCommand = new RelayCommand(OpenStockIn, () => SelectedProduct is { IsStockless: false });
         AdjustCommand = new RelayCommand(OpenAdjust, () => SelectedProduct is { IsStockless: false });
         LossCommand = new RelayCommand(OpenLoss, () => SelectedProduct is not null);
@@ -54,6 +55,7 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
     public ObservableCollection<StockMovement> Movements { get; } = new();
 
     public RelayCommand StockInCommand { get; }
+    public RelayCommand ReceiveGoodsCommand { get; }
     public RelayCommand AdjustCommand { get; }
     public RelayCommand LossCommand { get; }
     public RelayCommand LossHistoryCommand { get; }
@@ -144,6 +146,19 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
             _movementCursors.RemoveRange(_movementPage + 1, _movementCursors.Count - _movementPage - 1);
         OnPropertyChanged(nameof(MovementPageLabel));
         PreviousMovementCommand.RaiseCanExecuteChanged(); NextMovementCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ReceiveGoods()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            var count = ReceiveGoodsDialog.Show(_products, _dialogs);
+            if (count == 0) return;
+            Reload();
+            Status = $"{count:N0} barang diterima ke stok.";
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Terima Barang"); }
     }
 
     private void OpenStockIn()

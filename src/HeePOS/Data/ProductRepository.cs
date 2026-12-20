@@ -1,8 +1,12 @@
 using Microsoft.Data.Sqlite;
+using HeePOS.Infrastructure;
 using HeePOS.Models;
 using HeePOS.Services;
 
 namespace HeePOS.Data;
+
+/// <summary>Satu baris penerimaan: <paramref name="Packs"/> kemasan berisi <paramref name="Factor"/> satuan dasar.</summary>
+public sealed record GoodsReceiptLine(long ProductId, long? UnitId, long Factor, long Packs, long PackCost, DateTime? Expiry);
 
 public sealed class DuplicateBarcodeException : Exception
 {
@@ -512,14 +516,46 @@ public sealed class ProductRepository
             throw new InvalidOperationException($"\"{product.Name}\" adalah jasa (tanpa stok); persediaannya tidak dicatat.");
     }
 
-    public void StockIn(long productId, long qty, long unitCost, string supplier, DateTime? expiry, string note)
+    /// <summary>
+    /// Penerimaan banyak barang sekaligus (hasil scan gudang). Jumlah kemasan dikalikan isi satuan,
+    /// harga beli per kemasan dibagi ke satuan dasar. Semua baris tersimpan atau tidak sama sekali.
+    /// </summary>
+    public void ReceiveGoods(IReadOnlyList<GoodsReceiptLine> lines, string supplier)
     {
-        if (qty <= 0) throw new ArgumentException("Jumlah stok masuk harus lebih dari nol.");
+        if (lines.Count == 0) throw new InvalidOperationException("Belum ada barang yang di-scan.");
 
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         OperatorSession.ValidateOwner(conn, tx);
 
+        foreach (var line in lines)
+        {
+            if (line.Packs <= 0 || line.PackCost < 0)
+                throw new InvalidOperationException("Jumlah harus lebih dari nol dan harga beli tidak negatif.");
+
+            var note = "";
+            if (line.UnitId is long unitId)
+            {
+                var unit = ProductUnitRepository.Get(conn, tx, unitId);
+                if (unit is null || !unit.IsActive || unit.ProductId != line.ProductId || unit.Factor != line.Factor)
+                    throw new InvalidOperationException("Satuan barang berubah atau nonaktif. Scan ulang barang tersebut.");
+                note = $"{line.Packs:N0} {unit.Name} (isi {unit.Factor:N0})";
+            }
+            else if (line.Factor != 1)
+                throw new InvalidOperationException("Isi satuan dasar harus 1.");
+
+            // Pembulatan setengah ke atas ke rupiah penuh per satuan dasar.
+            var unitCost = checked(line.PackCost + line.Factor / 2) / line.Factor;
+            ApplyStockIn(conn, tx, line.ProductId, checked(line.Packs * line.Factor), unitCost,
+                supplier, line.Expiry, note);
+        }
+        tx.Commit();
+        AppLog.Info("stock", $"Terima barang: {lines.Count} baris");
+    }
+
+    private static void ApplyStockIn(SqliteConnection conn, SqliteTransaction tx, long productId, long qty,
+        long unitCost, string supplier, DateTime? expiry, string note)
+    {
         var product = GetForUpdate(conn, tx, productId)
             ?? throw new InvalidOperationException("Produk tidak ditemukan.");
         RequireStocked(product);
@@ -556,6 +592,17 @@ public sealed class ProductRepository
         AuditLog.Write(conn, tx, "stock.in", $"{product.Name} +{qty:N0}" +
             (unitCost > 0 ? $", biaya {unitCost:N0}" : "") +
             (expiry.HasValue ? $", kedaluwarsa {expiry.Value:dd/MM/yyyy}" : ""));
+    }
+
+    public void StockIn(long productId, long qty, long unitCost, string supplier, DateTime? expiry, string note)
+    {
+        if (qty <= 0) throw new ArgumentException("Jumlah stok masuk harus lebih dari nol.");
+
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        OperatorSession.ValidateOwner(conn, tx);
+
+        ApplyStockIn(conn, tx, productId, qty, unitCost, supplier, expiry, note);
         tx.Commit();
 
     }

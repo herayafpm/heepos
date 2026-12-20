@@ -20,6 +20,13 @@ Di bawahnya ada rincian harian, metode pembayaran, dan produk terlaris.
 
 **Per Kasir Bersih**, **Kerugian Stok**, **Pembelian**, **Member**, **Stok Saat Ini**, **Transfer per Rekening**, **Stok Lambat / Mati**, **Laba per Produk**, dan **Piutang Kasbon**.
 
+| Laporan | Isi |
+| --- | --- |
+| **Produk Terlaris** | Semua barang terjual pada periode, urut dari yang terbanyak, beserta pendapatan dan laba |
+| **Per Kategori** | Jumlah, pendapatan, dan laba tiap kategori |
+| **Per Jam** | Jumlah transaksi dan nilai tiap jam, untuk melihat jam ramai |
+| **Per Hari** | Jumlah transaksi dan nilai tiap hari dalam seminggu |
+
 ![Laba per produk](../images/laporan-margin.png)
 
 ![Piutang kasbon](../images/laporan-kasbon.png)

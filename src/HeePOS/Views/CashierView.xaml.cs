@@ -85,39 +85,39 @@ public partial class CashierView : UserControl
     {
         if (ViewModel is null) return;
 
-        switch (e.Key)
+        if (e.Key == Key.Escape && ScanBox.IsKeyboardFocusWithin)
         {
-            case Key.F2:
+            ViewModel.ScanText = "";
+            ViewModel.ShowSearchResults = false;
+            e.Handled = true;
+            return;
+        }
+
+        var action = ViewModel.Shortcuts.Match(e);
+        if (action is null) return;
+        e.Handled = true;
+        switch (action)
+        {
+            case ShortcutAction.FocusScan:
                 FocusScan();
-                e.Handled = true;
                 break;
-            case Key.F3:
+            case ShortcutAction.PriceCheck:
                 if (!e.IsRepeat) ViewModel.PriceCheckCommand.Execute(null);
-                e.Handled = true;
                 break;
-            case Key.F9:
+            case ShortcutAction.Payment:
                 if (!e.IsRepeat && ViewModel.OpenPaymentCommand.CanExecute(null))
                     ViewModel.OpenPaymentCommand.Execute(null);
-                e.Handled = true;
                 break;
-            case Key.F6:
+            case ShortcutAction.DiscountTransaction:
                 if (ViewModel.DiscountTransactionCommand.CanExecute(null))
                     ViewModel.DiscountTransactionCommand.Execute(null);
-                e.Handled = true;
                 break;
-            case Key.F4:
+            case ShortcutAction.FocusCart:
                 CartGrid.Focus();
-                e.Handled = true;
                 break;
-            case Key.Escape when ScanBox.IsKeyboardFocusWithin:
-                ViewModel.ScanText = "";
-                ViewModel.ShowSearchResults = false;
-                e.Handled = true;
-                break;
-            case Key.Delete when Keyboard.FocusedElement is not TextBox:
+            case ShortcutAction.RemoveItem:
                 if (ViewModel.RemoveItemCommand.CanExecute(null))
                     ViewModel.RemoveItemCommand.Execute(null);
-                e.Handled = true;
                 break;
         }
     }

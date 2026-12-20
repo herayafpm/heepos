@@ -16,7 +16,7 @@ internal static class MemberCreditDialogs
     {
         var d = new TradingDialog("Batas kasbon", 520, 420) { Owner = Owner };
         d.Hint($"{member.Name} · utang saat ini {Money.Format(Math.Max(0, member.CreditBalance))}. Isi 0 untuk menutup kasbon. Hanya pemilik yang dapat mengubah batas.");
-        var limit = d.Field("Batas kasbon (Rp)", new HintBox { Hint = "Contoh: 500000", Text = member.CreditLimit > 0 ? member.CreditLimit.ToString() : "" });
+        var limit = d.Field("Batas kasbon (Rp)", MoneyInput.Enable(new HintBox { Hint = "Contoh: 500000", Text = member.CreditLimit > 0 ? member.CreditLimit.ToString() : "" }));
         d.Action("Batal", () => d.DialogResult = false);
         d.Action("Simpan", () =>
         {
@@ -34,7 +34,7 @@ internal static class MemberCreditDialogs
         var balance = repo.GetBalance(member.Id);
         var d = new TradingDialog("Terima pembayaran kasbon", 540, 560) { Owner = Owner };
         d.Hint($"{member.Name} · utang {Money.Format(Math.Max(0, balance))}. Pembayaran tunai masuk ke laci shift yang sedang terbuka.");
-        var amount = d.Field("Nominal dibayar (Rp)", new HintBox { Hint = "Contoh: 100000", Text = balance > 0 ? balance.ToString() : "" });
+        var amount = d.Field("Nominal dibayar (Rp)", MoneyInput.Enable(new HintBox { Hint = "Contoh: 100000", Text = balance > 0 ? balance.ToString() : "" }));
         var method = d.Field("Metode", new ComboBox { ItemsSource = MemberCreditRepository.PaymentMethods, SelectedIndex = 0 });
         var reference = d.Field("Referensi transfer (jika transfer)", new HintBox { Hint = "No. referensi / bukti", MaxLength = 200 });
         var note = d.Field("Catatan (opsional)", new HintBox { Hint = "Mis. dibayar oleh istri", MaxLength = 1000 });
@@ -52,7 +52,7 @@ internal static class MemberCreditDialogs
     {
         var d = new TradingDialog("Koreksi saldo kasbon", 540, 480) { Owner = Owner };
         d.Hint("Hanya pemilik. Nominal negatif mengurangi utang (mis. penghapusan piutang), positif menambah. Setiap koreksi tercatat di audit.");
-        var amount = d.Field("Nominal koreksi (Rp, boleh negatif)", new HintBox { Hint = "Contoh: -50000" });
+        var amount = d.Field("Nominal koreksi (Rp, boleh negatif)", MoneyInput.Enable(new HintBox { Hint = "Contoh: -50.000" }, allowNegative: true));
         var reason = d.Field("Alasan", new HintBox { Hint = "Wajib diisi", MaxLength = 1000 });
         d.Action("Batal", () => d.DialogResult = false);
         d.Action("Simpan", () =>

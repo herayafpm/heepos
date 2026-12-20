@@ -58,6 +58,35 @@ internal static partial class Program
         var before = cashier.Items[0].Qty;
         PriceCheckDialog.Open(cashier);
         Check("Cek harga menampilkan barang tanpa mengubah keranjang", found && cashier.Items.Count == 1 && cashier.Items[0].Qty == before);
+        // Jendela Kasir menjadi pemilik dialog, seperti jendela utama di aplikasi.
+        var previousMain = Application.Current.MainWindow;
+        Application.Current.MainWindow = window;
+
+        var carton = new Product { Barcode = "GDG-SMOKE", Name = "Mi Gudang", SellPrice = 3_000 };
+        products.Save(carton);
+        new ProductUnitRepository().Save(new ProductUnit { ProductId = carton.Id, Name = "dus", Barcode = "GDG-DUS", Factor = 40, SellPrice = 100_000 });
+        var scanned = false;
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            var popup = Application.Current.Windows.OfType<Window>().Last(w => w.Title == "Terima Barang (Scan)");
+            var scan = Descendants<TextBox>(popup).Last(t => t.MaxLength == 100);
+            for (var i = 0; i < 2; i++)
+            {
+                scan.Text = "GDG-DUS";
+                scan.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(scan), 0, Key.Enter)
+                    { RoutedEvent = Keyboard.KeyDownEvent });
+            }
+            popup.UpdateLayout();
+            scanned = Descendants<TextBlock>(popup).Any(t => t.Text == "80 pcs");
+            Descendants<Button>(popup).First(b => Equals(b.Content, "Simpan penerimaan"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (popup.IsVisible) popup.Close();
+        }));
+        ReceiveGoodsDialog.Show(products, new DialogService(new AuthService(settings), new ReceiptService(settings), settings));
+        Check("Terima barang: scan dus menambah stok sesuai isinya", scanned && products.GetById(carton.Id)!.Stock == 80,
+            products.GetById(carton.Id)!.Stock.ToString());
+
+        Application.Current.MainWindow = previousMain;
         window.Close();
 
         var settingsView = new DetailWindow("Uji", new SettingsView(), new object(), 900, 600) { Left = -3000, WindowStartupLocation = WindowStartupLocation.Manual };

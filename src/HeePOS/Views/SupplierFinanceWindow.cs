@@ -79,7 +79,7 @@ public sealed class SupplierFinanceWindow : Window
         var reference=dialog.Field("Nomor faktur pemasok (wajib, unik)",new HintBox { Hint = "Nomor faktur dari pemasok",MaxLength=100});
         var date=dialog.Field("Tanggal faktur",new DatePicker {SelectedDate=DateTime.Today});
         var due=dialog.Field("Jatuh tempo",new DatePicker {SelectedDate=DateTime.Today});
-        var amount=dialog.Field("Sisa utang (Rp)",new HintBox { Hint = "Contoh: 1500000" });
+        var amount=dialog.Field("Sisa utang (Rp)",MoneyInput.Enable(new HintBox { Hint = "Contoh: 1500000" }));
         var note=dialog.Field("Keterangan saldo awal / faktur lain (wajib)",new HintBox { Hint = "Contoh: Saldo utang sebelum memakai HeePOS",MaxLength=1000});
         dialog.Action("Batal",()=>dialog.DialogResult=false);
         dialog.Action("Simpan tagihan",()=>{
@@ -94,7 +94,7 @@ public sealed class SupplierFinanceWindow : Window
         if(invoice.Balance<=0)throw new InvalidOperationException("Tagihan sudah lunas.");
         var dialog=new TradingDialog("Bayar pemasok · "+invoice.Number,570,470){Owner=this};
         dialog.Hint($"{invoice.SupplierName}\nSisa utang {Money.Format(invoice.Balance)}. Isi sebagian untuk cicilan. Transfer dikonfirmasi manual setelah dana dikirim.");
-        var amount=dialog.Field("Nominal pembayaran (Rp)",new HintBox { Hint = "Contoh: 500000",Text=invoice.Balance.ToString("N0")});
+        var amount=dialog.Field("Nominal pembayaran (Rp)",MoneyInput.Enable(new HintBox { Hint = "Contoh: 500000",Text=invoice.Balance.ToString("N0")}));
         var method=dialog.Field("Metode pembayaran",new ComboBox {ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
         var reference=dialog.Field("Referensi / bukti transfer",new HintBox { Hint = "Nomor referensi transfer (wajib untuk transfer)",MaxLength=200});
         dialog.Action("Batal",()=>dialog.DialogResult=false);
@@ -109,7 +109,7 @@ public sealed class SupplierFinanceWindow : Window
         var invoice=_repo.GetInvoice(selected.Id);
         var d=new TradingDialog("Terima refund · "+invoice.Number,600,500){Owner=this};
         d.Hint($"Menunggu refund {Money.Format(invoice.PendingRefund)}. Catat hanya dana yang sudah diterima; boleh sebagian.");
-        var amount=d.Field("Nominal diterima",new HintBox { Hint = "Contoh: 100000",Text=invoice.PendingRefund.ToString("N0")});
+        var amount=d.Field("Nominal diterima",MoneyInput.Enable(new HintBox { Hint = "Contoh: 100000",Text=invoice.PendingRefund.ToString("N0")}));
         var method=d.Field("Metode",new ComboBox{ItemsSource=new[]{"Tunai","Transfer"},SelectedIndex=0});
         var reference=d.Field("Referensi transfer",new HintBox { Hint = "Nomor referensi transfer yang diterima",MaxLength=200});
         d.Action("Catat penerimaan",()=>{

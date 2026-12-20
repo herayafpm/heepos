@@ -183,6 +183,7 @@ internal static class OperationsDialogs
         var search = d.Field("Cari nama / barcode", new HintBox { Hint = "Ketik nama atau barcode produk", MaxLength = 100 });
         var multiplier = d.Field("Pengali target stok minimum (1–10)", new HintBox { Hint = "Contoh: 2", Text = "2", MaxLength = 2 });
         var supplier = d.Field("Pemasok untuk draf PO", new ComboBox { ItemsSource = new SupplierRepository().GetAll(), DisplayMemberPath = "Name" });
+        ComboBoxClear.SetIsEnabled(supplier, true);
         var note = d.Field("Catatan PO (opsional)", new HintBox { Hint = "Catatan untuk pemasok (opsional)", MaxLength = 1000 });
         d.Hint("Centang produk dan ubah kolom Jumlah beli bila perlu. Jumlah/harga memakai satuan dasar. Pilihan berlaku untuk halaman ini; muat ulang atau pindah halaman menghapus pilihan. Harga usulan memakai harga beli rata-rata, sesuaikan di draf PO bila berbeda dari harga pemasok.");
         var grid = Grid(editable: true); d.Body.Children.Add(grid);

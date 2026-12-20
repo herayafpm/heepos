@@ -12,6 +12,15 @@ using HeePOS.Views;
 
 namespace HeePOS.ViewModels;
 
+/// <summary>Satu baris pengaturan shortcut kasir.</summary>
+public sealed class ShortcutRow(ShortcutAction action) : ObservableObject
+{
+    private string _gesture = Shortcuts.DefaultOf(action);
+    public ShortcutAction Action => action;
+    public string Label => Shortcuts.LabelOf(action);
+    public string Gesture { get => _gesture; set => Set(ref _gesture, value); }
+}
+
 public sealed class SettingsViewModel : ObservableObject, IRefreshable
 {
     private readonly SettingsRepository _settings;
@@ -115,6 +124,8 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
         CheckUpdateCommand = new RelayCommand(CheckUpdate);
         InstallUpdateCommand = new RelayCommand(InstallUpdate, () => UpdateAvailable);
         RefreshCommand = new RelayCommand(Refresh);
+        SaveShortcutsCommand = new RelayCommand(SaveShortcuts);
+        ResetShortcutsCommand = new RelayCommand(() => ShowShortcuts(Shortcuts.Defaults));
 
         Refresh();
     }
@@ -123,6 +134,10 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
 
     public RelayCommand SaveStoreCommand { get; }
     public RelayCommand SaveScaleCommand { get; }
+    public RelayCommand SaveShortcutsCommand { get; }
+    public RelayCommand ResetShortcutsCommand { get; }
+    public ObservableCollection<ShortcutRow> ShortcutRows { get; } =
+        new(Shortcuts.Actions.Select(a => new ShortcutRow(a)));
     public RelayCommand SaveTaxCommand { get; }
     public RelayCommand SaveReceiptCommand { get; }
     public RelayCommand ChooseBackupFolderCommand { get; }
@@ -338,8 +353,25 @@ public sealed class SettingsViewModel : ObservableObject, IRefreshable
     public bool SupportConfigured => _auth.SupportConfigured;
     public string DataPath => AppPaths.DataDirectory;
 
+    private void ShowShortcuts(Shortcuts shortcuts)
+    {
+        foreach (var row in ShortcutRows) row.Gesture = shortcuts[row.Action];
+    }
+
+    private void SaveShortcuts()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        try
+        {
+            Shortcuts.Save(_settings, ShortcutRows.ToDictionary(r => r.Action, r => r.Gesture));
+            Status = "Shortcut disimpan. Berlaku saat layar Kasir dibuka.";
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Shortcut Kasir"); }
+    }
+
     public void Refresh()
     {
+        ShowShortcuts(Shortcuts.Load(_settings));
         StoreName = _settings.StoreName;
         StoreAddress = _settings.StoreAddress;
         StorePhone = _settings.StorePhone;

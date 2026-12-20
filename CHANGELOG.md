@@ -9,6 +9,14 @@ Skema database naik dari 13 ke 14 (migrasi otomatis saat aplikasi dibuka).
 - **Jasa / tanpa stok**: produk seperti fotokopi, ongkir, atau pulsa manual dijual tanpa mengurangi stok.
 - **Layar pelanggan**: monitor kedua menampilkan belanjaan, total, dan QRIS.
 - **Cek harga (F3)**: lihat harga dan stok tanpa memasukkan barang ke keranjang.
+- **Shortcut bisa diatur**: tombol kasir (scan, cek harga, daftar belanja, diskon, bayar, hapus barang) dapat diganti di Pengaturan → Shortcut.
+- **Terima Barang (Scan)**: di halaman Stok, scan barcode pack/dus dan stok bertambah sesuai isinya, banyak barang sekali simpan.
+- **Laporan baru**: Produk Terlaris, Per Kategori, Per Jam, dan Per Hari.
+- Semua kolom nominal menampilkan titik pemisah ribuan saat diketik.
+- Perbaikan: tombol berbeda ukuran kini sejajar di tengah.
+- **Installer: mulai dengan data bersih**: pilihan untuk memulai dari toko kosong, misalnya bila akun Pemilik terlupa. Data lama dipindahkan ke folder cadangan, tidak dihapus.
+- **Pilihan bisa dikosongkan**: tombol **×** pada kategori, pemasok, printer laci, dan pencarian produk mengembalikan pilihan ke keadaan kosong.
+- Perbaikan: teks bantuan isian Kategori tidak lagi tampil dobel, dan memilih pemasok di Stok Masuk mencatat namanya dengan benar.
 
 ## [1.4.0] - 20 Desember 2026
 

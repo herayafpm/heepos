@@ -385,6 +385,37 @@
                 </ScrollViewer>
             </TabItem>
 
+            <!-- SHORTCUT -->
+            <TabItem Header="Shortcut">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel MaxWidth="980" HorizontalAlignment="Stretch" Margin="0,14,0,0">
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="SHORTCUT KASIR" Style="{StaticResource SectionTitleText}" />
+                                <TextBlock TextWrapping="Wrap" Margin="0,4,0,12" Foreground="{StaticResource MutedBrush}"
+                                           Text="Klik kolom tombol lalu tekan tombol yang diinginkan: F1–F12, Delete, Insert, Home, End, PageUp, PageDown, atau Ctrl/Alt + huruf/angka. Esc dan Enter tidak bisa diubah." />
+                                <ItemsControl ItemsSource="{Binding ShortcutRows}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                <TextBlock Text="{Binding Label}" Width="240" VerticalAlignment="Center" />
+                                                <TextBox Text="{Binding Gesture, Mode=OneWay}" Width="180" IsReadOnly="True"
+                                                         PreviewKeyDown="Shortcut_PreviewKeyDown" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Simpan shortcut" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
+                                            Command="{Binding SaveShortcutsCommand}" />
+                                    <Button Content="Isi dengan bawaan" Command="{Binding ResetShortcutsCommand}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- KEAMANAN -->
             <TabItem Header="Keamanan">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">

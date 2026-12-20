@@ -47,13 +47,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="Pemasok (opsional)" Style="{StaticResource FieldLabelText}" />
-                    <ComboBox x:Name="SupplierBox" infra:Placeholder.Text="Pilih atau ketik pemasok" IsEditable="True" IsTextSearchEnabled="True">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Name}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
+                    <ComboBox x:Name="SupplierBox" infra:Placeholder.Text="Pilih atau ketik pemasok" IsEditable="True" IsTextSearchEnabled="True" DisplayMemberPath="Name" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Kedaluwarsa (opsional)" Style="{StaticResource FieldLabelText}" />

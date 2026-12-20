@@ -12,6 +12,8 @@
             <WrapPanel infra:Gap.Spacing="8">
                 <TextBox Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}" infra:Placeholder.Text="Cari nama barang"
                          ToolTip="Cari nama atau barcode" />
+                <Button Content="Terima Barang (Scan)" Style="{StaticResource PrimaryButton}"
+                        Command="{Binding ReceiveGoodsCommand}" />
                 <Button Content="Muat Ulang" Style="{StaticResource GhostButton}"
                         Command="{Binding RefreshCommand}" />
                 <Button Content="Riwayat Kerugian" Command="{Binding LossHistoryCommand}" />

@@ -48,6 +48,10 @@ Klik **Simpan Metode Pembayaran** setelah mengubahnya.
 
 Aplikasi mengganti nominal pada QRIS Anda dan **tidak memeriksa pembayaran**: kasir selalu mengonfirmasi manual. QRIS statis paling aman; tidak semua penyedia dijamin menerima QR yang nominalnya diubah. Bila ditolak, pakai QRIS asli dan minta pelanggan mengetik nominal.
 
+## Shortcut
+
+Klik kolom tombol di samping nama aksi, tekan tombol baru, lalu **Simpan shortcut**. Yang bisa dipakai: `F1`–`F12`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, atau `Ctrl`/`Alt` + huruf/angka. Satu tombol hanya untuk satu aksi. **Isi dengan bawaan** mengembalikan `F2`, `F3`, `F4`, `F6`, `F9`, `Delete` (tetap perlu disimpan). `Esc` dan `Enter` tidak bisa diubah.
+
 ## Data
 
 ![Data](../images/pengaturan-data.png)
