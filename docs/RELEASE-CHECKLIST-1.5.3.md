@@ -19,9 +19,14 @@ Status: validasi otomatis, uji installer, dan uji wizard/UI upgrade di Windows S
   Rp 24.000), aplikasi ditutup, wizard 1.5.3 interaktif dengan opsi Advanced melewati halaman
   Update/Restore Data/Backup Key/Clean Data/Additional Tasks/Ready to Update/Updating/selesai,
   lalu aplikasi 1.5.3 menampilkan semua data yang sama (produk, member, kas, riwayat transaksi).
+- [x] Uji wizard/UI mode OpenApp (aplikasi 1.5.2 masih terbuka): **113 pemeriksaan lulus, 0 gagal**
+  — halaman "Preparing to Install" mendeteksi HeePOS, installer menutup aplikasi, update selesai,
+  dan data toko tetap utuh di 1.5.3.
+- [x] Uji wizard/UI mode Clean (opsi Advanced + "Start with clean data"): **93 pemeriksaan lulus,
+  0 gagal** — data lama dipindah ke `HeePOS-cadangan-*` (pos.db utuh), 1.5.3 meminta akun pemilik
+  baru. Catatan: halaman Ready masih menulis "Your store data is kept." pada jalur ini.
 
 ## Belum dijalankan
 
-- [ ] Upgrade dengan aplikasi 1.5.2 masih terbuka (`CloseApplications=yes`).
 - [ ] Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan).
 - [ ] Authenticode produksi; `update.json.sig` dan uji update end-to-end.

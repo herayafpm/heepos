@@ -17,6 +17,9 @@ installer/build-stage/
 # Hasil unit test dan coverage.
 tests/TestResults/
 
+# Hasil uji wizard/UI Sandbox (screenshot, database uji).
+tests/ui/hasil/
+
 # State lokal Command Code.
 .commandcode/
 
