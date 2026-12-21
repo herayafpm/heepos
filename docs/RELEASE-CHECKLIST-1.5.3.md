@@ -1,6 +1,6 @@
 # Checklist HeePOS 1.5.3 / skema 16
 
-Status: validasi otomatis, uji installer, dan uji wizard/UI upgrade di Windows Sandbox lulus; validasi perangkat dan signing belum.
+Status: rilis 1.5.3 diterbitkan 22 Desember 2026; validasi otomatis, uji installer, dan uji wizard/UI upgrade di Windows Sandbox lulus; validasi perangkat dan signing belum.
 
 ## Sudah lulus
 
@@ -25,6 +25,8 @@ Status: validasi otomatis, uji installer, dan uji wizard/UI upgrade di Windows S
 - [x] Uji wizard/UI mode Clean (opsi Advanced + "Start with clean data"): **93 pemeriksaan lulus,
   0 gagal** — data lama dipindah ke `HeePOS-cadangan-*` (pos.db utuh), 1.5.3 meminta akun pemilik
   baru. Catatan: halaman Ready masih menulis "Your store data is kept." pada jalur ini.
+- [x] Rilis GitHub `v1.5.3` diterbitkan sebagai rilis terbaru (bukan pre-release) dengan aset
+  `HeePOS-Setup-1.5.3.exe` dan `SHA256SUMS.txt`.
 
 ## Belum dijalankan
 

@@ -1,8 +1,8 @@
-# Kandidat HeePOS 1.5.3 / skema 16
+# Rilis HeePOS 1.5.3 / skema 16
 
-Tanggal: 21 Desember 2026.
+Tanggal rilis: 22 Desember 2026.
 
-Kandidat uji, bukan rilis produksi. Skema database tetap **16**; tidak ada perubahan data.
+Rilis GitHub: tag `v1.5.3` (bukan pre-release, rilis terbaru). Skema database tetap **16**; tidak ada perubahan data.
 
 ## Paket
 
@@ -33,6 +33,10 @@ Checklist validasi: [RELEASE-CHECKLIST-1.5.3.md](RELEASE-CHECKLIST-1.5.3.md).
 
 - Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata).
 - Authenticode produksi, `update.json.sig`, dan uji pembaruan end-to-end.
+
+## Diketahui
+
+- Pada jalur **Clean Data** di wizard upgrade, halaman "Ready to Update" masih menampilkan teks "Your store data is kept." meski data lama akan dipindahkan ke folder `HeePOS-cadangan-*`. Prosesnya sendiri sudah benar; teks akan diperbaiki di build berikutnya.
 
 ## Pembaruan dari 1.5.2
 
