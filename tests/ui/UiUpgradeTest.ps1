@@ -105,6 +105,19 @@ function Get-WizardChildTexts {
     return ($texts -join ' || ')
 }
 
+function Get-WizardVisibleTexts {
+    param([IntPtr]$Hwnd)
+    $items = [UiNative]::Children($Hwnd)
+    $texts = @()
+    foreach ($c in $items) {
+        if ($c.Visible -and $c.Title -and $c.Title.Trim().Length -gt 0) {
+            $flat = ($c.Title -replace '\s+', ' ').Trim()
+            if ($flat -notin $texts) { $texts += $flat }
+        }
+    }
+    return ($texts -join ' || ')
+}
+
 function Write-ChildDump {
     param([IntPtr]$Hwnd, [string]$Name)
     Trace "childdump $Name start"
@@ -742,8 +755,14 @@ try {
     $readyOk = Wait-WizardText -Wizard $wizHwnd -Pattern 'Ready to Update' -TimeoutMs 10000
     Write-ChildDump -Hwnd $wizHwnd -Name 'wizard-ready' | Out-Null
     Check 'halaman Ready to Update tampil' $readyOk ''
-    $readyText = Get-WizardChildTexts -Hwnd $wizHwnd
-    Check 'halaman Ready menyatakan data toko dipertahankan' ($readyText -match 'ready to be updated|store data is kept|Your store data') $readyText.Substring(0, [Math]::Min(220, $readyText.Length))
+    $readyText = Get-WizardVisibleTexts -Hwnd $wizHwnd
+    Log "teks terlihat halaman Ready: $($readyText.Substring(0, [Math]::Min(300, $readyText.Length)))"
+    if ($Mode -eq 'Clean') {
+        Check 'halaman Ready Clean menyatakan data lama dipindah ke HeePOS-cadangan dan aplikasi mulai kosong' ($readyText -match 'HeePOS is ready to be updated\. Old store data will be moved to a HeePOS-cadangan folder and the app will start empty\.') $readyText.Substring(0, [Math]::Min(280, $readyText.Length))
+        Check 'halaman Ready Clean tidak menulis data toko tetap tersimpan' ($readyText -notmatch 'store data is kept') ''
+    } else {
+        Check 'halaman Ready menyatakan data toko dipertahankan' ($readyText -match 'HeePOS is ready to be updated\. Your store data is kept\.') $readyText.Substring(0, [Math]::Min(280, $readyText.Length))
+    }
     Check 'tombol Update tersedia di halaman Ready' ($null -ne (Find-WizardButton -Wizard $wizHwnd -Pattern '^&?Update' -TimeoutMs 4000)) ''
     Shot 'wizard-ready' $wizHwnd
 

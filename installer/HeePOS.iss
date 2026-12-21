@@ -103,6 +103,8 @@ en.UpdateButton=&Update
 en.UpdateWindow=Update - HeePOS
 en.UpdateReadyTitle=Ready to Update
 en.UpdateReadyText=HeePOS is ready to be updated. Your store data is kept.
+en.UpdateReadyClean=HeePOS is ready to be updated. Old store data will be moved to a HeePOS-cadangan folder and the app will start empty.
+en.UpdateReadyRestore=HeePOS is ready to be updated. Existing store data will be backed up, then replaced with the backup file.
 en.UpdateRunningTitle=Updating
 en.UpdateRunningText=Please wait while HeePOS is being updated.
 en.UpdateDoneTitle=HeePOS Has Been Updated
@@ -379,6 +381,16 @@ begin
     Result := not AdvancedRequested;
 end;
 
+function UpdateReadySummary: String;
+begin
+  if CleanRequested then
+    Result := CustomMessage('UpdateReadyClean')
+  else if GetRestoreFile <> '' then
+    Result := CustomMessage('UpdateReadyRestore')
+  else
+    Result := CustomMessage('UpdateReadyText');
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if not IsUpdate then Exit;
@@ -387,7 +399,7 @@ begin
   begin
     WizardForm.PageNameLabel.Caption := CustomMessage('UpdateReadyTitle');
     WizardForm.PageDescriptionLabel.Caption := UpdateSummary;
-    WizardForm.ReadyLabel.Caption := CustomMessage('UpdateReadyText');
+    WizardForm.ReadyLabel.Caption := UpdateReadySummary;
     WizardForm.NextButton.Caption := CustomMessage('UpdateButton');
   end
   else if CurPageID = wpInstalling then
