@@ -1,5 +1,11 @@
 # Riwayat Perubahan
 
+## [1.5.3] - 21 Desember 2026
+
+- Perbaikan internal: berkas tampilan dan data yang besar dipecah menjadi beberapa bagian agar lebih mudah dirawat. Tidak ada perubahan fitur maupun perilaku aplikasi.
+
+Skema database tetap 16; tidak ada migrasi data.
+
 ## [1.5.2] - 20 Desember 2026
 
 - Perbaikan: kolom nominal kini benar saat diketik angka demi angka (`1000000` menjadi `1.000.000`, sebelumnya `1.000000`). Berlaku untuk semua kolom nominal.

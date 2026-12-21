@@ -3,7 +3,7 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.5.2"
+#define MyAppVersion "1.5.3"
 #endif
 #ifndef MyPublishDir
 #define MyPublishDir "..\publish"

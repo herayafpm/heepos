@@ -3,7 +3,7 @@
 Distribusi resmi hanya berupa **installer Windows**. Tidak ada paket portable/ZIP untuk pengguna toko.
 Folder `publish\` hanya dipakai sebagai bahan pembuatan installer.
 
-`HeePOS-Setup-1.5.2.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
+`HeePOS-Setup-1.5.3.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
 menyediakan opsi restore data saat instalasi.
 
 ## Installer Windows
@@ -11,7 +11,7 @@ menyediakan opsi restore data saat instalasi.
 File:
 
 ```
-installer\output\HeePOS-Setup-1.5.2.exe
+installer\output\HeePOS-Setup-1.5.3.exe
 ```
 
 Karakteristik:
@@ -55,7 +55,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 ### Instalasi senyap (unattended)
 
 ```powershell
-.\HeePOS-Setup-1.5.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.5.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db" `
   /RESTOREKEY="D:\Backup\backup.key"
 ```
@@ -68,7 +68,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 
 ### Pembaruan otomatis dari aplikasi
 
-Aplikasi versi 1.5.2 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
+Aplikasi versi 1.5.3 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
 
 1. Letakkan installer versi baru dan `update.json` di folder sumber.
 2. Buka **Pengaturan → Tentang**, pilih folder, lalu **Periksa Pembaruan**.
@@ -95,13 +95,13 @@ Helper disimpan sementara dan tidak memerlukan .NET SDK di komputer toko.
 Jika Application Control memblokir helper, instalasi dengan restore dibatalkan;
 periksa log setup. Uji end-to-end pada PC bersih tetap diperlukan.
 
-Kandidat rilis saat ini 1.5.2 dengan skema database 16. Build otomatis memperbarui
+Kandidat rilis saat ini 1.5.3 dengan skema database 16. Build otomatis memperbarui
 SHA256SUMS.txt dan membuat update.json/update.json.sig jika kunci penandatanganan
 tersedia. Paket belum dinyatakan siap produksi sebelum uji PC/VM bersih selesai.
 
 ```powershell
 pwsh -NoProfile -File build-installer.ps1
-# Hasil: installer/output/HeePOS-Setup-1.5.2.exe
+# Hasil: installer/output/HeePOS-Setup-1.5.3.exe
 ```
 
 Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 untuk signing manifest.
@@ -113,8 +113,8 @@ Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 untuk signing manif
 - `backup.key` membuka database utama SQLCipher dan backup terenkripsi. Cadangkan file itu terpisah dari folder data; tanpa kunci, data tidak dapat dipulihkan.
 - Installer per pengguna tidak meminta hak administrator. Jika ingin memasang untuk semua pengguna, perlu penyesuaian kebijakan instalasi dan hak akses.
 
-Kandidat 1.5.2 masih memerlukan pengujian perangkat (laci kas, USB, timbangan) dan VM bersih; acuan checklist terakhir (1.5.2):
-[checklist rilis](../docs/RELEASE-CHECKLIST-1.5.2.md). Signature manifest memverifikasi
+Kandidat 1.5.3 masih memerlukan pengujian perangkat (laci kas, USB, timbangan) dan VM bersih; acuan checklist terakhir (1.5.3):
+[checklist rilis](../docs/RELEASE-CHECKLIST-1.5.3.md). Signature manifest memverifikasi
 penerbit update; ini terpisah dari Authenticode Windows.
 
 Build normal memakai `installer/build-stage/<id>` yang baru untuk aplikasi/helper;
