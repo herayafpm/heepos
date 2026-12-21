@@ -97,3 +97,32 @@ operasional juga tetap diperlukan sebelum produksi.
 Kit siap salin ke VM: `installer/output/installer-qa-kit-20261110`, berisi runner,
 petunjuk ini, fixture, installer asli 1.2.1/1.2.2/1.2.3 dan `packages.json` dengan
 checksum setiap installer. Kit ini bahan QA, bukan paket distribusi tambahan.
+
+## Uji wizard/UI upgrade di Windows Sandbox
+
+Runner `InstallerTest.ps1` sengaja tidak membuka UI aplikasi. Untuk membuktikan wizard
+upgrade interaktif dan data toko yang dibuat lewat UI (bukan fixture), pakai `tests/ui/`:
+
+```powershell
+powershell -NoProfile -File tests/ui/Start-UiSandbox.ps1 `
+  -Mode Advanced `
+  -OldInstaller installer/output/HeePOS-Setup-1.5.2.exe `
+  -NewInstaller installer/output/HeePOS-Setup-1.5.3.exe `
+  -OutputDirectory tests/ui/hasil
+```
+
+- `-Mode Advanced`: data dibuat lewat UI 1.5.2 (pemilik, 3 produk, member, kas, penjualan
+  Tunai + QRIS), aplikasi ditutup, wizard 1.5.3 memilih opsi Advanced dan menelusuri
+  seluruh halaman tanpa mengisi restore/key/clean; data harus tetap utuh di 1.5.3.
+- `-Mode OpenApp`: aplikasi 1.5.2 dibiarkan terbuka; wizard harus menampilkan halaman
+  "Preparing to Install", menutup aplikasi, lalu menyelesaikan upgrade tanpa kehilangan data.
+- `-Mode Clean`: opsi Advanced + "Start with clean data" dicentang; data lama harus pindah
+  ke `%LOCALAPPDATA%\HeePOS-cadangan-<tanggal>` dan 1.5.3 meminta pembuatan akun pemilik baru.
+
+`Start-UiSandbox.ps1` menyalin `UiTestLib.ps1`, `UiUpgradeTest.ps1`, `RunUiTest.ps1`, dan
+kedua installer ke folder share sementara, menulis konfigurasi `.wsb` dengan LogonCommand
+`powershell.exe ... RunUiTest.ps1 -Mode <Mode>`, memantau `guest-ui-log.txt`, lalu menyalin
+`ui-checks.json`, `ui-log.txt`, dan `screenshots/` ke `-OutputDirectory\<Mode>`.
+Runner guest membuat user lokal standar `qa`, menjalankan skrip sebagai user itu (bukan
+admin), dan mematikan Sandbox dari dalam setelah hasil tersalin.
+Jangan menjalankan pada akun/data toko aktif; selalu pakai Windows Sandbox/VM sekali pakai.
