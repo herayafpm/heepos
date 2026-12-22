@@ -79,6 +79,8 @@ public sealed partial class CashierViewModel
         MemberDiscount = 0;
         TierDiscount = 0;
         _tierLabel = "";
+        PromoDiscount = 0;
+        _promoLabel = "";
         VoucherCode = "";
         VoucherDiscount = 0;
         VoucherMessage = "";

@@ -1,6 +1,19 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Versi 1.7.0 / skema 18 dalam pengembangan di branch `feature/1.7.0`; rilis terakhir yang diterbitkan 1.6.3 / skema 17 ([catatan rilis](docs/RELEASE-1.6.3.md)). Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 22 Desember 2026. Versi 1.7.0 / skema 18 sudah diterbitkan ([catatan rilis](docs/RELEASE-1.7.0.md), tag `v1.7.0`); versi 1.8.0 / skema 19 dalam pengembangan di branch `feature/1.8.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.8.0 (sinkronisasi lanjutan + fitur lokal lanjutan)
+
+- [x] Sinkronisasi shift kas terminal → host (buka/tutup/serah terima/mutasi/hitung pecahan), tautan penjualan ke shift asal, shift lokal host tidak terblokir shift terminal (unik per perangkat).
+- [x] Sinkronisasi perubahan master produk terminal → host (LWW, stok host otoritatif) dan transfer stok terminal → host; outbox dan penerapan idempoten.
+- [x] Paket sync delta berdasarkan `updated_at`; indikator status sinkronisasi di sidebar.
+- [x] Promo otomatis bundle / buy X get Y di Promo & Member, checkout, dan validasi repository.
+- [x] Dasbor web pemilik read-only di host LAN (HTML/JSON, kode pasangan, port terpisah).
+- [x] Jenis lokasi outlet/gudang dan laporan nilai stok + rekonsiliasi selisih per lokasi.
+- [x] Impor katalog Excel multi-sheet (Produk + Satuan) dan ekspor riwayat penjualan Excel (Penjualan, Item, Pembayaran).
+- [x] Skema 19, build Release 0 warning, 352 tes xUnit, 667 smoke, dan 151 pemeriksaan matriks restore skema 2-19 lulus; dokumen/panduan 1.8.0 diperbarui.
+- [ ] Belum diuji lapangan: multi-PC LAN nyata, dasbor dari ponsel fisik, perangkat toko nyata (printer/scanner/timbangan/laci kas/QRIS).
+- [ ] Belum disinkronkan: pembelian/PO dan perubahan member/voucher/gift card dari terminal; TLS bersertifikat.
 
 ## Rilis 1.7.0 (fitur lokal lanjutan + sinkronisasi LAN)
 

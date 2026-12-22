@@ -11,7 +11,7 @@ public sealed class StockLocationRepository
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id,code,name,is_default,active,created_at FROM stock_locations" +
+        cmd.CommandText = "SELECT id,code,name,is_default,active,created_at,kind FROM stock_locations" +
                           (includeInactive ? "" : " WHERE active=1") + " ORDER BY is_default DESC, name COLLATE NOCASE";
         using var reader = cmd.ExecuteReader();
         var list = new List<StockLocation>();
@@ -21,7 +21,7 @@ public sealed class StockLocationRepository
             {
                 Id = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
                 IsDefault = reader.GetInt64(3) != 0, Active = reader.GetInt64(4) != 0,
-                CreatedAt = Db.ParseDate(reader.GetString(5))
+                CreatedAt = Db.ParseDate(reader.GetString(5)), Kind = reader.GetString(6)
             });
         }
         return list;
@@ -45,6 +45,7 @@ public sealed class StockLocationRepository
         var name = (location.Name ?? "").Trim();
         if (code.Length is < 2 or > 20 || name.Length == 0)
             throw new InvalidOperationException("Kode lokasi 2-20 karakter dan nama wajib diisi.");
+        var kind = location.Kind == "gudang" ? "gudang" : "outlet";
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         using (var check = conn.CreateCommand())
@@ -58,17 +59,18 @@ public sealed class StockLocationRepository
         cmd.Transaction = tx;
         if (location.Id == 0)
         {
-            cmd.CommandText = "INSERT INTO stock_locations(code,name,is_default,active,created_at) VALUES($c,$n,0,1,$now)";
+            cmd.CommandText = "INSERT INTO stock_locations(code,name,is_default,active,created_at,kind) VALUES($c,$n,0,1,$now,$kind)";
             cmd.AddParam("$now", Db.Iso(DateTime.Now));
         }
         else
         {
-            cmd.CommandText = "UPDATE stock_locations SET code=$c, name=$n, active=$a WHERE id=$id AND is_default=0";
+            cmd.CommandText = "UPDATE stock_locations SET code=$c, name=$n, active=$a, kind=$kind WHERE id=$id AND is_default=0";
             cmd.AddParam("$a", location.Active ? 1 : 0);
             cmd.AddParam("$id", location.Id);
         }
         cmd.AddParam("$c", code);
         cmd.AddParam("$n", name);
+        cmd.AddParam("$kind", kind);
         try
         {
             if (cmd.ExecuteNonQuery() == 0 && location.Id != 0)
@@ -206,6 +208,7 @@ public sealed class StockLocationRepository
 
         var number = DocumentNumbers.Next(conn, tx, "TRF", DateTime.Now);
         var uuid = SyncIds.NewUuid();
+        long transferId;
         var operatorName = OperatorSession.Current?.Name ?? "Pemilik lokal";
         using (var insert = conn.CreateCommand())
         {
@@ -213,13 +216,14 @@ public sealed class StockLocationRepository
             insert.CommandText = """
                 INSERT INTO stock_transfers(number,product_id,from_location_id,to_location_id,qty,unit_cost,note,operator_name,sync_uuid,created_at)
                 VALUES($n,$p,$f,$t,$q,$c,$note,$op,$uuid,$now)
+                RETURNING id
                 """;
             insert.AddParam("$n", number); insert.AddParam("$p", productId);
             insert.AddParam("$f", fromLocationId); insert.AddParam("$t", toLocationId);
             insert.AddParam("$q", qty); insert.AddParam("$c", product.CostPrice);
             insert.AddParam("$note", (note ?? "").Trim()); insert.AddParam("$op", operatorName);
             insert.AddParam("$uuid", uuid); insert.AddParam("$now", now);
-            insert.ExecuteNonQuery();
+            transferId = Convert.ToInt64(insert.ExecuteScalar());
         }
         if (fromLocationId == defaultId)
             ProductRepository.InsertMovement(conn, productId, -qty, "transfer", number, product.CostPrice, $"Transfer ke {to.Name}", tx);
@@ -227,6 +231,7 @@ public sealed class StockLocationRepository
             ProductRepository.InsertMovement(conn, productId, qty, "transfer", number, product.CostPrice, $"Transfer dari {from.Name}", tx);
         SyncRepository.LogChange(conn, tx, "stock_transfer", uuid, "upsert",
             new { number, productId, qty, from = from.Code, to = to.Code });
+        SyncRepository.EnqueueOutbox(conn, tx, "stock_transfer", uuid, transferId.ToString());
         AuditLog.Write(conn, tx, "stock.transfer", $"{number}: {product.Name} {qty:N0} {from.Name} → {to.Name} {note}".Trim());
         tx.Commit();
         return GetTransfers(1, productId).FirstOrDefault() ?? throw new InvalidOperationException("Transfer tersimpan tetapi gagal dibaca.");
@@ -266,18 +271,62 @@ public sealed class StockLocationRepository
         return list;
     }
 
+    public List<LocationValuation> GetValuationReport()
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT l.id,l.code,l.name,l.is_default,l.kind,
+                COALESCE((SELECT COUNT(*) FROM product_stock ps JOIN products p ON p.id=ps.product_id
+                          WHERE ps.location_id=l.id AND p.is_active=1 AND p.is_stockless=0),0),
+                COALESCE((SELECT SUM(ps.stock) FROM product_stock ps JOIN products p ON p.id=ps.product_id
+                          WHERE ps.location_id=l.id AND p.is_active=1 AND p.is_stockless=0),0),
+                COALESCE((SELECT SUM(ps.stock * p.cost_price) FROM product_stock ps JOIN products p ON p.id=ps.product_id
+                          WHERE ps.location_id=l.id AND p.is_active=1 AND p.is_stockless=0),0),
+                COALESCE((SELECT COUNT(*) FROM product_stock ps JOIN products p ON p.id=ps.product_id
+                          WHERE ps.location_id=l.id AND p.is_active=1 AND p.is_stockless=0
+                            AND ps.stock <= CASE WHEN l.is_default=1 THEN p.min_stock ELSE ps.min_stock END),0),
+                COALESCE((SELECT SUM(CASE WHEN t.to_location_id=l.id THEN t.qty ELSE 0 END -
+                                     CASE WHEN t.from_location_id=l.id THEN t.qty ELSE 0 END)
+                          FROM stock_transfers t WHERE t.from_location_id=l.id OR t.to_location_id=l.id),0),
+                CASE WHEN l.is_default=1 THEN
+                    COALESCE((SELECT SUM(ABS(ps.stock - p.stock)) FROM product_stock ps JOIN products p ON p.id=ps.product_id
+                              WHERE ps.location_id=l.id AND p.is_active=1 AND p.is_stockless=0),0)
+                ELSE
+                    COALESCE((SELECT SUM(ps.stock) FROM product_stock ps WHERE ps.location_id=l.id),0) -
+                    COALESCE((SELECT SUM(CASE WHEN t.to_location_id=l.id THEN t.qty ELSE 0 END -
+                                         CASE WHEN t.from_location_id=l.id THEN t.qty ELSE 0 END)
+                              FROM stock_transfers t WHERE t.from_location_id=l.id OR t.to_location_id=l.id),0)
+                END
+            FROM stock_locations l WHERE l.active=1 ORDER BY l.is_default DESC, l.name COLLATE NOCASE
+            """;
+        using var reader = cmd.ExecuteReader();
+        var list = new List<LocationValuation>();
+        while (reader.Read())
+        {
+            list.Add(new LocationValuation
+            {
+                LocationId = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
+                IsDefault = reader.GetInt64(3) != 0, Kind = reader.GetString(4),
+                ProductCount = reader.GetInt32(5), TotalQty = reader.GetInt64(6), TotalValue = reader.GetInt64(7),
+                LowStockCount = reader.GetInt32(8), NetTransferQty = reader.GetInt64(9), VarianceQty = reader.GetInt64(10)
+            });
+        }
+        return list;
+    }
+
     private static StockLocation? GetLocation(SqliteConnection conn, SqliteTransaction tx, long id)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT id,code,name,is_default,active,created_at FROM stock_locations WHERE id=$id";
+        cmd.CommandText = "SELECT id,code,name,is_default,active,created_at,kind FROM stock_locations WHERE id=$id";
         cmd.AddParam("$id", id);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? new StockLocation
         {
             Id = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
             IsDefault = reader.GetInt64(3) != 0, Active = reader.GetInt64(4) != 0,
-            CreatedAt = Db.ParseDate(reader.GetString(5))
+            CreatedAt = Db.ParseDate(reader.GetString(5)), Kind = reader.GetString(6)
         } : null;
     }
 

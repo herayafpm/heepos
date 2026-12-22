@@ -19,6 +19,12 @@ public sealed partial class ProductRepository
         cmd.AddParam("$u", Db.Iso(DateTime.Now));
         cmd.AddParam("$id", id);
         if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Data tidak ditemukan.");
+        using var sync = conn.CreateCommand();
+        sync.Transaction = tx;
+        sync.CommandText = "SELECT sync_uuid FROM products WHERE id=$id";
+        sync.AddParam("$id", id);
+        var uuid = sync.ExecuteScalar() as string ?? "";
+        SyncRepository.EnqueueOutbox(conn, tx, "product", uuid, id.ToString());
         AuditLog.Write(conn, tx, "product.active", $"#product {id}, aktif={active}");
         tx.Commit();
     }

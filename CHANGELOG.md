@@ -1,5 +1,15 @@
 # Riwayat Perubahan
 
+## [1.8.0] - 22 Desember 2026
+
+- Sinkronisasi lanjutan: shift kas (buka/tutup/serah terima, mutasi, hitung pecahan) dari terminal kini dikirim ke host dan muncul di laporan kas; penjualan terminal terhubung ke shift asalnya. Perubahan master produk (nama/harga/atribut) dan transfer stok dari terminal ikut disinkronkan; konflik produk diselesaikan last-write-wins dengan host tetap otoritatif untuk stok. Shift lokal host tidak terblokir oleh shift terminal terbuka.
+- Paket sinkronisasi delta berdasarkan `updated_at` untuk produk/member/pemasok/voucher/gift card, serta indikator status sinkronisasi di sidebar.
+- Promo otomatis bundle / buy X get Y di halaman Promo & Member dan checkout Kasir (promo dihitung sebelum voucher/pajak, tervalidasi di repository).
+- Dasbor web pemilik read-only di host LAN (port bawaan 47778, dilindungi kode pasangan) untuk ringkasan penjualan hari ini, stok menipis, shift terbuka, dan transaksi terbaru dari ponsel di jaringan yang sama.
+- Stok multi-lokasi: jenis lokasi outlet/gudang, laporan nilai stok dan rekonsiliasi selisih per lokasi/gudang.
+- Impor katalog Excel multi-sheet (Produk + Satuan sekaligus), ekspor riwayat penjualan Excel (sheet Penjualan, Item, Pembayaran).
+- Skema database 19, tes xUnit dan smoke baru untuk seluruh alur di atas.
+
 ## [1.7.0] - 22 Desember 2026
 
 - Sinkronisasi lokal/LAN (local-first): fondasi `sync_uuid`, device ID, change log, tombstone, outbox penjualan, dan inbox idempoten; mode Host LAN (TCP + AES-256-GCM dengan kode pasangan) dan mode Terminal yang tetap menjual saat offline lalu mengirim penjualan serta menarik katalog produk/member/voucher/gift card saat terhubung (sinkron otomatis tiap 3 detik).

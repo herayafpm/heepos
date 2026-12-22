@@ -26,6 +26,33 @@ public sealed class SyncRepository
     public static string DeviceIdCollisionSafe(SqliteConnection conn, SqliteTransaction? tx = null)
         => DeviceId(conn, tx);
 
+    public static string Mode(SqliteConnection conn, SqliteTransaction? tx = null)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT value FROM settings WHERE key='sync.mode'";
+        return cmd.ExecuteScalar() as string ?? "standalone";
+    }
+
+    public static void EnqueueOutbox(SqliteConnection conn, SqliteTransaction? tx, string entity,
+        string entityUuid, string payload)
+    {
+        if (Mode(conn, tx) != "terminal" || string.IsNullOrWhiteSpace(entityUuid)) return;
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO sync_outbox(operation_uuid, entity, entity_uuid, operation, payload, device_id, created_at)
+            VALUES($u, $e, $uuid, 'upsert', $p, $d, $now)
+            """;
+        cmd.AddParam("$u", SyncIds.NewUuid());
+        cmd.AddParam("$e", entity);
+        cmd.AddParam("$uuid", entityUuid);
+        cmd.AddParam("$p", payload);
+        cmd.AddParam("$d", DeviceId(conn, tx));
+        cmd.AddParam("$now", Db.Iso(DateTime.Now));
+        cmd.ExecuteNonQuery();
+    }
+
     public static void LogChange(SqliteConnection conn, SqliteTransaction? tx, string entity,
         string entityUuid, string operation, object? payload = null)
     {

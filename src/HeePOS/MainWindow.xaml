@@ -58,6 +58,8 @@
                             Command="{Binding BackupNowCommand}" />
                     <TextBlock Text="{Binding AppVersion, StringFormat=Versi {0} - Data lokal}" Foreground="{StaticResource SidebarMutedBrush}"
                                FontSize="11.5" Margin="8,8,0,0" />
+                    <TextBlock Text="{Binding SyncStatusLabel}" Foreground="{StaticResource SidebarMutedBrush}"
+                               FontSize="11" TextWrapping="Wrap" Margin="8,3,0,0" ToolTip="{Binding StatusMessage}" />
                 </StackPanel>
             </Grid>
             </ScrollViewer>

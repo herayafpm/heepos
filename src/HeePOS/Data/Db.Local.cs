@@ -270,4 +270,63 @@ public static partial class Db
                 COALESCE((SELECT value FROM settings WHERE key='sync.device_id'),'local'), NEW.created_at);
         END;
         """;
+
+    // Skema 19: promo bundle/BXGY, tipe lokasi (outlet/gudang), sinkronisasi shift kas
+    // per perangkat, dan dukungan transfer/produk dari terminal.
+    private const string Migration19 = """
+        ALTER TABLE cash_shifts ADD COLUMN origin_device_id TEXT NOT NULL DEFAULT '';
+        DROP INDEX ux_cash_one_open;
+        CREATE UNIQUE INDEX ux_cash_one_open ON cash_shifts(status, origin_device_id) WHERE status='Open';
+        CREATE UNIQUE INDEX ux_stock_transfers_sync_uuid ON stock_transfers(sync_uuid) WHERE sync_uuid<>'';
+        ALTER TABLE stock_locations ADD COLUMN kind TEXT NOT NULL DEFAULT 'outlet' CHECK(kind IN ('outlet','gudang'));
+        ALTER TABLE sales ADD COLUMN promo_discount INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE sales ADD COLUMN promo_label TEXT NOT NULL DEFAULT '';
+
+        CREATE TABLE bundle_promos(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            buy_product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+            buy_qty INTEGER NOT NULL CHECK(buy_qty>0),
+            free_product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+            free_qty INTEGER NOT NULL CHECK(free_qty>0),
+            discount_percent INTEGER NOT NULL DEFAULT 100 CHECK(discount_percent BETWEEN 1 AND 100),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK(ends_at>=starts_at)
+        );
+        CREATE INDEX ix_bundle_promos_active ON bundle_promos(active, starts_at, ends_at);
+
+        CREATE TRIGGER cash_shifts_sync_insert AFTER INSERT ON cash_shifts
+        WHEN NEW.sync_uuid <> '' AND COALESCE((SELECT value FROM settings WHERE key='sync.mode'),'standalone')='terminal'
+        BEGIN
+            INSERT INTO sync_outbox(operation_uuid, entity, entity_uuid, operation, payload, device_id, created_at)
+            VALUES(
+                lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))),
+                'shift', NEW.sync_uuid, 'upsert', CAST(NEW.id AS TEXT),
+                COALESCE((SELECT value FROM settings WHERE key='sync.device_id'),'local'), COALESCE(NEW.opened_at, ''));
+        END;
+        CREATE TRIGGER cash_shifts_sync_update AFTER UPDATE ON cash_shifts
+        WHEN NEW.sync_uuid <> '' AND COALESCE((SELECT value FROM settings WHERE key='sync.mode'),'standalone')='terminal'
+             AND (OLD.status<>NEW.status OR OLD.closing_cash IS NOT NEW.closing_cash OR OLD.handover_at IS NOT NEW.handover_at OR OLD.note<>NEW.note)
+        BEGIN
+            INSERT INTO sync_outbox(operation_uuid, entity, entity_uuid, operation, payload, device_id, created_at)
+            VALUES(
+                lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))),
+                'shift', NEW.sync_uuid, 'upsert', CAST(NEW.id AS TEXT),
+                COALESCE((SELECT value FROM settings WHERE key='sync.device_id'),'local'), COALESCE(NEW.closed_at, NEW.opened_at, ''));
+        END;
+        CREATE TRIGGER cash_movements_sync AFTER INSERT ON cash_movements
+        WHEN COALESCE((SELECT value FROM settings WHERE key='sync.mode'),'standalone')='terminal'
+        BEGIN
+            INSERT INTO sync_outbox(operation_uuid, entity, entity_uuid, operation, payload, device_id, created_at)
+            SELECT
+                lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))),
+                'shift', s.sync_uuid, 'upsert', CAST(NEW.shift_id AS TEXT),
+                COALESCE((SELECT value FROM settings WHERE key='sync.device_id'),'local'), NEW.created_at
+            FROM cash_shifts s WHERE s.id=NEW.shift_id AND s.sync_uuid<>'';
+        END;
+        """;
 }

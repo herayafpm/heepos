@@ -72,9 +72,9 @@ public sealed class SyncPackageService
         public bool Active { get; set; } = true;
     }
 
-    public SyncPackageSummary Export(string targetPath)
+    public SyncPackageSummary Export(string targetPath, DateTime? since = null)
     {
-        var package = BuildPackage();
+        var package = BuildPackage(since);
         var json = JsonSerializer.SerializeToUtf8Bytes(package, JsonOptions);
         var temp = Path.Combine(Path.GetTempPath(), "heepos-syncpkg-" + Guid.NewGuid().ToString("N") + ".json");
         try
@@ -87,7 +87,9 @@ public sealed class SyncPackageService
             try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
         }
         var summary = Summarize(package);
-        new SettingsRepository().AddAudit("sync.package.export", $"{Path.GetFileName(targetPath)}: {package.Products.Count} produk, {package.Members.Count} member");
+        new SettingsRepository().AddAudit("sync.package.export",
+            $"{Path.GetFileName(targetPath)}: {package.Products.Count} produk, {package.Members.Count} member" +
+            (since.HasValue ? $" (delta sejak {since.Value:yyyy-MM-dd HH:mm})" : ""));
         return summary;
     }
 
@@ -112,9 +114,10 @@ public sealed class SyncPackageService
         }
     }
 
-    private static Package BuildPackage()
+    private static Package BuildPackage(DateTime? since)
     {
         using var conn = Db.Open();
+        var sinceIso = since.HasValue ? Db.Iso(since.Value) : "";
         var package = new Package
         {
             CreatedAt = DateTime.Now,
@@ -122,7 +125,8 @@ public sealed class SyncPackageService
         };
         using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = "SELECT barcode,name,category,unit,cost_price,sell_price,stock,min_stock,track_expiry,is_favorite,is_stockless,COALESCE(scale_plu,'') FROM products WHERE is_active=1 ORDER BY barcode";
+            cmd.CommandText = "SELECT barcode,name,category,unit,cost_price,sell_price,stock,min_stock,track_expiry,is_favorite,is_stockless,COALESCE(scale_plu,'') FROM products WHERE is_active=1 AND ($since='' OR updated_at>=$since) ORDER BY barcode";
+            cmd.AddParam("$since", sinceIso);
             using var r = cmd.ExecuteReader();
             while (r.Read())
                 package.Products.Add(new PackageProduct
@@ -135,7 +139,8 @@ public sealed class SyncPackageService
         }
         using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = "SELECT code,name,phone,email,address,note,credit_limit FROM members WHERE is_active=1 ORDER BY code";
+            cmd.CommandText = "SELECT code,name,phone,email,address,note,credit_limit FROM members WHERE is_active=1 AND ($since='' OR updated_at>=$since) ORDER BY code";
+            cmd.AddParam("$since", sinceIso);
             using var r = cmd.ExecuteReader();
             while (r.Read())
                 package.Members.Add(new PackageMember
@@ -146,7 +151,8 @@ public sealed class SyncPackageService
         }
         using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = "SELECT name,phone,address,note FROM suppliers WHERE is_active=1 ORDER BY name";
+            cmd.CommandText = "SELECT name,phone,address,note FROM suppliers WHERE is_active=1 AND ($since='' OR updated_at>=$since) ORDER BY name";
+            cmd.AddParam("$since", sinceIso);
             using var r = cmd.ExecuteReader();
             while (r.Read())
                 package.Suppliers.Add(new PackageSupplier
@@ -154,11 +160,30 @@ public sealed class SyncPackageService
                     Name = r.GetString(0), Phone = r.GetString(1), Address = r.GetString(2), Note = r.GetString(3)
                 });
         }
-        package.Vouchers = new VoucherRepository().GetAll(includeInactive: true);
-        package.GiftCards = new GiftCardRepository().GetAll().Select(g => new PackageGiftCard
+        var voucherCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var giftCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (sinceIso.Length > 0)
         {
-            Code = g.Code, Balance = g.Balance, Active = g.Active
-        }).ToList();
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT code FROM vouchers WHERE updated_at>=$since";
+                cmd.AddParam("$since", sinceIso);
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) voucherCodes.Add(r.GetString(0));
+            }
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT code FROM gift_cards WHERE updated_at>=$since";
+                cmd.AddParam("$since", sinceIso);
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) giftCodes.Add(r.GetString(0));
+            }
+        }
+        package.Vouchers = new VoucherRepository().GetAll(includeInactive: true)
+            .Where(v => sinceIso.Length == 0 || voucherCodes.Contains(v.Code)).ToList();
+        package.GiftCards = new GiftCardRepository().GetAll()
+            .Where(g => sinceIso.Length == 0 || giftCodes.Contains(g.Code))
+            .Select(g => new PackageGiftCard { Code = g.Code, Balance = g.Balance, Active = g.Active }).ToList();
         return package;
     }
 

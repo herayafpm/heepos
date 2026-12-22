@@ -22,8 +22,63 @@ internal static class LocalFeaturePages
         page.Action("Kelola Voucher", () => ManageVouchers());
         page.Action("Kelola Gift Card", () => ManageGiftCards());
         page.Action("Kelola Tier Member", () => ManageTiers());
+        page.Action("Kelola Bundle / Buy X Get Y", () => ManageBundlePromos());
         page.Action("Muat Ulang", () => { });
         return page;
+    }
+
+    private static void ManageBundlePromos()
+    {
+        var repo = new BundlePromoRepository();
+        var products = new ProductRepository();
+        var d = new TradingDialog("Bundle & Buy X Get Y", 900, 650) { Owner = Owner };
+        d.Hint("Promo otomatis dihitung dari isi keranjang pada satuan dasar. Contoh: beli 2 A gratis 1 B, atau beli 2 A diskon 50% untuk 1 A (produk sama). Diskon mengurangi total setelah diskon manual/poin/tier dan sebelum voucher/pajak.");
+        var list = d.Field("Daftar promo", new ListBox { Height = 340, DisplayMemberPath = "Label" });
+        void Load() => list.ItemsSource = repo.GetAll();
+        void Edit(BundlePromo? existing)
+        {
+            var e = new TradingDialog(existing is null ? "Tambah Promo Bundle" : "Ubah Promo Bundle", 560, 700) { Owner = d };
+            var name = e.Field("Nama promo", new HintBox { Hint = "Contoh: Beli 2 gratis 1", Text = existing?.Name ?? "", MaxLength = 100 });
+            var buy = e.Field("Produk yang dibeli", new ComboBox { DisplayMemberPath = "Name" });
+            Placeholder.SetText(buy, "Ketik nama atau barcode produk");
+            ProductSearch.Attach(buy, q => products.GetAll(query: q, limit: 100));
+            if (existing is not null) buy.SelectedItem = products.GetById(existing.BuyProductId);
+            var buyQty = e.Field("Jumlah beli (satuan dasar)", new HintBox { Hint = "Contoh: 2", Text = (existing?.BuyQty ?? 2).ToString() });
+            var free = e.Field("Produk gratis / diskon", new ComboBox { DisplayMemberPath = "Name" });
+            Placeholder.SetText(free, "Ketik nama atau barcode produk");
+            ProductSearch.Attach(free, q => products.GetAll(query: q, limit: 100));
+            if (existing is not null) free.SelectedItem = products.GetById(existing.FreeProductId);
+            var freeQty = e.Field("Jumlah gratis / diskon (satuan dasar)", new HintBox { Hint = "Contoh: 1", Text = (existing?.FreeQty ?? 1).ToString() });
+            var percent = e.Field("Diskon untuk barang gratis (%)", new HintBox { Hint = "100 = gratis penuh", Text = (existing?.DiscountPercent ?? 100).ToString() });
+            var starts = e.Field("Mulai berlaku", new DatePicker { SelectedDate = existing?.StartsAt ?? DateTime.Today });
+            var ends = e.Field("Berakhir", new DatePicker { SelectedDate = existing?.EndsAt ?? DateTime.Today.AddMonths(1) });
+            var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
+            e.Action("Simpan", () =>
+            {
+                if (buy.SelectedItem is not Product bp || free.SelectedItem is not Product fp ||
+                    !long.TryParse(buyQty.Text, out var bq) || !long.TryParse(freeQty.Text, out var fq) ||
+                    !int.TryParse(percent.Text, out var pc) || starts.SelectedDate is null || ends.SelectedDate is null)
+                    throw new InvalidOperationException("Pilih produk dan isi jumlah/persen/tanggal yang valid.");
+                repo.Save(new BundlePromo
+                {
+                    Id = existing?.Id ?? 0, Name = name.Text, BuyProductId = bp.Id, BuyQty = bq,
+                    FreeProductId = fp.Id, FreeQty = fq, DiscountPercent = pc,
+                    StartsAt = starts.SelectedDate.Value, EndsAt = ends.SelectedDate.Value, Active = active.IsChecked == true
+                });
+                e.DialogResult = true;
+            });
+            if (e.ShowDialog() == true) Load();
+        }
+        d.Action("Tambah", () => Edit(null));
+        d.Action("Ubah", () => { if (list.SelectedItem is BundlePromo p) Edit(p); });
+        d.Action("Hapus", () =>
+        {
+            if (list.SelectedItem is not BundlePromo p) throw new InvalidOperationException("Pilih promo terlebih dahulu.");
+            if (AppMessageBox.Show(d, $"Hapus promo {p.Name}?", "Hapus Promo", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            repo.Delete(p.Id); Load();
+        });
+        d.Action("Tutup", () => d.Close());
+        Load(); d.ShowDialog();
     }
 
     private static void ManageVouchers()
@@ -175,8 +230,28 @@ internal static class LocalFeaturePages
         page.Action("Transfer Stok", () => TransferStockDialog());
         page.Action("Riwayat Transfer", () => ShowTransfers());
         page.Action("Pemasok per Produk", () => ManageSupplierProducts());
+        page.Action("Laporan Nilai & Selisih Lokasi", () => ShowLocationValuation());
         page.Action("Muat Ulang", () => { });
         return page;
+    }
+
+    private static void ShowLocationValuation()
+    {
+        var rows = new StockLocationRepository().GetValuationReport();
+        var lines = new List<string>
+        {
+            "Nilai stok per lokasi/gudang dan rekonsiliasi selisih",
+            "Selisih outlet utama = jumlah |stok lokasi utama - stok produk|; selisih lokasi lain = stok saat ini - transfer bersih.",
+            ""
+        };
+        foreach (var row in rows)
+            lines.Add(row.Label);
+        var totalValue = rows.Sum(r => r.TotalValue);
+        var totalVariance = rows.Sum(r => r.VarianceQty);
+        lines.Add("");
+        lines.Add($"Total nilai stok: {Money.Format(totalValue)} | Total selisih tercatat: {totalVariance:N0}");
+        var body = string.Join("\n", lines);
+        new TextReportWindow("Nilai & Selisih Stok per Lokasi", body, () => { }) { Owner = Owner }.ShowDialog();
     }
 
     private static void ManageLocations()
@@ -189,13 +264,22 @@ internal static class LocalFeaturePages
         void Edit(StockLocation? existing)
         {
             if (existing is { IsDefault: true }) throw new InvalidOperationException("Lokasi utama tidak dapat diubah.");
-            var e = new TradingDialog(existing is null ? "Tambah Lokasi" : "Ubah Lokasi", 460, 390) { Owner = d };
+            var e = new TradingDialog(existing is null ? "Tambah Lokasi" : "Ubah Lokasi", 460, 460) { Owner = d };
             var code = e.Field("Kode lokasi", new HintBox { Hint = "Contoh: GUDANG", Text = existing?.Code ?? "", MaxLength = 20 });
             var name = e.Field("Nama lokasi", new HintBox { Hint = "Contoh: Gudang Belakang", Text = existing?.Name ?? "", MaxLength = 80 });
+            var kind = e.Field("Jenis lokasi", new ComboBox
+            {
+                ItemsSource = new[] { "outlet", "gudang" },
+                SelectedItem = existing?.Kind ?? "outlet"
+            });
             var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
             e.Action("Simpan", () =>
             {
-                repo.SaveLocation(new StockLocation { Id = existing?.Id ?? 0, Code = code.Text, Name = name.Text, Active = active.IsChecked == true });
+                repo.SaveLocation(new StockLocation
+                {
+                    Id = existing?.Id ?? 0, Code = code.Text, Name = name.Text,
+                    Kind = kind.SelectedItem as string ?? "outlet", Active = active.IsChecked == true
+                });
                 e.DialogResult = true;
             });
             if (e.ShowDialog() == true) Load();
@@ -391,12 +475,41 @@ internal static class LocalFeaturePages
             var summary = new SyncPackageService().Export(dialog.FileName);
             status.Text = $"Paket sync diekspor: {summary.Products} produk, {summary.Members} member, {summary.Suppliers} pemasok, {summary.Vouchers} voucher, {summary.GiftCards} gift card.";
         });
+        page.Action("Ekspor Paket Delta (7 hari)", () =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Paket HeePOS (*.heeposync)|*.heeposync", FileName = $"heepos-delta-{DateTime.Today:yyyyMMdd}.heeposync" };
+            if (dialog.ShowDialog() != true) return;
+            var summary = new SyncPackageService().Export(dialog.FileName, DateTime.Now.AddDays(-7));
+            status.Text = $"Paket delta 7 hari diekspor: {summary.Products} produk, {summary.Members} member, {summary.Suppliers} pemasok, {summary.Vouchers} voucher, {summary.GiftCards} gift card.";
+        });
         page.Action("Impor Paket Sync", () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Paket HeePOS (*.heeposync)|*.heeposync|Semua file (*.*)|*.*" };
             if (dialog.ShowDialog() != true) return;
             var summary = new SyncPackageService().Import(dialog.FileName);
             status.Text = $"Paket sync diimpor: {summary.Products} produk, {summary.Members} member, {summary.Suppliers} pemasok.";
+        });
+        page.Action("Impor Katalog Produk + Satuan (Excel)", () =>
+        {
+            var open = new Microsoft.Win32.OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx" };
+            if (open.ShowDialog() != true) return;
+            var result = new LocalDataExchangeService().ImportCatalog(open.FileName);
+            status.Text = $"Impor katalog: {result.Added} ditambah, {result.Updated} diperbarui, {result.Skipped} dilewati." +
+                (result.Errors.Count > 0 ? "\n" + string.Join("\n", result.Errors.Take(10)) : "");
+        });
+        page.Action("Unduh Template Katalog (Produk+Satuan)", () =>
+        {
+            var save = new Microsoft.Win32.SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = "template-katalog-heepos.xlsx" };
+            if (save.ShowDialog() != true) return;
+            LocalDataExchangeService.WriteCatalogTemplate(save.FileName);
+            status.Text = "Template katalog (sheet Produk dan Satuan) disimpan: " + save.FileName;
+        });
+        page.Action("Ekspor Riwayat Penjualan (Excel)", () =>
+        {
+            var save = new Microsoft.Win32.SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = $"riwayat-penjualan-{DateTime.Today:yyyyMMdd}.xlsx" };
+            if (save.ShowDialog() != true) return;
+            new LocalDataExchangeService().ExportSalesHistory(save.FileName, DateTime.Today.AddDays(-30), DateTime.Today);
+            status.Text = "Riwayat penjualan 30 hari (sheet Penjualan, Item, Pembayaran) disimpan: " + save.FileName;
         });
         page.Action("Impor Member (Excel)", () => ImportWithTemplate("Member", LocalDataExchangeService.WriteMemberTemplate, path => new LocalDataExchangeService().ImportMembers(path), status));
         page.Action("Impor Pemasok (Excel)", () => ImportWithTemplate("Pemasok", LocalDataExchangeService.WriteSupplierTemplate, path => new LocalDataExchangeService().ImportSuppliers(path), status));
@@ -456,6 +569,8 @@ internal static class LocalFeaturePages
         var pairCode = new HintBox { Hint = "Kode pasangan host / terminal", MaxLength = 20 };
         var address = new HintBox { Hint = "Contoh: 192.168.1.10:47777", MaxLength = 120 };
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
+        var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)" };
+        var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, Margin = new Thickness(0, 10, 0, 0) };
         var hostInfo = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
         void Load()
@@ -466,6 +581,8 @@ internal static class LocalFeaturePages
             pairCode.Text = settings.SyncPairCode;
             address.Text = settings.SyncHostAddress;
             auto.IsChecked = settings.SyncAuto;
+            dashboardEnabled.IsChecked = settings.DashboardEnabled;
+            dashboardPort.Text = settings.DashboardPort.ToString();
             status.Text = string.IsNullOrWhiteSpace(settings.SyncLastStatus) ? "Belum ada sinkronisasi." : "Status: " + settings.SyncLastStatus;
             UpdateHostInfo();
         }
@@ -479,9 +596,18 @@ internal static class LocalFeaturePages
                 return;
             }
             var addresses = SyncRuntime.LocalAddresses();
+            var dashboardText = "";
+            if (settings.DashboardEnabled)
+            {
+                var dport = SyncRuntime.DashboardRunning ? SyncRuntime.DashboardPort : settings.DashboardPort;
+                var ip = addresses.FirstOrDefault() ?? "127.0.0.1";
+                dashboardText = SyncRuntime.DashboardRunning
+                    ? $" Dasbor web AKTIF: http://{ip}:{dport}/?code={settings.SyncPairCode} (buka dari ponsel di Wi-Fi yang sama)."
+                    : " Dasbor web belum aktif.";
+            }
             hostInfo.Text = (SyncRuntime.HostRunning ? $"Host AKTIF di port {SyncRuntime.HostPort}. " : "Host belum aktif. ") +
                 $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " +
-                "Izinkan port ini di Windows Firewall (jaringan privat) agar terminal dapat terhubung.";
+                "Izinkan port ini (dan port dasbor) di Windows Firewall jaringan privat." + dashboardText;
         }
         page.Field("Mode perangkat", mode);
         page.Field("Nama perangkat", device);
@@ -489,6 +615,8 @@ internal static class LocalFeaturePages
         page.Field("Kode pasangan", pairCode);
         page.Field("Alamat host (khusus terminal)", address);
         page.Body.Children.Add(auto);
+        page.Field("Port dasbor web pemilik", dashboardPort);
+        page.Body.Children.Add(dashboardEnabled);
         page.Body.Children.Add(hostInfo);
         page.Body.Children.Add(status);
         void Save()
@@ -496,6 +624,9 @@ internal static class LocalFeaturePages
             OperatorSession.RequireOwner();
             if (!int.TryParse(port.Text.Trim(), out var p) || p is < 1024 or > 65535)
                 throw new InvalidOperationException("Port host harus 1024-65535.");
+            if (!int.TryParse(dashboardPort.Text.Trim(), out var dp) || dp is < 1024 or > 65535)
+                throw new InvalidOperationException("Port dasbor web harus 1024-65535.");
+            if (dp == p) throw new InvalidOperationException("Port dasbor web harus berbeda dari port host LAN.");
             var selectedMode = mode.SelectedIndex switch { 1 => "host", 2 => "terminal", _ => "standalone" };
             var code = pairCode.Text.Trim().ToUpperInvariant();
             if (selectedMode != "standalone" && code.Length < 4)
@@ -504,7 +635,8 @@ internal static class LocalFeaturePages
                 throw new InvalidOperationException("Alamat host LAN wajib diisi untuk mode Terminal.");
             settings.SetMany([
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
-                ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true)
+                ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
+                ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp)
             ], "Pengaturan sinkronisasi LAN diperbarui");
             SyncRuntime.Restart(settings);
             page.Hint("Pengaturan sinkronisasi disimpan dan diterapkan.");
@@ -517,8 +649,12 @@ internal static class LocalFeaturePages
             settings.SyncMode = "host";
             if (string.IsNullOrWhiteSpace(settings.SyncPairCode)) LanSyncService.EnsurePairCode(settings);
             if (!int.TryParse(port.Text.Trim(), out var p) || p is < 1024 or > 65535) throw new InvalidOperationException("Port host tidak valid.");
+            if (!int.TryParse(dashboardPort.Text.Trim(), out var dp) || dp is < 1024 or > 65535) throw new InvalidOperationException("Port dasbor web tidak valid.");
+            if (dp == p) throw new InvalidOperationException("Port dasbor web harus berbeda dari port host LAN.");
             settings.SyncHostPort = p;
             settings.SyncDeviceName = device.Text.Trim();
+            settings.DashboardEnabled = dashboardEnabled.IsChecked == true;
+            settings.DashboardPort = dp;
             SyncRuntime.Restart(settings);
             Load();
         });

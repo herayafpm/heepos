@@ -46,6 +46,46 @@ public sealed class GiftCardTransaction
     public DateTime CreatedAt { get; set; }
 }
 
+public sealed class BundlePromo
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    public long BuyProductId { get; set; }
+    public string BuyProductName { get; set; } = "";
+    public long BuyQty { get; set; } = 1;
+    public long FreeProductId { get; set; }
+    public string FreeProductName { get; set; } = "";
+    public long FreeQty { get; set; } = 1;
+    public int DiscountPercent { get; set; } = 100;
+    public DateTime StartsAt { get; set; } = DateTime.Today;
+    public DateTime EndsAt { get; set; } = DateTime.Today.AddMonths(1);
+    public bool Active { get; set; } = true;
+    public string Label => $"{Name}: beli {BuyQty:N0} {BuyProductName} gratis/diskon {DiscountPercent}% {FreeQty:N0} {FreeProductName}" +
+        $" ({StartsAt:dd/MM/yyyy}-{EndsAt:dd/MM/yyyy})" + (Active ? "" : " (nonaktif)");
+}
+
+public sealed record PromoLine(long ProductId, long Qty, long UnitPrice);
+
+public sealed record PromoCalculation(long Discount, string Label);
+
+public sealed class LocationValuation
+{
+    public long LocationId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "outlet";
+    public bool IsDefault { get; set; }
+    public int ProductCount { get; set; }
+    public long TotalQty { get; set; }
+    public long TotalValue { get; set; }
+    public int LowStockCount { get; set; }
+    public long NetTransferQty { get; set; }
+    public long VarianceQty { get; set; }
+    public string Label => $"{Name} ({Code}, {(Kind == "gudang" ? "gudang" : "outlet")})" + (IsDefault ? " [utama]" : "") +
+        $": {ProductCount} produk, {TotalQty:N0} unit, nilai {Services.Money.Format(TotalValue)}, menipis {LowStockCount}" +
+        $", transfer bersih {NetTransferQty:N0}, selisih {VarianceQty:N0}";
+}
+
 public sealed class MemberTier
 {
     public long Id { get; set; }
@@ -62,10 +102,12 @@ public sealed class StockLocation
     public long Id { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    public string Kind { get; set; } = "outlet";
     public bool IsDefault { get; set; }
     public bool Active { get; set; } = true;
     public DateTime CreatedAt { get; set; }
-    public string Label => $"{Name} ({Code})" + (IsDefault ? " - utama" : "") + (Active ? "" : " - nonaktif");
+    public string KindLabel => Kind == "gudang" ? "Gudang" : "Outlet";
+    public string Label => $"{Name} ({Code}, {KindLabel})" + (IsDefault ? " - utama" : "") + (Active ? "" : " - nonaktif");
 }
 
 public sealed class ProductStock

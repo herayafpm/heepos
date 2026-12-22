@@ -190,6 +190,58 @@ internal static partial class Program
             settings.SetMany([("sync.mode", oldMode)]);
         }
 
+        // Promo bundle / buy X get Y, lokasi gudang, laporan nilai, paket delta, katalog & riwayat penjualan.
+        var promoBuy = new Product { Barcode = "PB-" + unique, Name = "Promo Beli " + unique, SellPrice = 10_000, CostPrice = 4_000, Stock = 10 };
+        var promoFree = new Product { Barcode = "PF-" + unique, Name = "Promo Gratis " + unique, SellPrice = 5_000, CostPrice = 2_000, Stock = 10 };
+        products.Save(promoBuy); products.Save(promoFree);
+        var promoRepo = new BundlePromoRepository();
+        promoRepo.Save(new BundlePromo { Name = "Beli 2 gratis 1 " + unique, BuyProductId = promoBuy.Id, BuyQty = 2, FreeProductId = promoFree.Id, FreeQty = 1, DiscountPercent = 100, EndsAt = DateTime.Today.AddDays(3) });
+        var promoCalc = promoRepo.CalculateForCart([new PromoLine(promoBuy.Id, 2, 10_000), new PromoLine(promoFree.Id, 1, 5_000)]);
+        Check("Promo bundle menghitung diskon otomatis", promoCalc.Discount == 5_000 && promoCalc.Label.Contains("gratis"), $"diskon={promoCalc.Discount}");
+        var promoOrder = new Sale
+        {
+            Subtotal = 25_000, PromoDiscount = 5_000, Total = 20_000, PaidAmount = 20_000, PaymentMethod = "QRIS",
+            Items = [
+                new SaleItem { ProductId = promoBuy.Id, Barcode = promoBuy.Barcode, Name = promoBuy.Name, Qty = 2, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 20_000, UnitName = promoBuy.Unit },
+                new SaleItem { ProductId = promoFree.Id, Barcode = promoFree.Barcode, Name = promoFree.Name, Qty = 1, UnitPrice = 5_000, UnitCost = 2_000, LineTotal = 5_000, UnitName = promoFree.Unit }
+            ]
+        };
+        sales.CreateSale(promoOrder);
+        Check("Promo bundle tersimpan di penjualan", promoOrder.PromoDiscount == 5_000 && promoOrder.Total == 20_000);
+        var storeRepo = new StockLocationRepository();
+        var hub = storeRepo.SaveLocation(new StockLocation { Code = "HUB" + unique[..4], Name = "Gudang Pusat " + unique, Kind = "gudang" });
+        var mainLoc = storeRepo.GetLocations().Single(l => l.IsDefault);
+        storeRepo.Transfer(promoBuy.Id, mainLoc.Id, hub.Id, 2, "uji nilai");
+        var valuation = storeRepo.GetValuationReport().Single(r => r.LocationId == hub.Id);
+        Check("Laporan nilai stok gudang dan selisih tersedia", valuation.Kind == "gudang" && valuation.TotalQty == 2 &&
+            valuation.TotalValue == 8_000 && valuation.VarianceQty == 0, valuation.Label);
+        var deltaPath = Path.Combine(dataDir, "delta.heeposync");
+        var deltaSummary = new SyncPackageService().Export(deltaPath, DateTime.Now.AddDays(1));
+        Check("Paket delta masa depan tidak memuat produk", deltaSummary.Products == 0 && BackupCrypto.IsEncrypted(deltaPath));
+        var catalogPath = Path.Combine(dataDir, "katalog.xlsx");
+        LocalDataExchangeService.WriteCatalogTemplate(catalogPath);
+        var catalogBarcode = "KAT-" + unique;
+        using (var wb = new ClosedXML.Excel.XLWorkbook(catalogPath))
+        {
+            var sheet = wb.Worksheet("Produk");
+            sheet.Cell(2, 1).Value = catalogBarcode; sheet.Cell(2, 2).Value = "Katalog Smoke " + unique;
+            sheet.Cell(2, 4).Value = "pcs"; sheet.Cell(2, 5).Value = 2000; sheet.Cell(2, 6).Value = 3000; sheet.Cell(2, 7).Value = 4;
+            var unitSheet = wb.Worksheet("Satuan");
+            unitSheet.Cell(2, 1).Value = catalogBarcode; unitSheet.Cell(2, 2).Value = "dus";
+            unitSheet.Cell(2, 3).Value = "DS" + catalogBarcode; unitSheet.Cell(2, 4).Value = 6; unitSheet.Cell(2, 5).Value = 18000;
+            wb.Save();
+        }
+        var catalogResult = new LocalDataExchangeService().ImportCatalog(catalogPath);
+        var catalogProduct = products.GetByBarcode(catalogBarcode);
+        Check("Impor katalog produk dan satuan sekaligus", catalogResult.Added == 2 && catalogProduct is not null &&
+            new ProductUnitRepository().GetAll(catalogProduct!.Id).Any(u => u.Name == "dus" && u.Factor == 6));
+        var historyPath = Path.Combine(dataDir, "riwayat-penjualan.xlsx");
+        new LocalDataExchangeService().ExportSalesHistory(historyPath, DateTime.Today, DateTime.Today);
+        using (var history = new ClosedXML.Excel.XLWorkbook(historyPath))
+            Check("Ekspor riwayat penjualan Excel memuat tiga sheet", history.Worksheets.Contains("Penjualan") &&
+                history.Worksheets.Contains("Item") && history.Worksheets.Contains("Pembayaran") &&
+                history.Worksheet("Penjualan").LastRowUsed()!.RowNumber() >= 2);
+
         // Halaman fitur lokal dapat dibangun tanpa error.
         Check("Halaman fitur lokal tersedia",
             LocalFeaturePages.PromoPage() is not null &&

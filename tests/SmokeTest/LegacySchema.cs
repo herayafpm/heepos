@@ -80,7 +80,9 @@ internal static class LegacySchema
 
             var columns = string.Join(",", common);
             using var copy = connection.CreateCommand();
-            copy.CommandText = $"INSERT INTO main.{Quote(table)}({columns}) SELECT {columns} FROM src.{Quote(table)}";
+            // Migrasi seed (mis. pecahan kas, tier, lokasi utama) sudah mengisi baris dengan PK sama;
+            // data baseline tetap disalin dan baris seed yang identik tidak boleh menggagalkan fixture.
+            copy.CommandText = $"INSERT OR IGNORE INTO main.{Quote(table)}({columns}) SELECT {columns} FROM src.{Quote(table)}";
             copy.ExecuteNonQuery();
         }
 

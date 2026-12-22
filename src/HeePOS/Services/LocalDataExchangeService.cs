@@ -278,6 +278,167 @@ public sealed class LocalDataExchangeService
         return files;
     }
 
+    public static void WriteCatalogTemplate(string path)
+    {
+        using var wb = new XLWorkbook();
+        var products = wb.Worksheets.Add("Produk");
+        string[] productHeaders =
+        {
+            "Barcode", "Nama", "Kategori", "Satuan", "HargaBeli", "HargaJual",
+            "Stok", "StokMinimum", "LacakKadaluwarsa", "PLU"
+        };
+        for (var i = 0; i < productHeaders.Length; i++) Header(products.Cell(1, i + 1), productHeaders[i]);
+        products.Cell(2, 1).Value = "8991002101234";
+        products.Cell(2, 2).Value = "Contoh Produk";
+        products.Cell(2, 3).Value = "Makanan";
+        products.Cell(2, 4).Value = "pcs";
+        products.Cell(2, 5).Value = 3000;
+        products.Cell(2, 6).Value = 4000;
+        products.Cell(2, 7).Value = 20;
+        products.Cell(2, 8).Value = 5;
+        products.Cell(2, 9).Value = "Tidak";
+        products.Columns().AdjustToContents();
+
+        var units = wb.Worksheets.Add("Satuan");
+        string[] unitHeaders = ["BarcodeProduk", "NamaSatuan", "BarcodeSatuan", "Isi", "HargaJual", "Aktif"];
+        for (var i = 0; i < unitHeaders.Length; i++) Header(units.Cell(1, i + 1), unitHeaders[i]);
+        units.Cell(2, 1).Value = "8991002101234";
+        units.Cell(2, 2).Value = "dus";
+        units.Cell(2, 3).Value = "8991002101241";
+        units.Cell(2, 4).Value = 12;
+        units.Cell(2, 5).Value = 48000;
+        units.Cell(2, 6).Value = "Ya";
+        units.Columns().AdjustToContents();
+        wb.SaveAs(path);
+    }
+
+    /// <summary>Impor katalog multi-sheet: sheet Produk lalu sheet Satuan (jika ada).</summary>
+    public ImportResult ImportCatalog(string path)
+    {
+        OperatorSession.RequireManager();
+        var combined = new ImportResult();
+        var tempDir = Path.Combine(Path.GetTempPath(), "heepos-catalog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            foreach (var sheetName in new[] { "Produk", "Satuan" })
+            {
+                var temp = Path.Combine(tempDir, sheetName + ".xlsx");
+                using var wb = new XLWorkbook(path);
+                var sheet = wb.Worksheets.FirstOrDefault(w => w.Name.Equals(sheetName, StringComparison.OrdinalIgnoreCase));
+                if (sheet is null) continue;
+                foreach (var other in wb.Worksheets.Where(w => !ReferenceEquals(w, sheet)).ToList()) other.Delete();
+                wb.SaveAs(temp);
+                var result = sheetName == "Produk"
+                    ? new ExcelService(new ProductRepository()).Import(temp)
+                    : ImportUnits(temp);
+                combined.Added += result.Added; combined.Updated += result.Updated; combined.Skipped += result.Skipped;
+                combined.Errors.AddRange(result.Errors); combined.Notes.AddRange(result.Notes);
+            }
+            if (combined.Added == 0 && combined.Updated == 0 && combined.Skipped == 0)
+                throw new InvalidOperationException("Sheet Produk atau Satuan tidak ditemukan di file katalog.");
+            return combined;
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch (IOException) { }
+        }
+    }
+
+    public void ExportSalesHistory(string path, DateTime from, DateTime to)
+    {
+        OperatorSession.RequireManager();
+        if (to.Date < from.Date) throw new InvalidOperationException("Periode tidak valid.");
+        var fromIso = Db.Iso(from.Date);
+        var toIso = Db.Iso(to.Date.AddDays(1));
+        using var conn = Db.Open();
+        using var wb = new XLWorkbook();
+        var sales = wb.Worksheets.Add("Penjualan");
+        string[] salesHeaders =
+        {
+            "Nomor", "Tanggal", "Status", "Metode", "Subtotal", "DiskonItem", "DiskonTransaksi", "DiskonMember",
+            "DiskonTier", "DiskonPromo", "DiskonVoucher", "Pajak", "Pembulatan", "Total", "Biaya", "LabaKotor", "Operator"
+        };
+        for (var i = 0; i < salesHeaders.Length; i++) Header(sales.Cell(1, i + 1), salesHeaders[i]);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT number,created_at,status,payment_method,subtotal,item_discount_total,transaction_discount,
+                       member_discount,tier_discount,promo_discount,voucher_discount,tax_amount,rounding,total,
+                       cost_total,total-tax_amount-cost_total,operator_name
+                FROM sales WHERE created_at>=$from AND created_at<$to ORDER BY id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            var row = 2;
+            while (r.Read())
+            {
+                for (var col = 0; col < 17; col++)
+                {
+                    var cell = sales.Cell(row, col + 1);
+                    if (r.IsDBNull(col)) cell.Value = "";
+                    else if (r.GetFieldType(col) == typeof(long)) cell.Value = r.GetInt64(col);
+                    else cell.Value = r.GetValue(col)?.ToString() ?? "";
+                }
+                row++;
+            }
+        }
+        var items = wb.Worksheets.Add("Item");
+        string[] itemHeaders = ["Nomor", "Tanggal", "Produk", "Qty", "Satuan", "Harga", "Diskon", "Total", "HPP", "Laba"];
+        for (var i = 0; i < itemHeaders.Length; i++) Header(items.Cell(1, i + 1), itemHeaders[i]);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT s.number,s.created_at,si.name,si.qty,si.unit_name,si.unit_price,si.discount_amount,si.line_total,
+                       si.unit_cost*si.qty,si.line_total-(si.unit_cost*si.qty)
+                FROM sale_items si JOIN sales s ON s.id=si.sale_id
+                WHERE s.created_at>=$from AND s.created_at<$to ORDER BY s.id, si.id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            var row = 2;
+            while (r.Read())
+            {
+                items.Cell(row, 1).Value = r.GetString(0);
+                items.Cell(row, 2).Value = r.GetString(1);
+                items.Cell(row, 3).Value = r.GetString(2);
+                items.Cell(row, 4).Value = r.GetInt64(3);
+                items.Cell(row, 5).Value = r.GetString(4);
+                items.Cell(row, 6).Value = r.GetInt64(5);
+                items.Cell(row, 7).Value = r.GetInt64(6);
+                items.Cell(row, 8).Value = r.GetInt64(7);
+                items.Cell(row, 9).Value = r.GetInt64(8);
+                items.Cell(row, 10).Value = r.GetInt64(9);
+                row++;
+            }
+        }
+        var payments = wb.Worksheets.Add("Pembayaran");
+        string[] paymentHeaders = ["Nomor", "Tanggal", "Metode", "Jumlah", "Detail"];
+        for (var i = 0; i < paymentHeaders.Length; i++) Header(payments.Cell(1, i + 1), paymentHeaders[i]);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT s.number,s.created_at,p.method,p.amount,p.detail
+                FROM sale_payments p JOIN sales s ON s.id=p.sale_id
+                WHERE s.created_at>=$from AND s.created_at<$to ORDER BY s.id, p.id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            var row = 2;
+            while (r.Read())
+            {
+                payments.Cell(row, 1).Value = r.GetString(0);
+                payments.Cell(row, 2).Value = r.GetString(1);
+                payments.Cell(row, 3).Value = r.GetString(2);
+                payments.Cell(row, 4).Value = r.GetInt64(3);
+                payments.Cell(row, 5).Value = r.GetString(4);
+                row++;
+            }
+        }
+        foreach (var sheet in new[] { sales, items, payments }) sheet.Columns().AdjustToContents();
+        wb.SaveAs(path);
+    }
+
     private static string WriteCsv(string path, string[] headers, SqliteConnection conn, string sql,
         string fromIso, string toIso)
     {

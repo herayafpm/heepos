@@ -11,6 +11,9 @@ public sealed class LanRequest
     public string Token { get; set; } = "";
     public long SinceSeq { get; set; }
     public List<LanSaleDto> Sales { get; set; } = new();
+    public List<LanShiftDto> Shifts { get; set; } = new();
+    public List<LanProductDto> Products { get; set; } = new();
+    public List<LanTransferDto> Transfers { get; set; } = new();
 }
 
 public sealed class LanResponse
@@ -24,6 +27,9 @@ public sealed class LanResponse
     public List<LanChangeDto> Changes { get; set; } = new();
     public LanCatalogDto? Catalog { get; set; }
     public List<string> AcceptedSaleUuids { get; set; } = new();
+    public List<string> AcceptedShiftUuids { get; set; } = new();
+    public List<string> AcceptedProductUuids { get; set; } = new();
+    public List<string> AcceptedTransferUuids { get; set; } = new();
 }
 
 public sealed class LanChangeDto
@@ -61,6 +67,8 @@ public sealed class LanProductDto
     public bool IsActive { get; set; } = true;
     public bool IsFavorite { get; set; }
     public bool IsStockless { get; set; }
+    public string UpdatedAt { get; set; } = "";
+    public string SyncUuid { get; set; } = "";
     public List<LanUnitDto> Units { get; set; } = new();
 }
 
@@ -117,6 +125,7 @@ public sealed class LanLocationDto
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public bool IsDefault { get; set; }
+    public string Kind { get; set; } = "outlet";
 }
 
 public sealed class LanSaleDto
@@ -129,6 +138,9 @@ public sealed class LanSaleDto
     public long TransactionDiscount { get; set; }
     public long MemberDiscount { get; set; }
     public long TierDiscount { get; set; }
+    public long PromoDiscount { get; set; }
+    public string PromoLabel { get; set; } = "";
+    public string ShiftSyncUuid { get; set; } = "";
     public string VoucherCode { get; set; } = "";
     public long VoucherDiscount { get; set; }
     public string GiftCardCode { get; set; } = "";
@@ -158,7 +170,8 @@ public sealed class LanSaleDto
         SyncUuid = sale.SyncUuid, Number = sale.Number, CreatedAt = sale.CreatedAt,
         Subtotal = sale.Subtotal, ItemDiscountTotal = sale.ItemDiscountTotal,
         TransactionDiscount = sale.TransactionDiscount, MemberDiscount = sale.MemberDiscount,
-        TierDiscount = sale.TierDiscount, VoucherCode = sale.VoucherCode, VoucherDiscount = sale.VoucherDiscount,
+        TierDiscount = sale.TierDiscount, PromoDiscount = sale.PromoDiscount, PromoLabel = sale.PromoLabel,
+        VoucherCode = sale.VoucherCode, VoucherDiscount = sale.VoucherDiscount,
         GiftCardCode = sale.GiftCardCode, GiftCardAmount = sale.GiftCardAmount,
         DiscountLabel = sale.DiscountLabel, TaxRate = sale.TaxRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
         TaxIncluded = sale.TaxIncluded, TaxAmount = sale.TaxAmount, Total = sale.Total,
@@ -199,4 +212,59 @@ public sealed class LanPaymentDto
     public string Method { get; set; } = "Tunai";
     public long Amount { get; set; }
     public string Detail { get; set; } = "";
+}
+
+public sealed class LanShiftDto
+{
+    public string SyncUuid { get; set; } = "";
+    public DateTime OpenedAt { get; set; }
+    public string OpenedBy { get; set; } = "";
+    public long OpeningCash { get; set; }
+    public DateTime? ClosedAt { get; set; }
+    public string ClosedBy { get; set; } = "";
+    public long? ClosingCash { get; set; }
+    public long? ExpectedCash { get; set; }
+    public long? Difference { get; set; }
+    public string Note { get; set; } = "";
+    public string Status { get; set; } = "Open";
+    public string HandoverFrom { get; set; } = "";
+    public string HandoverTo { get; set; } = "";
+    public DateTime? HandoverAt { get; set; }
+    public string HandoverNote { get; set; } = "";
+    public List<LanShiftMovementDto> Movements { get; set; } = new();
+    public List<LanShiftCountDto> Counts { get; set; } = new();
+}
+
+public sealed class LanShiftMovementDto
+{
+    public string Type { get; set; } = "";
+    public long Amount { get; set; }
+    public string Note { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+}
+
+public sealed class LanShiftCountDto
+{
+    public string Kind { get; set; } = "close";
+    public string DenominationsJson { get; set; } = "{}";
+    public long Total { get; set; }
+    public long? Expected { get; set; }
+    public long? Difference { get; set; }
+    public bool Blind { get; set; }
+    public string CountedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+}
+
+public sealed class LanTransferDto
+{
+    public string SyncUuid { get; set; } = "";
+    public string Number { get; set; } = "";
+    public string ProductBarcode { get; set; } = "";
+    public string FromLocationCode { get; set; } = "";
+    public string ToLocationCode { get; set; } = "";
+    public long Qty { get; set; }
+    public long UnitCost { get; set; }
+    public string Note { get; set; } = "";
+    public string OperatorName { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
 }

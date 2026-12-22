@@ -74,7 +74,7 @@ public sealed class DashboardRepository
         using (var q = conn.CreateCommand())
         {
             q.Transaction = tx;
-            q.CommandText = "SELECT id FROM cash_shifts WHERE status='Open' ORDER BY id DESC LIMIT 1";
+            q.CommandText = "SELECT id FROM cash_shifts WHERE status='Open' AND origin_device_id='' ORDER BY id DESC LIMIT 1";
             if (q.ExecuteScalar() is { } id)
             {
                 var shift = Convert.ToInt64(id);

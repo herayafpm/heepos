@@ -25,6 +25,7 @@ public sealed class MainViewModel : ObservableObject
     private string _storeName = "";
     private string _startupMessage = "";
     private string _todayLabel = "";
+    private string _syncStatusLabel = "";
     private readonly DispatcherTimer _clock;
 
     public MainViewModel() : this(startBackgroundServices: true) { }
@@ -110,11 +111,21 @@ public sealed class MainViewModel : ObservableObject
         _ = _backupScheduler.CheckNowAsync();
         _backupScheduler.Start();
         _clock.Start();
+        _syncStatusLabel = _settings.SyncMode switch
+        {
+            "host" => $"Host LAN • port {_settings.SyncHostPort}",
+            "terminal" => "Terminal LAN • sinkron otomatis",
+            _ => "Mode mandiri (lokal)"
+        };
         SyncRuntime.StatusChanged += message =>
         {
             var app = System.Windows.Application.Current;
             if (app is null) return;
-            app.Dispatcher.BeginInvoke(() => StatusMessage = message);
+            app.Dispatcher.BeginInvoke(() =>
+            {
+                StatusMessage = message;
+                SyncStatusLabel = message;
+            });
         };
         SyncRuntime.Start(_settings);
         Task.Run(() =>
@@ -320,6 +331,7 @@ public sealed class MainViewModel : ObservableObject
     public bool HasStartupMessage => !string.IsNullOrWhiteSpace(_startupMessage);
 
     public string AppVersion => AppInfo.Version;
+    public string SyncStatusLabel { get => _syncStatusLabel; private set => Set(ref _syncStatusLabel, value); }
     public TimeSpan IdleLockTimeout => IdleLockPolicy.Timeout(_settings);
     public string TodayLabel { get => _todayLabel; private set => Set(ref _todayLabel, value); }
 
