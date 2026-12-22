@@ -73,6 +73,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     private string _databaseCheckStatus = "";
     private string _updateSource = "";
     private bool _updateAutoCheck = true;
+    private bool _updateUseGitHub;
+    private string _updateGitHubRepository = UpdateService.DefaultGitHubRepository;
     private bool _loadingUpdateSettings;
     private string _updateStatus = "";
     private bool _updateAvailable;
@@ -306,6 +308,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
             PersistUpdateSettings();
         }
     }
+    public bool UpdateUseGitHub
+    {
+        get => _updateUseGitHub;
+        set
+        {
+            if (!Set(ref _updateUseGitHub, value) || _loadingUpdateSettings) return;
+            PersistUpdateSettings();
+        }
+    }
+    public string UpdateGitHubRepository
+    {
+        get => _updateGitHubRepository;
+        set
+        {
+            if (!Set(ref _updateGitHubRepository, value) || _loadingUpdateSettings) return;
+            PersistUpdateSettings();
+        }
+    }
     public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
     public string UpdateNotes { get => _updateNotes; set => Set(ref _updateNotes, value); }
     public string UpdateNewVersion { get => _updateNewVersion; set => Set(ref _updateNewVersion, value); }
@@ -443,6 +463,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         try
         {
             UpdateSource = _settings.UpdateSourceFolder;
+            UpdateGitHubRepository = _settings.UpdateGitHubRepository;
+            UpdateUseGitHub = _settings.UpdateUseGitHub;
             UpdateAutoCheck = _settings.UpdateAutoCheck;
         }
         finally

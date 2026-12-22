@@ -31,10 +31,14 @@ public sealed partial class SettingsViewModel
     private void PersistUpdateSettings()
     {
         var source = UpdateSource.Trim();
-        if (source == _settings.UpdateSourceFolder && UpdateAutoCheck == _settings.UpdateAutoCheck) return;
+        var repository = UpdateGitHubRepository.Trim();
+        var mode = UpdateUseGitHub ? UpdateService.ModeGitHub : UpdateService.ModeFolder;
+        if (source == _settings.UpdateSourceFolder && repository == _settings.UpdateGitHubRepository &&
+            mode == _settings.UpdateMode && UpdateAutoCheck == _settings.UpdateAutoCheck) return;
         try
         {
-            _settings.SetMany([("update.source", source), ("update.auto_check", UpdateAutoCheck)],
+            _settings.SetMany([("update.source", source), ("update.auto_check", UpdateAutoCheck),
+                ("update.mode", mode), ("update.github_repo", repository)],
                 "Pengaturan pembaruan diperbarui");
         }
         catch (Exception ex)
@@ -49,7 +53,29 @@ public sealed partial class SettingsViewModel
         if (!_dialogs.RequireOwner()) return;
         PersistUpdateSettings();
 
-        var result = _update.Check(UpdateSource);
+        UpdateCheckResult result;
+        try
+        {
+            if (UpdateUseGitHub)
+            {
+                var repository = UpdateGitHubRepository.Trim();
+                result = BackgroundOperationWindow.Run(AppWindows.Owner, "Memeriksa Pembaruan",
+                    (progress, cancellation) =>
+                    {
+                        progress.Report(new OperationProgress("Menghubungi GitHub Releases..."));
+                        return _update.CheckGitHub(repository, cancellation);
+                    });
+            }
+            else
+            {
+                result = _update.Check(UpdateSource);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus = "Pemeriksaan pembaruan dibatalkan.";
+            return;
+        }
         _lastUpdate = result;
         UpdateAvailable = result.Available;
         UpdateNewVersion = result.NewVersion;
@@ -90,11 +116,21 @@ public sealed partial class SettingsViewModel
 
         try
         {
-            _update.Apply(_lastUpdate);
+            var package = _lastUpdate;
+            if (_lastUpdate.RequiresDownload)
+            {
+                package = BackgroundOperationWindow.Run(AppWindows.Owner, "Mengunduh Pembaruan",
+                    (progress, cancellation) => _update.DownloadPackage(_lastUpdate, progress, cancellation));
+            }
+            _update.Apply(package);
             _dialogs.Info("Installer pembaruan sedang dijalankan. Aplikasi akan ditutup dan dibuka kembali otomatis.",
                 "Pasang Pembaruan");
             App.SkipClosePrompt = true;
             Application.Current.Shutdown();
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus = "Unduhan pembaruan dibatalkan.";
         }
         catch (Exception ex)
         {

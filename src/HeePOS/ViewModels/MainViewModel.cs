@@ -106,10 +106,16 @@ public sealed class MainViewModel : ObservableObject
         _backupScheduler.Start();
         _clock.Start();
 
-        if (_settings.UpdateAutoCheck && !string.IsNullOrWhiteSpace(_settings.UpdateSourceFolder))
+        var autoUseGitHub = _settings.UpdateUseGitHub;
+        var autoRepository = _settings.UpdateGitHubRepository;
+        var autoSource = _settings.UpdateSourceFolder;
+        if (_settings.UpdateAutoCheck && (autoUseGitHub || !string.IsNullOrWhiteSpace(autoSource)))
         {
-            var source = _settings.UpdateSourceFolder;
-            Task.Run(() => new UpdateService(_settings).Check(source)).ContinueWith(task =>
+            Task.Run(() =>
+            {
+                var service = new UpdateService(_settings);
+                return autoUseGitHub ? service.CheckGitHub(autoRepository) : service.Check(autoSource);
+            }).ContinueWith(task =>
             {
                 if (task.Status != TaskStatus.RanToCompletion) return;
                 var result = task.Result;

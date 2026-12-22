@@ -565,9 +565,16 @@
                         <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
                             <StackPanel>
                                 <TextBlock Text="PEMBARUAN APLIKASI" Style="{StaticResource SectionTitleText}" />
-                                <TextBlock Text="Letakkan file update.json dan installer versi baru di folder sumber (lokal, USB, atau network share). Aplikasi memeriksa versi dan checksum sebelum memasang."
+                                <TextBlock Text="Periksa rilis terbaru dari GitHub Releases, atau letakkan update.json, update.json.sig, dan installer di folder sumber lokal/USB/network share. Manifest dan checksum diverifikasi sebelum dipasang."
                                            Style="{StaticResource MutedText}" TextWrapping="Wrap" />
-                                <TextBlock Text="Folder sumber pembaruan" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
+                                <CheckBox Content="Ambil pembaruan langsung dari GitHub Releases"
+                                          IsChecked="{Binding UpdateUseGitHub}" Margin="0,12,0,0" />
+                                <TextBlock Text="Repositori GitHub (pemilik/nama-repo)" Style="{StaticResource FieldLabelText}" Margin="0,8,0,4" />
+                                <TextBox Text="{Binding UpdateGitHubRepository}"
+                                         infra:Placeholder.Text="herayafpm/heepos" />
+                                <TextBlock Text="Jika dicentang, folder lokal di bawah diabaikan. Aplikasi mengunduh update.json, update.json.sig, dan installer dari rilis stable terbaru repositori publik tersebut."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="Folder sumber pembaruan (mode folder lokal)" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -580,7 +587,7 @@
                                 </Grid>
                                 <CheckBox Content="Periksa pembaruan otomatis saat aplikasi dibuka"
                                           IsChecked="{Binding UpdateAutoCheck}" Margin="0,10,0,0" />
-                                <TextBlock Text="Perubahan folder dan pemeriksaan otomatis langsung disimpan."
+                                <TextBlock Text="Perubahan sumber, folder, dan pemeriksaan otomatis langsung disimpan."
                                            Style="{StaticResource MutedText}" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,12,0,0">
                                     <Button Content="Periksa Pembaruan" Style="{StaticResource PrimaryButton}"
