@@ -4,7 +4,7 @@ Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan ri
 
 ## Kandidat rilis 1.6.0 (skema 17)
 
-- [x] ACL `backup.key` diperketat saat kunci dibuat dan diterapkan ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi.
+- [x] ACL `backup.key` diperketat secara deterministik saat kunci dibuat dan diterapkan ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi; hanya pengguna Windows aktif yang tersisa, pewarisan serta ACE eksplisit lain (termasuk `SYSTEM` dan `Administrators`) dihapus.
 - [x] Versi rilis bersumber tunggal dari `Directory.Build.props` (`HeePosVersion`); `AppInfo.Version` dihasilkan saat build dan skrip rilis membaca sumber yang sama.
 - [x] `tools/CheckVersionConsistency.ps1` memeriksa proyek, installer, README, panduan, CHANGELOG, `update.example.json`, dan default uji UI; dijalankan sebagai langkah CI.
 - [x] Status `plan.md` diselaraskan dengan rilis 1.5.4/skema 16 dan judul bagian skema 8 yang salah label di `CHANGELOG.md` diperbaiki.
@@ -18,13 +18,14 @@ Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan ri
 - [x] Pembatalan: `ProductRepository.GetAll`/`Search` dan `TextReportExcel.Write` menerima `CancellationToken`; ekspor Excel laporan teks memakai operasi latar dengan progres, tombol Batalkan, berkas staging, dan penggantian atomik sehingga laporan lama aman saat dibatalkan.
 - [x] Bagian historis `plan.md` dipindahkan ke `docs/PLAN-ARCHIVE.md`; `docs/PENGEMBANGAN.md` dan `installer/README.md` diperbarui untuk alur bump/verifikasi baru.
 - [ ] Sertifikat Authenticode produksi, uji perangkat fisik, restore lintas mesin, dan uji update end-to-end tetap memerlukan lingkungan/aset eksternal.
-- [ ] Menjalankan job CI `package` di runner GitHub Actions serta uji install/upgrade/uninstall pada VM bersih tetap memerlukan lingkungan eksternal.
+- [ ] Uji install/upgrade/uninstall pada VM bersih tetap memerlukan lingkungan eksternal.
 - [ ] Menerbitkan tag `v1.6.0` dan rilis GitHub beserta installer serta `SHA256SUMS.txt` setelah validasi eksternal di atas selesai.
 
 ## Verifikasi lokal terakhir
 
 - Build Release `-warnaserror`: 0 warning, 0 error.
-- 320 tes xUnit lulus, 637 pemeriksaan smoke lulus, dan 137 pemeriksaan matriks restore skema 2–17 lulus.
+- 320 tes xUnit lulus (termasuk uji ACL `backup.key` dengan ACE eksplisit `SYSTEM`/`Administrators`), 637 pemeriksaan smoke lulus, dan 137 pemeriksaan matriks restore skema 2–17 lulus.
 - Uji beban `--perf 10000 50000` lulus seluruh ambang (muat semua produk 90 ms, halaman katalog tengah 8 ms, produk terlaris 365 hari 939 ms, snapshot laporan 1.363 ms, backup database besar 3.370 ms).
 - `tools/CheckVersionConsistency.ps1`, `tools/CheckPowerShellScripts.ps1` (20 skrip, PowerShell 5.1 dan 7.7.1), dan `tests/VersioningSelfTest.ps1` lulus.
 - Build installer 1.6.0 tanpa kunci privat dengan Inno Setup 6.7.4 lulus 19 pemeriksaan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`; `tests/PackagingVerificationSelfTest.ps1` lulus 5 pemeriksaan negatif pada salinan sementara dan tidak mengubah `installer/output`.
+- Job CI `verify` dan `package` di GitHub Actions lulus untuk commit `f368500` (run `50971948729`); PR #22 pada branch `release/1.6.0`. Installer kandidat dibangun ulang dari commit bersih `f368500` (SHA256 `f8e5785801268d917f19760b1f96c0900e3e51cddfd08c3954677e7f942cbf72`).

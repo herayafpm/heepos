@@ -2,7 +2,7 @@
 
 ## [1.6.0] - 22 Desember 2026
 
-- Keamanan: izin `backup.key` kini diperketat (ACL hanya pengguna Windows aktif, pewarisan dicabut) saat kunci dibuat, dan diperiksa ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi.
+- Keamanan: izin `backup.key` kini diperketat secara deterministik (ACL hanya pengguna Windows aktif, pewarisan serta ACE eksplisit lain termasuk `SYSTEM` dan `Administrators` dihapus) saat kunci dibuat, dan diperiksa ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi.
 - Keamanan: kunci otomatis sesi operator kini tersedia sebagai opsi di **Pengaturan → Keamanan** (bawaan nonaktif, batas 0–480 menit). Aktivitas di dialog ikut dihitung dan keranjang tersimpan tidak dihapus saat sesi terkunci.
 - Keamanan: backup baru memakai kontainer bertahap `HEEPOS-BACKUP-2` (blok 1 MiB, AES-256-GCM per blok dengan nonce turunan dan AAD yang mengikat header, indeks, panjang, serta penanda blok akhir). Backup besar diproses dengan memori tetap; blok yang tertukar, terpotong, atau diikuti data berlebih ditolak. Backup `HEEPOS-BACKUP-1` dan backup plaintext lama tetap dapat dipulihkan.
 - Keamanan/audit: `OperatorSession` dirapikan; keluar sesi (`operator.logout`) dan kunci otomatis karena idle (`operator.idle.lock`) kini tercatat di audit dengan label Indonesia, dan kegagalan menulis audit tidak membuat sesi tetap terbuka. Mode tanpa akun operator (fail-open) dibatasi hanya untuk instalasi yang belum memiliki akun.
