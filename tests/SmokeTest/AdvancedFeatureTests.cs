@@ -24,7 +24,7 @@ internal static partial class Program
         try { action(); return false; } catch { return true; }
     }
 
-    private static void TestAdvancedFeatures(SettingsRepository settings)
+    private static void TestAdvancedFeatures(SettingsRepository settings, string temp)
     {
         TestCashRequiresOpenShift();
         TestHeldCarts();
@@ -34,6 +34,7 @@ internal static partial class Program
         TestExpensesAndLosses();
         TestReorderSuggestions();
         TestUpdateSettingsPersistence(settings);
+        TestLocalFeatures(settings, temp);
         TestOpnameBoundedLoad(settings);
         TestRoleBasedNavigation();
         TestStructuredLogs();

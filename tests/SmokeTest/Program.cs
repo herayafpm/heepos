@@ -70,7 +70,7 @@ internal static partial class Program
             RunInventoryAndSalesTests(settings, temp);
             RunSecurityAndHistoryTests(settings);
             RunBackupAndRestoreTests(settings, temp);
-            TestAdvancedFeatures(settings);
+            TestAdvancedFeatures(settings, temp);
             RunReportingAndMaintenanceTests(settings, temp);
         }
         catch (Exception ex)

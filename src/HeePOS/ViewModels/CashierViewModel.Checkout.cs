@@ -24,7 +24,40 @@ public sealed partial class CashierViewModel
         if (_pointsToRedeem > maxRedeemable) _pointsToRedeem = maxRedeemable;
         MemberDiscount = _loyaltyRules.Discount(_pointsToRedeem);
 
-        var baseAmount = Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount);
+        _tierLabel = "";
+        var tierPercent = 0;
+        _tierPointMultiplier = 10;
+        if (SelectedMember is not null)
+        {
+            var tier = MemberTierRepository.ResolveForMember(SelectedMember.Id);
+            tierPercent = tier.DiscountPercent;
+            _tierPointMultiplier = tier.PointMultiplier;
+            _tierLabel = $"Tier {tier.Name}" + (tierPercent > 0 ? $": diskon {tierPercent}%" : "") +
+                         (tier.PointMultiplier != 10 ? $" (poin ×{tier.PointMultiplier / 10m:0.##})" : "");
+        }
+        TierDiscount = Money.Round(Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount) * (decimal)tierPercent / 100m);
+
+        VoucherDiscount = 0;
+        VoucherMessage = "";
+        var code = (VoucherCode ?? "").Trim();
+        if (code.Length > 0)
+        {
+            try
+            {
+                var quote = new VoucherRepository().Quote(code,
+                    Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount - TierDiscount),
+                    SelectedMember?.Id);
+                if (quote is not null)
+                {
+                    VoucherDiscount = quote.Discount;
+                    VoucherMessage = $"Voucher {quote.Code} dipakai: -{Money.Format(quote.Discount)}";
+                }
+                else VoucherMessage = "Voucher tidak memberi potongan untuk transaksi ini.";
+            }
+            catch (Exception ex) { VoucherMessage = ex.Message; }
+        }
+
+        var baseAmount = Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount - TierDiscount - VoucherDiscount);
         long tax = 0;
         long total = baseAmount;
 
@@ -53,6 +86,10 @@ public sealed partial class CashierViewModel
         OnPropertyChanged(nameof(TaxAmount));
         OnPropertyChanged(nameof(CheckoutHint));
         OnPropertyChanged(nameof(MemberDiscount));
+        OnPropertyChanged(nameof(TierDiscount));
+        OnPropertyChanged(nameof(TierLabel));
+        OnPropertyChanged(nameof(VoucherDiscount));
+        OnPropertyChanged(nameof(HasVoucher));
         OnPropertyChanged(nameof(PointsToRedeem));
         OnPropertyChanged(nameof(RedeemLabel));
         OnPropertyChanged(nameof(Change));
@@ -162,11 +199,24 @@ public sealed partial class CashierViewModel
             _dialogs.Info("Pilih rekening tujuan transfer.", "Pembayaran");
             return;
         }
+        if (method == "Gift Card")
+        {
+            var code = (GiftCardCode ?? "").Trim();
+            var card = code.Length == 0 ? null : new GiftCardRepository().GetByCode(code);
+            if (card is null) { _dialogs.Info("Masukkan kode gift card yang valid.", "Gift Card"); return; }
+            if (!card.Active) { _dialogs.Info("Gift card nonaktif.", "Gift Card"); return; }
+            if (card.Balance < Total)
+            {
+                _dialogs.Info($"Saldo gift card {Money.Format(card.Balance)} kurang dari total {Money.Format(Total)}. Gunakan bayar terpisah.", "Gift Card");
+                return;
+            }
+        }
 
         var detail = method switch
         {
             "QRIS" => "QRIS (dikonfirmasi manual)",
             "Kasbon" => $"Kasbon {SelectedMember?.Name}",
+            "Gift Card" => $"Gift Card {(GiftCardCode ?? "").Trim().ToUpperInvariant()}",
             "Transfer" => SelectedAccount is null
                 ? "Transfer (dikonfirmasi manual)"
                 : $"{SelectedAccount.Bank} {SelectedAccount.AccountNumber} a.n. {SelectedAccount.AccountName}",
@@ -227,6 +277,10 @@ public sealed partial class CashierViewModel
                 ItemDiscountTotal = ItemDiscountTotal,
                 TransactionDiscount = TransactionDiscount,
                 MemberDiscount = MemberDiscount,
+                TierDiscount = TierDiscount,
+                VoucherCode = VoucherDiscount > 0 ? VoucherCode.Trim().ToUpperInvariant() : "",
+                VoucherDiscount = VoucherDiscount,
+                GiftCardCode = payments.Any(p => p.Method == "Gift Card") ? GiftCardCode.Trim().ToUpperInvariant() : "",
                 DiscountLabel = TransactionDiscountLabel,
                 TaxRate = TaxEnabled ? TaxRate : 0,
                 TaxIncluded = TaxIncluded,
@@ -239,7 +293,7 @@ public sealed partial class CashierViewModel
                 PaymentDetail = detail,
                 MemberId = SelectedMember?.Id,
                 MemberName = SelectedMember?.Name ?? "",
-                PointsEarned = SelectedMember is null ? 0 : _loyaltyRules.Earn(ExactTotal - rounding),
+                PointsEarned = SelectedMember is null ? 0 : _loyaltyRules.Earn(ExactTotal - rounding) * _tierPointMultiplier / 10,
                 PointsRedeemed = PointsToRedeem,
                 LoyaltyPolicy = _loyaltyRules,
                 ShiftId = _cash.GetOpenShift()?.Id,

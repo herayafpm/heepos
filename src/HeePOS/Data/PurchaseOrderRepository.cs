@@ -114,9 +114,10 @@ public sealed class PurchaseOrderRepository
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO purchase_orders(number, supplier_id, status, order_date, expected_date,
-                    received_at, note, total, created_at, updated_at)
-                VALUES($number, $supplier, $status, $order, $expected, NULL, $note, $total, $now, $now)
+                    received_at, note, total, created_at, updated_at, sync_uuid)
+                VALUES($number, $supplier, $status, $order, $expected, NULL, $note, $total, $now, $now, $uuid)
                 """;
+            cmd.AddParam("$uuid", SyncIds.NewUuid());
             cmd.AddParam("$number", number);
             cmd.AddParam("$supplier", po.SupplierId);
             cmd.AddParam("$status", string.IsNullOrWhiteSpace(po.Status) ? "Draft" : po.Status);
@@ -194,6 +195,15 @@ public sealed class PurchaseOrderRepository
         }
 
         AuditLog.Write(conn, tx, isNew ? "po.add" : "po.update", $"{number} · {total:N0}");
+        if (isNew)
+        {
+            using var sync = conn.CreateCommand();
+            sync.Transaction = tx;
+            sync.CommandText = "SELECT sync_uuid FROM purchase_orders WHERE id=$id";
+            sync.AddParam("$id", orderId);
+            var uuid = sync.ExecuteScalar() as string ?? "";
+            if (uuid.Length > 0) SyncRepository.LogChange(conn, tx, "purchase_order", uuid, "upsert", new { number, total });
+        }
         tx.Commit();
         po.Id = orderId; po.Number = number; po.Total = total; po.Status = "Draft";
 
@@ -278,6 +288,7 @@ public sealed class PurchaseOrderRepository
                 update.ExecuteNonQuery();
             }
 
+            SupplierProductRepository.RecordPurchasePrice(conn, tx, product.Id, po.SupplierId, baseCost, line.Barcode);
             var batchId = StockBatchLedger.Add(conn, tx, product.Id, qty, baseCost, delivery.ExpiryDate);
             using (var received = conn.CreateCommand())
             {

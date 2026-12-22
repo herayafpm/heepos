@@ -172,6 +172,16 @@
                         <TextBlock Text="{Binding MemberDiscount, Converter={StaticResource Rupiah}}"
                                    HorizontalAlignment="Right" />
                     </Grid>
+                    <Grid Margin="0,2" Visibility="{Binding TierLabel, Converter={StaticResource StringToVisibility}}">
+                        <TextBlock Text="{Binding TierLabel}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="{Binding TierDiscount, Converter={StaticResource Rupiah}}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Margin="0,2" Visibility="{Binding HasVoucher, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Voucher" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="{Binding VoucherDiscount, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
                     <Grid Margin="0,2" Visibility="{Binding TaxEnabled, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{Binding TaxLabel}" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="{Binding TaxAmount, Converter={StaticResource Rupiah}}"
@@ -227,6 +237,17 @@
                         <TextBlock Text="{Binding PointsEarnedPreview, StringFormat=Poin didapat: {0:N0}}"
                                    Style="{StaticResource MutedText}" />
                     </StackPanel>
+
+                    <TextBlock Text="VOUCHER (OPSIONAL)" Style="{StaticResource FieldLabelText}" Margin="0,16,0,4" />
+                    <TextBox Text="{Binding VoucherCode, UpdateSourceTrigger=PropertyChanged}"
+                             infra:Placeholder.Text="Kode voucher" />
+                    <TextBlock Text="{Binding VoucherMessage}" Style="{StaticResource MutedText}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="Kode gift card" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4"
+                               Visibility="{Binding IsGiftCard, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBox Text="{Binding GiftCardCode, UpdateSourceTrigger=PropertyChanged}"
+                             infra:Placeholder.Text="Kode gift card"
+                             Visibility="{Binding IsGiftCard, Converter={StaticResource BoolToVisibility}}" />
 
                     <Button Content="{Binding PayLabel}" Style="{StaticResource PrimaryButton}"
                             Margin="0,20,0,0" MinHeight="52" FontSize="15"

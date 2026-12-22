@@ -92,18 +92,20 @@ public sealed class MemberRepository
                 throw new InvalidOperationException("Nomor telepon sudah dipakai member lain.");
         }
 
+        var syncUuid = SyncIds.NewUuid();
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         if (isNew)
         {
             cmd.CommandText = """
                 INSERT INTO members(code, name, phone, email, address, points, total_spend,
-                    is_active, note, created_at, updated_at)
-                VALUES($code, $name, $phone, $email, $address, $points, $spend, 1, $note, $now, $now)
+                    is_active, note, created_at, updated_at, sync_uuid)
+                VALUES($code, $name, $phone, $email, $address, $points, $spend, 1, $note, $now, $now, $uuid)
                 """;
             cmd.AddParam("$code", BuildTemporaryCode());
             cmd.AddParam("$points", member.Points);
             cmd.AddParam("$spend", member.TotalSpend);
+            cmd.AddParam("$uuid", syncUuid);
         }
         else
         {
@@ -136,8 +138,18 @@ public sealed class MemberRepository
             codeCmd.AddParam("$id", pendingId);
             codeCmd.ExecuteNonQuery();
         }
+        else
+        {
+            using var uuidCmd = conn.CreateCommand();
+            uuidCmd.Transaction = tx;
+            uuidCmd.CommandText = "SELECT sync_uuid FROM members WHERE id=$id";
+            uuidCmd.AddParam("$id", pendingId);
+            syncUuid = uuidCmd.ExecuteScalar() as string ?? "";
+        }
 
         if (isNew) WritePoints(conn, tx, pendingId, member.Points, 0, member.Points, "Saldo awal member", pendingCode, now);
+        SyncRepository.LogChange(conn, tx, "member", syncUuid, "upsert",
+            new { code = pendingCode, name = member.Name.Trim(), phone = member.Phone.Trim(), member.TotalSpend });
         AuditLog.Write(conn, tx, isNew ? "member.add" : "member.update", $"{pendingCode} · {member.Name.Trim()}");
         tx.Commit();
         member.Id = pendingId; member.Code = pendingCode;

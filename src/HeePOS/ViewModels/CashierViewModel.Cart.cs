@@ -77,6 +77,12 @@ public sealed partial class CashierViewModel
         TransactionDiscount = 0;
         TransactionDiscountLabel = "";
         MemberDiscount = 0;
+        TierDiscount = 0;
+        _tierLabel = "";
+        VoucherCode = "";
+        VoucherDiscount = 0;
+        VoucherMessage = "";
+        GiftCardCode = "";
         _pointsToRedeem = 0;
         SelectedMember = null;
         MemberLookupText = "";

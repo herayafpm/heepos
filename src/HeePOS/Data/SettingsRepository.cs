@@ -19,7 +19,8 @@ public sealed class SettingsRepository
         "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits", "scale.price_per",
         "update.source", "update.auto_check", "update.mode", "update.github_repo", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
-        "security.idle_lock_minutes"
+        "security.idle_lock_minutes", "backup.destinations",
+        "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync"
     };
 
     public SettingsRepository()
@@ -36,6 +37,10 @@ public sealed class SettingsRepository
             SeedDefault("install.id", Guid.NewGuid().ToString("N"));
         if (!_cache.ContainsKey("backup.folder"))
             SeedDefault("backup.folder", AppPaths.DefaultBackupFolder);
+        if (!_cache.ContainsKey("sync.device_id"))
+            SeedDefault("sync.device_id", Guid.NewGuid().ToString("D"));
+        if (!_cache.ContainsKey("sync.device_name"))
+            SeedDefault("sync.device_name", Environment.MachineName);
     }
 
     // Defaults are created before any operator can log in and must not pass the
@@ -225,6 +230,25 @@ public sealed class SettingsRepository
     public bool CustomerDisplayEnabled { get => GetBool("display.customer"); set => Set("display.customer", value); }
 
     public string InstallId => Get("install.id");
+
+    public string SyncMode
+    {
+        get
+        {
+            var value = Get("sync.mode", "standalone");
+            return value is "host" or "terminal" ? value : "standalone";
+        }
+        set => Set("sync.mode", value is "host" or "terminal" ? value : "standalone");
+    }
+    public string SyncDeviceName { get => Get("sync.device_name", Environment.MachineName); set => Set("sync.device_name", value); }
+    public int SyncHostPort { get => (int)Math.Clamp(GetLong("sync.host_port", 47777), 1024, 65535); set => Set("sync.host_port", (long)value); }
+    public string SyncPairCode { get => Get("sync.pair_code"); set => Set("sync.pair_code", value); }
+    public string SyncHostAddress { get => Get("sync.host_address"); set => Set("sync.host_address", value); }
+    public string SyncToken { get => Get("sync.token"); set => Set("sync.token", value); }
+    public bool SyncAuto { get => GetBool("sync.auto_sync", true); set => Set("sync.auto_sync", value); }
+    public string SyncLastStatus { get => Get("sync.last_status"); set => Set("sync.last_status", value); }
+    public string SyncLastSyncAt { get => Get("sync.last_sync_at"); set => Set("sync.last_sync_at", value); }
+    public long SyncLastHostSeq { get => GetLong("sync.last_host_seq", 0); set => Set("sync.last_host_seq", value); }
 
     public List<PaymentAccount> PaymentAccounts
     {

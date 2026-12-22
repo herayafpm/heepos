@@ -216,6 +216,10 @@ public sealed class ReceiptService
             AddTotalRow(totalsGroup, "Diskon", -sale.TransactionDiscount, profile);
         if (sale.MemberDiscount > 0)
             AddTotalRow(totalsGroup, "Poin member", -sale.MemberDiscount, profile);
+        if (sale.TierDiscount > 0)
+            AddTotalRow(totalsGroup, "Diskon tier member", -sale.TierDiscount, profile);
+        if (sale.VoucherDiscount > 0)
+            AddTotalRow(totalsGroup, "Voucher " + sale.VoucherCode, -sale.VoucherDiscount, profile);
         if (sale.TaxAmount > 0)
             AddTotalRow(totalsGroup, $"Pajak ({sale.TaxRate:0.##}%)" + (sale.TaxIncluded ? " *" : ""), sale.TaxAmount, profile);
 

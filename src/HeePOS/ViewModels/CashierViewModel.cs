@@ -38,6 +38,13 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
     private string _memberLookupText = "";
     private string _memberMessage = "";
     private long _pointsToRedeem;
+    private string _voucherCode = "";
+    private string _voucherMessage = "";
+    private string _giftCardCode = "";
+    private long _tierDiscount;
+    private string _tierLabel = "";
+    private long _voucherDiscount;
+    private int _tierPointMultiplier = 10;
 
     public CashierViewModel(ProductRepository products, SaleRepository sales, SettingsRepository settings,
         DialogService dialogs, MemberRepository members, CashDrawerRepository cash)
@@ -174,7 +181,7 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
     {
         Rounding = IsCash ? CashRounding.Amount(ExactTotal, _settings.CashRoundingStep) : 0;
         Total = ExactTotal - Rounding;
-        PointsEarnedPreview = SelectedMember is not null && Total > 0 ? _loyaltyRules.Earn(Total) : 0;
+        PointsEarnedPreview = SelectedMember is not null && Total > 0 ? _loyaltyRules.Earn(Total) * _tierPointMultiplier / 10 : 0;
         OnPropertyChanged(nameof(Rounding));
         OnPropertyChanged(nameof(HasRounding));
         OnPropertyChanged(nameof(Total));
@@ -182,6 +189,18 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(Change));
     }
     public long MemberDiscount { get; private set; }
+    public long TierDiscount { get => _tierDiscount; private set { if (Set(ref _tierDiscount, value)) OnPropertyChanged(nameof(TierLabel)); } }
+    public string TierLabel => string.IsNullOrWhiteSpace(_tierLabel) ? "" : _tierLabel;
+    public long VoucherDiscount { get => _voucherDiscount; private set { if (Set(ref _voucherDiscount, value)) OnPropertyChanged(nameof(HasVoucher)); } }
+    public bool HasVoucher => VoucherDiscount > 0;
+    public string VoucherCode
+    {
+        get => _voucherCode;
+        set { if (Set(ref _voucherCode, value)) Recalculate(); }
+    }
+    public string VoucherMessage { get => _voucherMessage; private set => Set(ref _voucherMessage, value); }
+    public string GiftCardCode { get => _giftCardCode; set => Set(ref _giftCardCode, value); }
+    public bool IsGiftCard => SelectedPayment?.Name == "Gift Card";
     private LoyaltyRules _loyaltyRules = new();
     public long PointsEarnedPreview { get; private set; }
     public string TaxLabel => $"Pajak ({TaxRate:0.##}%)" + (TaxIncluded ? " termasuk" : "");
@@ -271,6 +290,7 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
             else QrisImage = null;
             if (IsCash && (CashReceived == 0 || !wasCash)) CashReceived = Total;
             if (!IsCash) CashReceived = Total;
+            OnPropertyChanged(nameof(IsGiftCard));
         }
     }
 
@@ -318,6 +338,8 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
         if (_settings.CashEnabled) PaymentOptions.Add(new PaymentOption { Name = "Tunai", IsEnabled = true });
         if (_settings.QrisEnabled) PaymentOptions.Add(new PaymentOption { Name = "QRIS", IsEnabled = true });
         if (_settings.TransferEnabled) PaymentOptions.Add(new PaymentOption { Name = "Transfer", IsEnabled = true });
+        if (new GiftCardRepository().GetAll().Any(g => g.Active && g.Balance > 0))
+            PaymentOptions.Add(new PaymentOption { Name = "Gift Card", IsEnabled = true });
 
         PaymentAccounts.Clear();
         foreach (var account in _settings.PaymentAccounts) PaymentAccounts.Add(account);

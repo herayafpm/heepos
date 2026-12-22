@@ -1,7 +1,7 @@
 <Window x:Class="HeePOS.Views.PaymentSuccessDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Pembayaran Berhasil" Width="440" SizeToContent="Height"
+        Title="Pembayaran Berhasil" Width="560" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
     <Border Padding="26" Background="White">
         <StackPanel>
@@ -35,9 +35,11 @@
                        HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-                <Button Content="Cetak Struk" Width="130" Margin="0,0,8,0" Click="Print_Click" />
-                <Button Content="Simpan PDF" Width="120" Margin="0,0,8,0" Click="Pdf_Click" />
-                <Button Content="Selesai" Width="110" Style="{StaticResource PrimaryButton}"
+                <Button Content="Cetak Struk" Width="110" Margin="0,0,6,0" Click="Print_Click" />
+                <Button Content="Simpan PDF" Width="100" Margin="0,0,6,0" Click="Pdf_Click" />
+                <Button Content="WhatsApp" Width="100" Margin="0,0,6,0" Click="WhatsApp_Click" />
+                <Button Content="Email" Width="80" Margin="0,0,6,0" Click="Email_Click" />
+                <Button Content="Selesai" Width="80" Style="{StaticResource PrimaryButton}"
                         Click="Close_Click" IsDefault="True" />
             </StackPanel>
         </StackPanel>

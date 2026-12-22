@@ -1,5 +1,16 @@
 # Riwayat Perubahan
 
+## [1.7.0] - 22 Desember 2026
+
+- Sinkronisasi lokal/LAN (local-first): fondasi `sync_uuid`, device ID, change log, tombstone, outbox penjualan, dan inbox idempoten; mode Host LAN (TCP + AES-256-GCM dengan kode pasangan) dan mode Terminal yang tetap menjual saat offline lalu mengirim penjualan serta menarik katalog produk/member/voucher/gift card saat terhubung (sinkron otomatis tiap 3 detik).
+- Promo & member: voucher kode (nominal/persen, minimal belanja, batas diskon, kuota, khusus member), gift card prabayar (top up, penyesuaian, saldo, refund saat void/retur), dan tier member otomatis (diskon serta pengali poin).
+- Multi-lokasi dan pemasok: lokasi/gudang stok, transfer stok atomik antar lokasi, pemetaan produk ke pemasok dengan SKU/lead time/pemasok utama, harga beli terakhir otomatis dari penerimaan PO, dan perbandingan harga.
+- Kedaluwarsa: peringatan batch 60 hari dan markdown otomatis berbasis aturan H- (dibuat sebagai aturan harga sementara per batch, diterapkan saat startup dan manual).
+- Kas: hitung uang fisik per pecahan, tutup kas buta, serah terima shift antar operator, dan laporan selisih kas per operator.
+- Struk digital tanpa server: simpan PDF lokal lalu siapkan tautan WhatsApp (`wa.me`) atau email (`mailto`) berisi ringkasan struk dan lokasi PDF; pengiriman tetap dilakukan pengguna di aplikasi masing-masing.
+- Data lokal: backup terenkripsi ke beberapa folder USB/network share dengan verifikasi SHA-256, paket sinkronisasi master data `.heeposync` terenkripsi, impor Excel member/pemasok/satuan produk, dan ekspor CSV akuntansi (penjualan, pembayaran, pembelian, biaya, kas).
+- Skema database 18 (migrasi otomatis dengan backup pra-migrasi), halaman baru Promo & Member, Lokasi Stok, Kedaluwarsa, Data & Ekspor, dan Sinkronisasi, serta pengujian xUnit/smoke untuk seluruh alur baru.
+
 ## [1.6.3] - 22 Desember 2026
 
 - Pembaruan otomatis: sumber update **GitHub Releases** ditambahkan di Pengaturan → Tentang. Aplikasi memeriksa `releases/latest/download/update.json` dan `update.json.sig` dari repositori publik (bawaan `herayafpm/heepos`), memverifikasi tanda tangan RSA-PSS dengan public key tertanam, lalu mengunduh installer ke folder sementara dengan progress dan pembatalan sebelum verifikasi SHA256 dan pemasangan. Mode folder lokal/USB/network share tetap didukung; instalasi lama yang sudah memakai folder tetap memakai folder, instalasi baru default ke GitHub.

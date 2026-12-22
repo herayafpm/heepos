@@ -12,7 +12,8 @@ public static class SaleTotals
     public static void Verify(Sale sale)
     {
         if (sale.Subtotal < 0 || sale.ItemDiscountTotal < 0 || sale.TransactionDiscount < 0 ||
-            sale.MemberDiscount < 0 || sale.TaxAmount < 0 || sale.TaxRate < 0 || sale.TaxRate > 100)
+            sale.MemberDiscount < 0 || sale.TierDiscount < 0 || sale.VoucherDiscount < 0 ||
+            sale.GiftCardAmount < 0 || sale.TaxAmount < 0 || sale.TaxRate < 0 || sale.TaxRate > 100)
             throw new InvalidOperationException("Ringkasan transaksi tidak valid.");
 
         if (sale.Subtotal != sale.Items.Sum(i => i.LineTotal))
@@ -24,7 +25,8 @@ public static class SaleTotals
         if (sale.TransactionDiscount > sale.Subtotal)
             throw new InvalidOperationException("Diskon transaksi melebihi subtotal.");
 
-        var baseAmount = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount);
+        var baseAmount = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount -
+            sale.TierDiscount - sale.VoucherDiscount);
         long expectedTax = 0;
         long expectedTotal = baseAmount;
 

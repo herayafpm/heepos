@@ -67,6 +67,8 @@ public sealed partial class SaleRepository
             MemberRepository.AddTransactionPoints(conn, tx, sale.MemberId.Value,
                 -sale.PointsEarned, -sale.PointsRedeemed, -sale.Total, Db.Iso(DateTime.Now), reference: sale.Number, kind: "Pembatalan");
         }
+        if (sale.GiftCardAmount > 0 && !string.IsNullOrWhiteSpace(sale.GiftCardCode))
+            GiftCardRepository.Refund(conn, tx, sale.GiftCardCode, saleId, sale.GiftCardAmount, "Void " + sale.Number);
 
         AuditLog.Write(conn, tx, "sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");
         tx.Commit();
@@ -114,13 +116,19 @@ public sealed partial class SaleRepository
         }
 
         var netCash = CashPaid(conn, tx, saleId);
+        var totalRefunded = previousRefund + refund;
+        var giftRefund = sale.GiftCardAmount > 0 && !string.IsNullOrWhiteSpace(sale.GiftCardCode)
+            ? Math.Min(sale.GiftCardAmount, totalRefunded) - Math.Min(sale.GiftCardAmount, previousRefund)
+            : 0;
+        var cashRefund = Math.Min(netCash, totalRefunded) - Math.Min(netCash, previousRefund);
+        cashRefund = Math.Max(0, Math.Min(cashRefund, refund - giftRefund));
         var saleReturn = new SaleReturn
         {
             SaleId = saleId,
             SaleNumber = sale.Number,
             CreatedAt = DateTime.Now,
             RefundAmount = refund,
-            CashRefund = Math.Min(netCash, previousRefund + refund) - Math.Min(netCash, previousRefund),
+            CashRefund = cashRefund,
             Restocked = restock,
             Note = note
         };
@@ -221,6 +229,8 @@ public sealed partial class SaleRepository
         }
 
         var returnShift = CashDrawerRepository.GetOpenShiftId(conn, tx);
+        if (giftRefund > 0 && !string.IsNullOrWhiteSpace(sale.GiftCardCode))
+            GiftCardRepository.Refund(conn, tx, sale.GiftCardCode, saleId, giftRefund, "Retur " + sale.Number);
         if (returnShift.HasValue && refund > 0)
         {
             if (saleReturn.CashRefund > 0)

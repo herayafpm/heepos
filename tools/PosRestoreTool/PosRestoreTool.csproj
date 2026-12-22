@@ -13,6 +13,7 @@
     <Compile Include="../../src/HeePOS/Data/Db.Backup.cs" Link="Shared/Db.Backup.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Trading.cs" Link="Shared/Db.Trading.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Retail.cs" Link="Shared/Db.Retail.cs" />
+    <Compile Include="../../src/HeePOS/Data/Db.Local.cs" Link="Shared/Db.Local.cs" />
     <Compile Include="../../src/HeePOS/Data/DatabaseAccess.cs" Link="Shared/DatabaseAccess.cs" />
     <Compile Include="../../src/HeePOS/Infrastructure/AppLog.cs" Link="Shared/AppLog.cs" />
     <Compile Include="../../src/HeePOS/Infrastructure/SqliteProvider.cs" Link="Shared/SqliteProvider.cs" />

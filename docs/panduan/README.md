@@ -1,6 +1,6 @@
 # Panduan Pengguna HeePOS
 
-Panduan pemakaian HeePOS 1.6.3 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
+Panduan pemakaian HeePOS 1.7.0 untuk pemilik toko dan kasir. Semua gambar memakai **data contoh** (toko fiktif).
 
 ![Beranda HeePOS](../images/beranda.png)
 
@@ -22,6 +22,7 @@ Panduan pemakaian HeePOS 1.6.3 untuk pemilik toko dan kasir. Semua gambar memaka
 | 12 | [Backup, pemulihan, pembaruan](12-backup-pembaruan.md) | Melindungi data dan memperbarui aplikasi |
 | 13 | [Pemecahan masalah](13-pemecahan-masalah.md) | Pesan yang sering muncul dan solusinya |
 | 14 | [Peringatan SmartScreen](14-peringatan-smartscreen.md) | Melanjutkan pemasangan saat Windows memperingatkan |
+| 15 | [Fitur lokal lanjutan dan sinkronisasi LAN](15-fitur-lokal-lan.md) | Voucher/gift card/tier, multi-lokasi, markdown, kas buta, struk digital, backup multi-tujuan, impor/ekspor, host LAN |
 
 ## Menu dan hak akses
 
@@ -38,7 +39,12 @@ Panduan pemakaian HeePOS 1.6.3 untuk pemilik toko dan kasir. Semua gambar memaka
 | Member | Pelanggan dan poin | ✔ | ✔ | |
 | Riwayat | Transaksi dan retur | ✔ | ✔ | ✔ |
 | Laporan | Penjualan dan laba | ✔ | ✔ | |
-| Kas | Buka, tutup, dan selisih kas | ✔ | ✔ | ✔ |
+| Kas | Buka, tutup, hitung pecahan, serah terima, selisih kas | ✔ | ✔ | ✔ |
+| Promo & Member | Voucher, gift card, tier member | ✔ | ✔ | |
+| Lokasi Stok | Transfer stok dan harga pemasok | ✔ | ✔ | |
+| Kedaluwarsa | Peringatan batch dan markdown | ✔ | ✔ | |
+| Data & Ekspor | Backup multi-tujuan, impor/ekspor, paket sync | ✔ | ✔ | |
+| Sinkronisasi | Host LAN dan terminal local-first | ✔ | ✔ | |
 | Pengaturan | Toko, pajak, QRIS, backup | ✔ | Akun saja | |
 
 ## Beranda

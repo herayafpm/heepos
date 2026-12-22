@@ -9,7 +9,7 @@ public static class PaymentSettlement
     {
         if (total <= 0) throw new InvalidOperationException("Total transaksi harus lebih dari nol.");
         if (payments.Count == 0 || payments.Any(p =>
-                p.Amount <= 0 || p.Method is not ("Tunai" or "QRIS" or "Transfer" or "Kasbon")))
+                p.Amount <= 0 || p.Method is not ("Tunai" or "QRIS" or "Transfer" or "Kasbon" or "Gift Card")))
             throw new InvalidOperationException("Metode atau nominal pembayaran tidak valid.");
         var kasbon = payments.Where(p => p.Method == "Kasbon").ToList();
         if (kasbon.Count > 1 || kasbon.Any(p => p.Amount > total))

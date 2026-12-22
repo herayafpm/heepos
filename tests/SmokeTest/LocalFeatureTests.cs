@@ -1,0 +1,201 @@
+using System.IO;
+using System.Text.Json;
+using HeePOS.Data;
+using HeePOS.Models;
+using HeePOS.Services;
+using HeePOS.ViewModels;
+using HeePOS.Views;
+
+namespace SmokeTest;
+
+internal static partial class Program
+{
+    private static void TestLocalFeatures(SettingsRepository settings, string temp)
+    {
+        var unique = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var products = new ProductRepository();
+        var sales = new SaleRepository();
+
+        // Voucher, gift card, dan tier dalam satu alur checkout.
+        var product = new Product { Barcode = "LOCAL-" + unique, Name = "Produk lokal " + unique, SellPrice = 100_000, CostPrice = 50_000, Stock = 10 };
+        products.Save(product);
+        var voucherCode = "VOU" + unique;
+        var voucherRepo = new VoucherRepository();
+        voucherRepo.Save(new Voucher
+        {
+            Code = voucherCode, Name = "Promo lokal", Kind = "percent", Value = 10,
+            MinPurchase = 50_000, MaxDiscount = 15_000, EndsAt = DateTime.Today.AddDays(7)
+        });
+        Check("Voucher persen dibatasi maksimal diskon", voucherRepo.Quote(voucherCode, 200_000, null)!.Discount == 15_000);
+        var giftRepo = new GiftCardRepository();
+        var giftCode = "GC" + unique;
+        giftRepo.Create(giftCode, 100_000);
+        var sale = new Sale
+        {
+            Subtotal = 100_000, VoucherCode = voucherCode, VoucherDiscount = 10_000, Total = 90_000,
+            PaidAmount = 90_000, PaymentMethod = "Gift Card", GiftCardCode = giftCode,
+            Payments = [new SalePayment { Method = "Gift Card", Amount = 90_000 }],
+            Items = [new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitPrice = 100_000, UnitCost = 50_000, LineTotal = 100_000, UnitName = product.Unit }]
+        };
+        sales.CreateSale(sale);
+        Check("Checkout memakai voucher dan gift card", sale.VoucherDiscount == 10_000 && sale.GiftCardAmount == 90_000 &&
+            voucherRepo.GetByCode(voucherCode)!.UsedCount == 1 && giftRepo.GetByCode(giftCode)!.Balance == 10_000,
+            $"voucher={voucherRepo.GetByCode(voucherCode)!.UsedCount} saldo={giftRepo.GetByCode(giftCode)!.Balance}");
+        var member = new Member { Name = "Member Tier " + unique, TotalSpend = 5_000_000 };
+        new MemberRepository().Save(member);
+        var tier = MemberTierRepository.ResolveForMember(member.Id);
+        Check("Tier member dihitung dari total belanja", tier.Name == "Gold" && tier.DiscountPercent == 5 && tier.PointMultiplier == 12);
+        var tierSale = new Sale
+        {
+            Subtotal = 100_000, MemberId = member.Id, MemberName = member.Name, TierDiscount = 5_000,
+            Total = 95_000, PaidAmount = 95_000, PaymentMethod = "QRIS",
+            Items = [new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitPrice = 100_000, UnitCost = 50_000, LineTotal = 100_000, UnitName = product.Unit }]
+        };
+        sales.CreateSale(tierSale);
+        Check("Checkout member memakai diskon tier", tierSale.TierDiscount == 5_000 && tierSale.Total == 95_000);
+        var uiProduct = new Product { Barcode = "CASH-" + unique, Name = "Produk kasir " + unique, SellPrice = 100_000, CostPrice = 40_000, Stock = 5 };
+        products.Save(uiProduct);
+        var uiVoucherCode = "CUI" + unique;
+        voucherRepo.Save(new Voucher { Code = uiVoucherCode, Name = "Voucher kasir", Kind = "percent", Value = 20, EndsAt = DateTime.Today.AddDays(2) });
+        var dialogs = new DialogService(new AuthService(settings), new ReceiptService(settings), settings);
+        var cashier = new CashierViewModel(products, sales, settings, dialogs, new MemberRepository(), new CashDrawerRepository());
+        cashier.AddProduct(uiProduct);
+        cashier.VoucherCode = uiVoucherCode;
+        Check("Kasir menghitung voucher di ringkasan", cashier.VoucherDiscount == 20_000 && cashier.Total == 80_000,
+            $"diskon={cashier.VoucherDiscount} total={cashier.Total}");
+
+        // Multi-lokasi dan pemasok produk.
+        var locations = new StockLocationRepository();
+        var warehouse = locations.SaveLocation(new StockLocation { Code = "GD" + unique, Name = "Gudang " + unique });
+        var main = locations.GetLocations().Single(l => l.IsDefault);
+        var moved = locations.Transfer(product.Id, main.Id, warehouse.Id, 3, "uji transfer");
+        Check("Transfer stok mengurangi lokasi asal dan menambah tujuan",
+            products.GetById(product.Id)!.Stock == 5 &&
+            locations.GetProductStock(product.Id).Single(s => s.LocationId == warehouse.Id).Stock == 3 &&
+            moved.Number.StartsWith("TRF-"), $"stok={products.GetById(product.Id)!.Stock} nomor={moved.Number}");
+        var suppliers = new SupplierRepository();
+        var supplier = new Supplier { Name = "Pemasok Lokal " + unique };
+        suppliers.Save(supplier);
+        var mappings = new SupplierProductRepository();
+        mappings.Save(product.Id, supplier.Id, "SKU-" + unique, 4_800, 2, true, "utama");
+        var mapped = mappings.GetForProduct(product.Id).Single(m => m.SupplierId == supplier.Id);
+        Check("Pemasok produk dan perbandingan harga tersimpan", mapped.Preferred && mapped.LastCost == 4_800);
+
+        // Markdown kedaluwarsa batch.
+        var expiryProduct = new Product { Barcode = "EXP-" + unique, Name = "Expired " + unique, SellPrice = 20_000, CostPrice = 10_000, Stock = 0, TrackExpiry = true };
+        products.Save(expiryProduct);
+        products.StockIn(expiryProduct.Id, 4, 10_000, "Pemasok", DateTime.Today.AddDays(1), "uji kedaluwarsa");
+        var expiry = new ExpiryMarkdownService();
+        var alert = expiry.GetAlerts(10).SingleOrDefault(a => a.ProductId == expiryProduct.Id);
+        Check("Peringatan kedaluwarsa menyarankan markdown", alert is not null && alert.DiscountPercent == 25 && alert.SuggestedPrice == 15_000);
+        expiry.ApplyDue();
+        Check("Markdown kedaluwarsa menjadi harga kasir", RetailPricing.Price(expiryProduct.Id, null, 1, false, 20_000) == 15_000);
+
+        // Kas: hitung buta, serah terima, laporan operator.
+        var cash = new CashDrawerRepository();
+        if (cash.GetOpenShift() is { } oldShift) cash.Close(oldShift.Id, 0, "bersihkan uji lokal");
+        var countService = new CashCountService();
+        var shift = cash.Open(100_000, "Kasir Lokal A", "uji lokal");
+        cash.AddMovement(shift.Id, "in", 50_000, "tambah");
+        var closed = countService.CloseBlind(shift.Id, new Dictionary<long, long> { [100_000] = 1, [50_000] = 1 }, "hitung buta");
+        Check("Tutup kas buta menyimpan hitungan dan selisih", closed.Difference == 0 && closed.ClosingCash == 150_000 &&
+            countService.GetCounts(shift.Id).Single().Blind);
+        var active = cash.Open(200_000, "Kasir Lokal A", "serah terima");
+        var next = countService.Handover(active.Id, "Kasir Lokal B", new Dictionary<long, long> { [100_000] = 2 }, "ganti");
+        Check("Serah terima shift membuka shift operator penerima", next.OpenedBy == "Kasir Lokal B" && next.OpeningCash == 200_000 &&
+            cash.GetShift(active.Id)!.HandoverTo == "Kasir Lokal B");
+        var summary = countService.GetOperatorDiscrepancies(DateTime.Today, DateTime.Today);
+        Check("Laporan selisih kas per operator tersedia", summary.Any(s => s.OperatorName == "Kasir Lokal A"));
+        cash.Close(next.Id, 200_000, "selesai uji lokal");
+
+        // Struk digital.
+        var text = DigitalReceiptService.ReceiptText(sale);
+        Check("Struk digital memuat voucher dan tautan", text.Contains("Voucher " + voucherCode) &&
+            DigitalReceiptService.WhatsAppUrl("08123456789", sale).StartsWith("https://wa.me/628123456789?text=") &&
+            DigitalReceiptService.MailtoUrl("uji@example.com", sale).StartsWith("mailto:"));
+
+        // Impor Excel member dan ekspor CSV.
+        var dataDir = Path.Combine(temp, "local-data-" + unique);
+        Directory.CreateDirectory(dataDir);
+        var memberFile = Path.Combine(dataDir, "member.xlsx");
+        LocalDataExchangeService.WriteMemberTemplate(memberFile);
+        using (var wb = new ClosedXML.Excel.XLWorkbook(memberFile))
+        {
+            var sheet = wb.Worksheet(1);
+            sheet.Cell(2, 1).Value = "";
+            sheet.Cell(2, 2).Value = "Member Excel " + unique;
+            sheet.Cell(2, 3).Value = "0812" + Random.Shared.Next(1000000, 9999999);
+            sheet.Cell(2, 7).Value = 100000;
+            wb.Save();
+        }
+        var importedMembers = new LocalDataExchangeService().ImportMembers(memberFile);
+        Check("Impor Excel member menambah data", importedMembers.Added == 1 &&
+            new MemberRepository().GetAll().Any(m => m.Name == "Member Excel " + unique));
+        var csvFolder = Path.Combine(dataDir, "csv");
+        var csvFiles = new LocalDataExchangeService().ExportAccountingCsv(csvFolder, DateTime.Today.AddDays(-1), DateTime.Today);
+        Check("Ekspor CSV akuntansi membuat lima file", csvFiles.Count == 5 && csvFiles.All(File.Exists));
+        var pdfPath = Path.Combine(dataDir, "struk.pdf");
+        DigitalReceiptService.SavePdf(sale, settings, pdfPath);
+        Check("Struk digital PDF lokal dapat disimpan", File.Exists(pdfPath) && new FileInfo(pdfPath).Length > 500);
+
+        // Paket sinkronisasi terenkripsi.
+        var package = Path.Combine(dataDir, "sync.heeposync");
+        var summaryPackage = new SyncPackageService().Export(package);
+        var productsBefore = products.GetAll(includeInactive: true).Count;
+        new SyncPackageService().Import(package);
+        Check("Paket sync terenkripsi dan impor idempoten", BackupCrypto.IsEncrypted(package) &&
+            summaryPackage.Products >= 1 && products.GetAll(includeInactive: true).Count == productsBefore);
+
+        // Backup multi-tujuan.
+        var originalFolder = settings.BackupFolder;
+        var originalDest = settings.Get(BackupDestinationsService.SettingKey);
+        try
+        {
+            var backupDir = Path.Combine(dataDir, "backup");
+            var usbDir = Path.Combine(dataDir, "usb");
+            Directory.CreateDirectory(backupDir); Directory.CreateDirectory(usbDir);
+            settings.SetMany([("backup.folder", backupDir)]);
+            var backup = new BackupService(settings).BackupNow();
+            settings.Set(BackupDestinationsService.SettingKey, JsonSerializer.Serialize(new[] { usbDir }));
+            var copied = BackupDestinationsService.CopyLatestToAll(settings);
+            Check("Backup tersalin ke tujuan tambahan dan terverifikasi", backup.Success && copied.Count == 1 && copied[0].Success);
+        }
+        finally
+        {
+            settings.SetMany([("backup.folder", originalFolder)]);
+            settings.Set(BackupDestinationsService.SettingKey, originalDest);
+        }
+
+        // Fondasi sinkronisasi: device id, change log, outbox terminal.
+        Check("Identitas perangkat sinkronisasi tersedia", !string.IsNullOrWhiteSpace(settings.InstallId) &&
+            !string.IsNullOrWhiteSpace(new SyncRepository().EnsureDevice("standalone", settings.SyncDeviceName).Id));
+        var oldMode = settings.SyncMode;
+        try
+        {
+            settings.SetMany([("sync.mode", "terminal")]);
+            var outboxSale = new Sale
+            {
+                Subtotal = 100_000, Total = 100_000, PaidAmount = 100_000, PaymentMethod = "QRIS",
+                Items = [new SaleItem { ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                    UnitPrice = 100_000, UnitCost = 50_000, LineTotal = 100_000, UnitName = product.Unit }]
+            };
+            sales.CreateSale(outboxSale);
+            Check("Penjualan terminal masuk outbox sinkronisasi",
+                new SyncRepository().GetPendingOutbox(200).Any(o => o.Entity == "sale" && o.EntityUuid == outboxSale.SyncUuid));
+        }
+        finally
+        {
+            settings.SetMany([("sync.mode", oldMode)]);
+        }
+
+        // Halaman fitur lokal dapat dibangun tanpa error.
+        Check("Halaman fitur lokal tersedia",
+            LocalFeaturePages.PromoPage() is not null &&
+            LocalFeaturePages.StockNetworkPage() is not null &&
+            LocalFeaturePages.ExpiryPage() is not null &&
+            LocalFeaturePages.DataExchangePage(settings) is not null &&
+            LocalFeaturePages.SyncPage(settings) is not null);
+    }
+}
