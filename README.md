@@ -59,7 +59,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 ## Status
 
-Rilis 1.6.0 (22 Desember 2026) memakai skema database 17. Validasi lokal, uji beban, CI, serta uji installer/upgrade/restore di Windows Sandbox lulus. Installer diterbitkan **unsigned** tanpa manifest update bertanda tangan atas keputusan rilis; peringatan SmartScreen/Smart App Control dijelaskan di panduan. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) belum dilakukan. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
+Rilis 1.6.1 (22 Desember 2026) memakai skema database 17. Validasi lokal, uji beban, CI, uji installer/upgrade/restore di Windows Sandbox, dan uji update otomatis bertanda tangan 1.6.1 → 1.6.2 lulus. Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci baru 1.6.1, sehingga upgrade 1.6.0 → 1.6.1 dilakukan manual sekali dan update otomatis berikutnya dapat diverifikasi. Peringatan SmartScreen/Smart App Control dijelaskan di panduan. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) belum dilakukan. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
 
 ## Untuk pengembang
 

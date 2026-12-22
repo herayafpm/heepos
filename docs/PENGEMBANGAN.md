@@ -78,6 +78,8 @@ Hasil: `installer\output\HeePOS-Setup-1.6.1.exe`. Folder `publish\` hanya bahan 
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
+Rilis 1.6.1 memakai pasangan kunci RSA-PSS 3072-bit baru; public key tertanam di `src/HeePOS/Resources/update-public.pem`, sedangkan private key hanya disimpan di luar Git di `tools/UpdateKey/update-key.private.pem` dan wajib dicadangkan. Upgrade 1.6.0 → 1.6.1 dilakukan manual sekali karena binary 1.6.0 memakai public key lama; setelah 1.6.1, update otomatis bertanda tangan dapat diverifikasi. `build-installer.ps1` menerima `-UpdateNotes` untuk catatan manifest.
+
 Restore senyap:
 
 ```powershell

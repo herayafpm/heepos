@@ -1,6 +1,16 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Rilis 1.6.0 / skema 17 diterbitkan 22 Desember 2026 secara unsigned (keputusan pemilik, [catatan rilis](docs/RELEASE-1.6.0.md)); rilis terakhir yang diterbitkan 1.6.0. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md); daftar di bawah hanya berisi pekerjaan setelah 1.5.4.
+Status pekerjaan: 22 Desember 2026. Rilis 1.6.1 / skema 17 diterbitkan 22 Desember 2026 (unsigned, manifest update bertanda tangan; [catatan rilis](docs/RELEASE-1.6.1.md)); rilis terakhir yang diterbitkan 1.6.1. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.6.1 (update otomatis)
+
+- [x] Rotasi kunci pembaruan ke RSA-PSS 3072-bit: public key baru tertanam di `src/HeePOS/Resources/update-public.pem`; private key hanya lokal di `tools/UpdateKey/update-key.private.pem` (gitignored).
+- [x] `build-installer.ps1` menandatangani `update.json`/`update.json.sig` dengan kunci lokal; verifikasi rilis default 22 pemeriksaan lulus (`Manifest: bertanda tangan`).
+- [x] `-UpdateNotes` opsional di `build-installer.ps1` untuk catatan manifest rilis.
+- [x] Uji E2E update otomatis Windows Sandbox 1.6.1 → build uji 1.6.2 lulus 11/11 langkah; data toko utuh dan aplikasi 1.6.2 dijalankan ulang.
+- [x] Upgrade 1.6.0 → 1.6.1 manual sekali karena 1.6.0 memakai public key lama; setelah 1.6.1 update otomatis berikutnya dapat diverifikasi.
+- [x] Installer 1.6.1 final: ukuran 76.545.281 byte, SHA256 `0acb1e4a04e7640224fd9470c5805094405d06d08e10912b22b5ff6b4f2479d0`, `ProductVersion` `1.6.1+f2fde67...`; CI PR #23 lulus.
+- [ ] Uji perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata) belum dilakukan.
 
 ## Rilis 1.6.0 (skema 17)
 
