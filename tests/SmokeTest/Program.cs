@@ -1284,24 +1284,35 @@ internal static partial class Program
             "literal wildcard filter");
         var productList = new ProductsViewModel(products, new ExcelService(products), dialogs);
         productList.SearchText = "Paging";
+        WaitForCatalogLoad(productList);
         Check("Pencarian kategori/nama produk di SQL", productList.Products.Count == 2, "SQL search");
         for (var i = 0; i < 205; i++) products.Save(new Product { Barcode = "CATALOG-" + i,
             Name = "Catalog Bulk " + i.ToString("000"), Category = "Bulk catalog", SellPrice = 1 });
         productList.SearchText = "Catalog Bulk";
+        WaitForCatalogLoad(productList);
         var productIds = productList.Products.Select(p => p.Id).ToArray();
         productList.NextPageCommand.Execute(null);
+        WaitForCatalogLoad(productList);
         Check("Produk dimuat per halaman tanpa duplikat", productList.Products.Count == 100 &&
             !productList.Products.Any(p => productIds.Contains(p.Id)), "catalog pagination");
         productList.NextPageCommand.Execute(null);
+        WaitForCatalogLoad(productList);
         Check("Halaman terakhir produk dan tombol navigasi benar", productList.Products.Count == 5 &&
             !productList.NextPageCommand.CanExecute(null), "catalog last page");
-        productList.PreviousPageCommand.Execute(null); productList.PreviousPageCommand.Execute(null);
+        productList.PreviousPageCommand.Execute(null); WaitForCatalogLoad(productList);
+        productList.PreviousPageCommand.Execute(null); WaitForCatalogLoad(productList);
         Check("Navigasi balik produk stabil", productIds.SequenceEqual(productList.Products.Select(p => p.Id)), "catalog previous");
         stock.SearchText = "Catalog Bulk"; stock.NextProductCommand.Execute(null); stock.NextProductCommand.Execute(null);
         Check("Daftar stok memakai pagination produk", stock.Products.Count == 5 && !stock.NextProductCommand.CanExecute(null), "stock catalog page");
+        productList.SearchText = "Catalog Bulk";
+        var staleLoad = productList.PendingLoad;
         productList.SearchText = "PAGE-TARGET";
+        WaitForCatalogLoad(productList);
+        staleLoad.GetAwaiter().GetResult();
         Check("Filter produk mereset halaman", productList.Products.Count == 1 &&
             !productList.PreviousPageCommand.CanExecute(null), "catalog filter reset");
+        Check("Permintaan katalog lama tidak menimpa hasil pencarian terbaru", productList.Products.Single().Barcode == "PAGE-TARGET",
+            "latest catalog load wins");
         new CartDraftRepository().Save(null);
         var cashier = new CashierViewModel(products, sales, settings, dialogs, new MemberRepository(), new CashDrawerRepository());
         var scan = new Product { Barcode = "PAGE-SCAN", Name = "Scan immediate", Stock = 2, SellPrice = 10, CostPrice = 5 };
@@ -2218,6 +2229,14 @@ internal static partial class Program
         CreateSale("Tunai", (roti, 1), (kopi, 3));
 
         Console.WriteLine("Seed selesai: " + products.GetAll().Count + " produk, 4 transaksi.");
+    }
+
+    private static void WaitForCatalogLoad(ProductsViewModel viewModel)
+    {
+        var task = viewModel.PendingLoad;
+        if (!task.Wait(TimeSpan.FromSeconds(20)))
+            throw new TimeoutException("Pemuatan katalog tidak selesai dalam batas waktu.");
+        task.GetAwaiter().GetResult();
     }
 
     private static void Check(string name, bool ok, string detail = "")
