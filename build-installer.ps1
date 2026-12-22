@@ -1,5 +1,6 @@
 param(
-    [switch]$SkipPublish
+    [switch]$SkipPublish,
+    [string]$UpdateNotes = ''
 )
 
 $ErrorActionPreference = "Stop"
@@ -89,7 +90,10 @@ $verifyArgs = @(
     '-ReportPath', (Join-Path (Split-Path $output -Parent) "verification-$version.json")
 )
 if ($hasUpdateKey) {
-    & pwsh -NoProfile -File (Join-Path $root "tools\SignUpdate.ps1") -Installer $output -Version $version -Notes "Kandidat uji $version, skema $schemaVersion. Cadangkan data sebelum migrasi; binary skema lama tidak dapat membuka skema lebih baru."
+    if ([string]::IsNullOrWhiteSpace($UpdateNotes)) {
+        $UpdateNotes = "HeePOS $version (skema $schemaVersion). Cadangkan data sebelum migrasi; binary skema lama tidak dapat membuka skema lebih baru."
+    }
+    & pwsh -NoProfile -File (Join-Path $root "tools\SignUpdate.ps1") -Installer $output -Version $version -Notes $UpdateNotes
     if ($LASTEXITCODE -ne 0) { throw "Penandatanganan manifest pembaruan gagal." }
 }
 else {
