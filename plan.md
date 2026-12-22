@@ -1,6 +1,14 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Rilis 1.6.1 / skema 17 diterbitkan 22 Desember 2026 (unsigned, manifest update bertanda tangan; [catatan rilis](docs/RELEASE-1.6.1.md)); rilis terakhir yang diterbitkan 1.6.1. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 22 Desember 2026. Rilis 1.6.2 / skema 17 diterbitkan 22 Desember 2026 (unsigned, manifest update bertanda tangan; [catatan rilis](docs/RELEASE-1.6.2.md)); rilis terakhir yang diterbitkan 1.6.2. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.6.2 (update otomatis UI)
+
+- [x] README menambahkan informasi upgrade manual sekali dari HeePOS 1.6.0 ke versi baru (kunci pembaruan berubah).
+- [x] Bump versi ke 1.6.2; build installer final dengan `update.json`/`update.json.sig` bertanda tangan; verifikasi rilis 22 pemeriksaan (`Manifest: bertanda tangan`, `Authenticode: NotSigned`).
+- [x] Uji E2E UI update otomatis Windows Sandbox dengan paket final 1.6.1 → 1.6.2: 21/21 pemeriksaan lulus (login → Pengaturan → Tentang → Periksa Pembaruan → dialog Pembaruan Tersedia → Pasang Pembaruan → konfirmasi → installer senyap → restart 1.6.2 → data/pengaturan utuh).
+- [x] Installer 1.6.2 final: ukuran 76.541.614 byte, SHA256 `9b3b9be94888a53f852fcc0194c461e619279e3c0d56336f1211d20a4e288afe`, `ProductVersion` `1.6.2+5d3f365...`; CI PR #24 lulus.
+- [ ] Uji perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata) belum dilakukan.
 
 ## Rilis 1.6.1 (update otomatis)
 

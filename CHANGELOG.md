@@ -3,6 +3,7 @@
 ## [1.6.2] - 22 Desember 2026
 
 - Perawatan: rilis 1.6.2 menyediakan paket installer dengan `update.json`/`update.json.sig` bertanda tangan sebagai target pembaruan otomatis dari 1.6.1, serta menambahkan informasi upgrade manual 1.6.0 ke versi baru di README. Tidak ada perubahan skema database atau data.
+- Pengujian: jalur UI **Pengaturan → Tentang → Periksa Pembaruan → Pasang Pembaruan** dari 1.6.1 ke 1.6.2 di Windows Sandbox lulus 21/21 pemeriksaan, termasuk installer senyap, restart aplikasi 1.6.2, dan keutuhan data/pengaturan.
 
 ## [1.6.1] - 22 Desember 2026
 

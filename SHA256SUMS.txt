@@ -1,1 +1,1 @@
-0acb1e4a04e7640224fd9470c5805094405d06d08e10912b22b5ff6b4f2479d0  installer\output\HeePOS-Setup-1.6.1.exe
+9b3b9be94888a53f852fcc0194c461e619279e3c0d56336f1211d20a4e288afe  installer\output\HeePOS-Setup-1.6.2.exe
