@@ -83,9 +83,13 @@ Di popup pembayaran, klik **Bayar Terpisah** untuk menggabungkan tunai, QRIS, tr
 
 ![Pembayaran terpisah](../images/kasir-bayar-terpisah.png)
 
+## Voucher, gift card, dan tier member
+
+Ketik kode voucher pada kolom **VOUCHER (OPSIONAL)** di panel ringkasan; potongan tampil otomatis. Untuk membayar dengan gift card, pilih metode **Gift Card** di popup pembayaran lalu isi kode kartu. Member dengan total belanja tertentu otomatis mendapat diskon dan pengali poin sesuai tier. Kelola semuanya di menu **Promo & Member**; detail di [panduan fitur lokal & LAN](15-fitur-lokal-lan.md).
+
 ## Struk
 
-Setelah bayar, pilih **Cetak Struk**, **Simpan PDF**, atau **Selesai**.
+Setelah bayar, pilih **Cetak Struk**, **Simpan PDF**, **WhatsApp**, **Email**, atau **Selesai**. Tombol WhatsApp/Email menyimpan PDF struk lokal lalu membuka aplikasi masing-masing dengan ringkasan struk dan lokasi PDF (lampirkan PDF manual bila perlu).
 
 ![Transaksi berhasil](../images/kasir-struk-sukses.png)
 

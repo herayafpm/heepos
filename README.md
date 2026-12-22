@@ -1,9 +1,9 @@
 # HeePOS
 
-**Aplikasi kasir (POS) offline untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan di satu komputer, tanpa internet dan tanpa biaya server.
+**Aplikasi kasir (POS) lokal untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan tanpa internet dan tanpa biaya server. Satu komputer dapat langsung dipakai, dan beberapa PC kasir bisa disinkronkan lewat jaringan lokal (LAN) dengan mode host + terminal yang tetap bisa berjualan saat offline.
 
 [![Build and smoke tests](https://github.com/herayafpm/heepos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herayafpm/heepos/actions/workflows/ci.yml)
-![Versi 1.6.3](https://img.shields.io/badge/versi-1.6.3-7c3aed)
+![Versi 1.7.0](https://img.shields.io/badge/versi-1.7.0-7c3aed)
 ![Windows 10 dan 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078d4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
@@ -22,14 +22,19 @@
 
 | Bidang | Kemampuan |
 | --- | --- |
-| [Kasir](docs/panduan/03-kasir.md) | Scan barcode, diskon, pajak, tunai/QRIS/transfer/kasbon, bayar terpisah, simpan keranjang |
+| [Kasir](docs/panduan/03-kasir.md) | Scan barcode, diskon, pajak, tunai/QRIS/transfer/kasbon/gift card, voucher, tier member, bayar terpisah, simpan keranjang, struk digital WhatsApp/email |
 | [Produk](docs/panduan/04-produk.md) | Kategori, multi-satuan, harga grosir/promo, label barcode, impor Excel, barcode timbangan |
+| [Promo & Member](docs/panduan/15-fitur-lokal-lan.md) | Voucher kode, gift card prabayar, tier member otomatis |
 | [Stok dan opname](docs/panduan/05-stok-opname.md) | Stok per batch dan kedaluwarsa, koreksi, kerugian, hitung fisik |
+| [Lokasi Stok](docs/panduan/15-fitur-lokal-lan.md) | Transfer stok antar toko/gudang, pemetaan pemasok, perbandingan harga beli |
+| [Kedaluwarsa](docs/panduan/15-fitur-lokal-lan.md) | Peringatan batch dan markdown otomatis berbasis aturan H- |
 | [Pembelian](docs/panduan/06-pembelian.md) | Pemasok, purchase order, penerimaan bertahap, utang dan retur, saran belanja |
 | [Member](docs/panduan/07-member-kasbon.md) | Poin belanja, kasbon pelanggan, pengingat lewat WhatsApp (dikirim manual) |
-| [Kas](docs/panduan/08-kas.md) | Shift, kas masuk/keluar, selisih, laci kas otomatis |
+| [Kas](docs/panduan/08-kas.md) | Shift, kas masuk/keluar, hitung pecahan, tutup kas buta, serah terima shift, selisih per operator |
 | [Riwayat](docs/panduan/09-riwayat-retur.md) | Cetak ulang, retur, pembatalan |
 | [Laporan](docs/panduan/10-laporan.md) | Penjualan, laba per produk, stok lambat, piutang, biaya; ekspor Excel dan PDF |
+| [Sinkronisasi](docs/panduan/15-fitur-lokal-lan.md) | Host LAN + terminal local-first, terenkripsi AES-256-GCM, kode pasangan |
+| [Data & Ekspor](docs/panduan/15-fitur-lokal-lan.md) | Backup multi-tujuan, paket sync terenkripsi, impor Excel member/pemasok/satuan, CSV akuntansi |
 
 QRIS ditampilkan dari kode toko Anda; pembayaran dicek sendiri oleh kasir (belum ada payment gateway).
 
@@ -47,7 +52,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 **Persyaratan:** Windows 10/11 64-bit dan printer yang sudah terpasang di Windows. Scanner barcode USB (mode keyboard) disarankan.
 
-1. Unduh `HeePOS-Setup-1.6.3.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
+1. Unduh `HeePOS-Setup-1.7.0.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
 2. Buat akun **Pemilik**.
 3. Ikuti [langkah menyiapkan toko](docs/panduan/01-instalasi.md#menyiapkan-toko).
 
@@ -58,11 +63,11 @@ Semua gambar memakai data contoh (toko fiktif).
 > Installer belum ditandatangani secara digital. Bila muncul "Windows melindungi PC Anda", ikuti [panduan SmartScreen](docs/panduan/14-peringatan-smartscreen.md). Smart App Control yang aktif dapat memblokirnya sepenuhnya.
 
 > [!IMPORTANT]
-> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.6.3.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
+> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.7.0.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
 
 ## Status
 
-Rilis 1.6.3 (22 Desember 2026) memakai skema database 17. Validasi lokal, uji beban, CI, uji installer/upgrade/restore di Windows Sandbox, dan uji sumber update GitHub Releases lulus. Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Pengguna 1.6.0 harus memasang versi baru secara manual sekali; setelah itu pembaruan otomatis dapat diverifikasi. Peringatan SmartScreen/Smart App Control dijelaskan di panduan. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) belum dilakukan. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
+Rilis 1.7.0 (22 Desember 2026) memakai skema database 18 dan menambahkan fitur lokal lanjutan: sinkronisasi LAN local-first (host + terminal terenkripsi), voucher/gift card/tier member, stok multi-lokasi dan harga pemasok, peringatan serta markdown kedaluwarsa, hitung pecahan/tutup kas buta/serah terima shift, struk digital WhatsApp/email, backup multi-tujuan, paket sinkronisasi terenkripsi, impor Excel member/pemasok/satuan, dan ekspor CSV akuntansi. Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
 
 ## Untuk pengembang
 

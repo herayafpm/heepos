@@ -35,6 +35,9 @@
                     <Button Content="PDF X" Command="{Binding SavePdfXCommand}" Margin="0,0,6,6" />
                     <Button Content="Tutup Kas" Style="{StaticResource DangerButton}"
                             Command="{Binding CloseShiftCommand}" Margin="0,0,6,6" />
+                    <Button Content="Hitung Buta (Tutup)" Command="{Binding BlindCloseCommand}" Margin="0,0,6,6" />
+                    <Button Content="Serah Terima Shift" Command="{Binding HandoverCommand}" Margin="0,0,6,6" />
+                    <Button Content="Selisih per Operator" Command="{Binding OperatorReportCommand}" Margin="0,0,6,6" />
                 </WrapPanel>
             </Grid>
         </Border>

@@ -67,13 +67,32 @@ public sealed partial class SaleRepository
         if (sale.MemberId.HasValue && sale.LoyaltyPolicy is not null)
         {
             var rules = LoyaltyRules.Read(conn, tx);
-            if (rules != sale.LoyaltyPolicy || sale.PointsEarned != rules.Earn(sale.Total) ||
+            var tierPolicy = MemberTierRepository.Resolve(conn, tx, GetMemberSpend(conn, tx, sale.MemberId.Value));
+            var expectedPoints = checked(rules.Earn(sale.Total) * tierPolicy.PointMultiplier / 10);
+            if (rules != sale.LoyaltyPolicy || sale.PointsEarned != expectedPoints ||
                 sale.MemberDiscount != rules.Discount(sale.PointsRedeemed))
                 throw new InvalidOperationException("Aturan poin berubah. Muat ulang kasir dan periksa kembali penukaran poin.");
         }
-        sale.OperatorName = OperatorSession.Current?.Name ?? "Pemilik lokal";
-        sale.CreatedAt = DateTime.Now;
-        sale.Number = NextNumber(conn, tx, sale.CreatedAt);
+        sale.OperatorName = string.IsNullOrWhiteSpace(sale.OperatorName)
+            ? OperatorSession.Current?.Name ?? "Pemilik lokal" : sale.OperatorName;
+        if (sale.FromSync)
+        {
+            if (sale.CreatedAt == default) sale.CreatedAt = DateTime.Now;
+            if (string.IsNullOrWhiteSpace(sale.Number))
+                sale.Number = NextNumber(conn, tx, sale.CreatedAt);
+            else if (SaleNumberExists(conn, tx, sale.Number))
+            {
+                var suffix = "-" + (SyncRepository.DeviceId(conn, tx).Replace("-", "")[..Math.Min(6, SyncRepository.DeviceId(conn, tx).Replace("-", "").Length)]);
+                sale.Number += suffix;
+                if (SaleNumberExists(conn, tx, sale.Number)) sale.Number = NextNumber(conn, tx, sale.CreatedAt);
+            }
+            if (string.IsNullOrWhiteSpace(sale.SyncUuid)) sale.SyncUuid = SyncIds.NewUuid();
+        }
+        else
+        {
+            sale.CreatedAt = DateTime.Now;
+            sale.Number = NextNumber(conn, tx, sale.CreatedAt);
+        }
         sale.Status = "Completed";
         sale.CostTotal = sale.Items.Sum(i => i.UnitCost * i.Qty);
 
@@ -111,7 +130,7 @@ public sealed partial class SaleRepository
                 throw new InvalidOperationException($"Harga atau biaya \"{product.Name}\" berubah. Hapus barang lalu scan ulang sebelum membayar.");
             item.IsStockless = product.IsStockless;
             if (item.IsStockless) continue;
-            if (product.Stock < item.BaseQty)
+            if (!sale.FromSync && product.Stock < item.BaseQty)
                 throw new InvalidOperationException(
                     $"Stok \"{product.Name}\" tidak cukup. Tersedia {product.Stock:N0} {product.Unit}.");
 
@@ -125,13 +144,53 @@ public sealed partial class SaleRepository
                 update.ExecuteNonQuery();
             }
 
-            batchAllocations[item] = StockBatchLedger.Take(conn, tx, item.ProductId, item.BaseQty);
+            if (sale.FromSync && product.Stock < item.BaseQty)
+            {
+                // Penjualan offline terminal tetap dicatat; stok host dapat negatif sampai opname.
+                batchAllocations[item] = new List<BatchTake>();
+            }
+            else
+            {
+                batchAllocations[item] = StockBatchLedger.Take(conn, tx, item.ProductId, item.BaseQty);
+            }
 
             ProductRepository.InsertMovement(conn, item.ProductId, -item.BaseQty, "sale", sale.Number,
                 product.CostPrice, "", tx);
         }
 
         sale.PaymentDetail = string.Join(" + ", sale.Payments.Select(p => $"{p.Method} {p.Amount:N0} {p.Detail}"));
+        sale.GiftCardAmount = sale.Payments.Where(p => p.Method == "Gift Card").Sum(p => p.Amount);
+        if (sale.GiftCardAmount > 0 && string.IsNullOrWhiteSpace(sale.GiftCardCode))
+            throw new InvalidOperationException("Kode gift card wajib diisi untuk pembayaran Gift Card.");
+        if (sale.GiftCardAmount > 0 && sale.Payments.Count(p => p.Method == "Gift Card") > 1)
+            throw new InvalidOperationException("Pembayaran Gift Card hanya satu baris.");
+
+        if (sale.VoucherCode.Length > 0)
+        {
+            var afterTier = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount - sale.TierDiscount);
+            var quote = VoucherRepository.Quote(conn, tx, sale.VoucherCode, afterTier, sale.MemberId, sale.CreatedAt.Date)
+                ?? throw new InvalidOperationException("Voucher tidak memberikan potongan untuk transaksi ini.");
+            if (quote.Discount != sale.VoucherDiscount)
+                throw new InvalidOperationException("Nilai voucher berubah. Muat ulang keranjang sebelum membayar.");
+        }
+        else if (sale.VoucherDiscount != 0)
+        {
+            throw new InvalidOperationException("Kode voucher wajib diisi untuk potongan voucher.");
+        }
+
+        if (sale.MemberId.HasValue)
+        {
+            var afterDiscount = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount);
+            var tier = MemberTierRepository.Resolve(conn, tx, GetMemberSpend(conn, tx, sale.MemberId.Value));
+            var expectedTier = Money.Round(afterDiscount * (decimal)tier.DiscountPercent / 100m);
+            if (expectedTier != sale.TierDiscount)
+                throw new InvalidOperationException("Diskon tier member berubah. Muat ulang keranjang sebelum membayar.");
+        }
+        else if (sale.TierDiscount != 0)
+        {
+            throw new InvalidOperationException("Diskon tier hanya berlaku untuk member.");
+        }
+        if (string.IsNullOrWhiteSpace(sale.SyncUuid)) sale.SyncUuid = SyncIds.NewUuid();
 
         using (var cmd = conn.CreateCommand())
         {
@@ -140,12 +199,20 @@ public sealed partial class SaleRepository
                 INSERT INTO sales(number, created_at, subtotal, item_discount_total, transaction_discount,
                     member_discount, discount_label, tax_rate, tax_included, tax_amount, total,
                     paid_amount, change_amount, payment_method, payment_detail, cost_total, status,
-                    note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name, rounding)
+                    note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name, rounding,
+                    voucher_code, voucher_discount, gift_card_amount, gift_card_code, tier_discount, sync_uuid)
                 VALUES($number, $created, $subtotal, $itemDiscount, $trxDiscount, $memberDiscount,
                     $discountLabel, $taxRate, $taxIncluded, $taxAmount, $total, $paid, $change,
                     $method, $detail, $cost, 'Completed', $note, $member, $memberName,
-                    $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName, $rounding)
+                    $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName, $rounding,
+                    $voucherCode, $voucherDiscount, $giftCardAmount, $giftCardCode, $tierDiscount, $syncUuid)
                 """;
+            cmd.AddParam("$voucherCode", sale.VoucherCode.Trim());
+            cmd.AddParam("$voucherDiscount", sale.VoucherDiscount);
+            cmd.AddParam("$giftCardAmount", sale.GiftCardAmount);
+            cmd.AddParam("$giftCardCode", sale.GiftCardAmount > 0 ? (sale.GiftCardCode ?? "").Trim().ToUpperInvariant() : "");
+            cmd.AddParam("$tierDiscount", sale.TierDiscount);
+            cmd.AddParam("$syncUuid", sale.SyncUuid);
             cmd.AddParam("$operatorId", OperatorSession.Current?.Id);
             cmd.AddParam("$operatorName", OperatorSession.Current?.Name ?? "Pemilik lokal");
             cmd.AddParam("$rounding", sale.Rounding);
@@ -175,6 +242,24 @@ public sealed partial class SaleRepository
         }
 
         var saleId = LastId(conn, tx);
+        if (sale.VoucherCode.Length > 0 && sale.VoucherDiscount > 0)
+        {
+            var afterTier = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount - sale.TierDiscount);
+            var quote = VoucherRepository.Quote(conn, tx, sale.VoucherCode, afterTier, sale.MemberId, sale.CreatedAt.Date)
+                ?? throw new InvalidOperationException("Voucher tidak dapat dipakai.");
+            VoucherRepository.Redeem(conn, tx, quote, saleId, sale.MemberId);
+        }
+        if (sale.GiftCardAmount > 0)
+        {
+            var giftCardCode = (sale.GiftCardCode ?? "").Trim().ToUpperInvariant();
+            var balance = GiftCardRepository.Redeem(conn, tx, giftCardCode, saleId, sale.GiftCardAmount);
+            using var noteCmd = conn.CreateCommand();
+            noteCmd.Transaction = tx;
+            noteCmd.CommandText = "UPDATE sales SET note=$note WHERE id=$id";
+            noteCmd.AddParam("$note", string.IsNullOrWhiteSpace(sale.Note) ? $"Gift card {giftCardCode} sisa {balance:N0}" : sale.Note);
+            noteCmd.AddParam("$id", saleId);
+            noteCmd.ExecuteNonQuery();
+        }
         var itemIds = new List<(SaleItem Item, long Id)>();
 
         foreach (var item in sale.Items)
@@ -244,6 +329,8 @@ public sealed partial class SaleRepository
         }
 
         AuditLog.Write(conn, tx, "sale.completed", $"{sale.Number}, total {sale.Total:N0}, {sale.PaymentMethod}");
+        SyncRepository.LogChange(conn, tx, "sale", sale.SyncUuid, "upsert",
+            new { number = sale.Number, total = sale.Total, created_at = Db.Iso(sale.CreatedAt), terminal = sale.FromSync });
         tx.Commit();
         AppLog.Info("sale", $"completed number={sale.Number} total={sale.Total} method={sale.PaymentMethod} items={sale.Items.Count} operator={sale.OperatorName}");
         sale.Id = saleId;

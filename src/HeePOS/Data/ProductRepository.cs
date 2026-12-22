@@ -167,15 +167,17 @@ public sealed partial class ProductRepository
             product.TrackExpiry = false;
         }
 
+        var syncUuid = SyncIds.NewUuid();
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         if (productId == 0)
         {
             cmd.CommandText = """
                 INSERT INTO products(barcode, scale_plu, name, category, unit, cost_price, sell_price, stock, min_stock,
-                    track_expiry, is_active, created_at, updated_at, is_favorite, is_stockless)
-                VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated, $favorite, $stockless)
+                    track_expiry, is_active, created_at, updated_at, is_favorite, is_stockless, sync_uuid)
+                VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, $active, $created, $updated, $favorite, $stockless, $uuid)
                 """;
+            cmd.AddParam("$uuid", syncUuid);
         }
         else
         {
@@ -219,6 +221,33 @@ public sealed partial class ProductRepository
                 InsertMovement(conn, productId, product.Stock, "opening", "", product.CostPrice, "Stok awal", tx);
             StockBatchLedger.Add(conn, tx, productId, product.Stock, product.CostPrice);
         }
+        else
+        {
+            using var uuidCmd = conn.CreateCommand();
+            uuidCmd.Transaction = tx;
+            uuidCmd.CommandText = "SELECT sync_uuid FROM products WHERE id=$id";
+            uuidCmd.AddParam("$id", productId);
+            syncUuid = uuidCmd.ExecuteScalar() as string ?? "";
+        }
+
+        using (var locationStock = conn.CreateCommand())
+        {
+            locationStock.Transaction = tx;
+            locationStock.CommandText = """
+                UPDATE product_stock SET min_stock=$min, stock=$stock, updated_at=$updated
+                WHERE product_id=$id AND location_id=(SELECT id FROM stock_locations WHERE is_default=1)
+                """;
+            locationStock.AddParam("$min", product.MinStock);
+            locationStock.AddParam("$stock", isNew ? product.Stock : 0);
+            locationStock.AddParam("$updated", Db.Iso(DateTime.Now));
+            locationStock.AddParam("$id", productId);
+            if (!isNew)
+            {
+                locationStock.CommandText = "UPDATE product_stock SET min_stock=$min, updated_at=$updated WHERE product_id=$id AND location_id=(SELECT id FROM stock_locations WHERE is_default=1)";
+                locationStock.Parameters.RemoveAt("$stock");
+            }
+            locationStock.ExecuteNonQuery();
+        }
 
         using (var category = conn.CreateCommand())
         {
@@ -230,6 +259,8 @@ public sealed partial class ProductRepository
         }
         AuditLog.Write(conn, tx, isNew ? "product.add" : "product.update",
             $"{product.Name.Trim()} ({product.Barcode.Trim()}), harga jual {product.SellPrice:N0}");
+        SyncRepository.LogChange(conn, tx, "product", syncUuid, "upsert",
+            new { barcode = product.Barcode.Trim(), name = product.Name.Trim(), sell_price = product.SellPrice });
         tx.Commit();
         product.Id = productId;
 
@@ -255,9 +286,10 @@ public sealed partial class ProductRepository
         insert.Transaction = tx;
         insert.CommandText = """
             INSERT INTO products(barcode, scale_plu, name, category, unit, cost_price, sell_price, stock, min_stock,
-                track_expiry, is_active, created_at, updated_at)
-            VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, 1, $created, $updated)
+                track_expiry, is_active, created_at, updated_at, sync_uuid)
+            VALUES($barcode, $scalePlu, $name, $category, $unit, $cost, $sell, $stock, $min, $track, 1, $created, $updated, $uuid)
             """;
+        var iUuid = insert.Parameters.Add("$uuid", SqliteType.Text);
         var iBarcode = insert.Parameters.Add("$barcode", SqliteType.Text);
         var iScalePlu = insert.Parameters.Add("$scalePlu", SqliteType.Text);
         var iName = insert.Parameters.Add("$name", SqliteType.Text);
@@ -336,6 +368,7 @@ public sealed partial class ProductRepository
                 iTrack.Value = track;
                 iCreated.Value = now;
                 iUpdated.Value = now;
+                iUuid.Value = SyncIds.NewUuid();
                 insert.ExecuteNonQuery();
 
                 var insertedId = Convert.ToInt64(lastId.ExecuteScalar() ?? 0L);

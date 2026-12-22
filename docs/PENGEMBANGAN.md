@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.6.3**, skema data **17**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.7.0**, skema data **18**.
 
 ## Menyiapkan
 
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.6.3.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.7.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -85,9 +85,20 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.6.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
+
+## Fitur lokal & sinkronisasi LAN (1.7.0 / skema 18)
+
+- Migrasi 18 (`src/HeePOS/Data/Db.Local.cs`) menambah `sync_devices`, `sync_change_log`, `sync_tombstones`, `sync_outbox`, `sync_inbox`, `sync_paired_devices`; kolom `sync_uuid` pada produk/member/pemasok/PO/penjualan/shift; tabel voucher, voucher_redemptions, member_tiers, gift_cards, gift_card_transactions; stock_locations, product_stock, stock_transfers; supplier_products; markdown_rules; cash_denominations, cash_counts; kolom tambahan penjualan (voucher, gift card, tier) dan shift (closed_by, handover); serta trigger sinkronisasi stok lokasi utama dan outbox penjualan terminal.
+- `VoucherRepository`, `GiftCardRepository`, `MemberTierRepository` dipakai di checkout kasir (`CashierViewModel`) dan divalidasi ulang di `SaleRepository`; void/retur mengembalikan saldo gift card.
+- `StockLocationRepository` menangani transfer stok atomik; `SupplierProductRepository` menyimpan pemetaan pemasok dan menerima update harga terakhir dari penerimaan PO.
+- `ExpiryMarkdownService` membuat aturan harga sementara per batch (`price_rules.source_key = expiry:<batchId>`) berdasarkan `markdown_rules`; dijalankan manual dan otomatis saat aplikasi dibuka.
+- `CashCountService` menangani hitung pecahan, tutup kas buta, serah terima shift, dan laporan selisih per operator.
+- `DigitalReceiptService` menyimpan PDF lokal dan membuat tautan `wa.me`/`mailto`; `LocalDataExchangeService` menyediakan impor Excel member/pemasok/satuan dan ekspor 5 CSV akuntansi.
+- `BackupDestinationsService` menyalin backup terenkripsi ke beberapa folder USB/network dengan verifikasi SHA-256; `SyncPackageService` mengekspor/mengimpor paket `.heeposync` terenkripsi.
+- Sinkronisasi LAN: `LanHostServer` (TCP + bingkai AES-256-GCM, token perangkat) dan `LanSyncService` (outbox penjualan, pull katalog, penerapan penjualan idempoten berdasarkan `sync_uuid`). `SyncRuntime` menjalankan host atau polling terminal tiap 3 detik dari `MainViewModel`. Pengaturan: `sync.mode`, `sync.device_name`, `sync.host_port`, `sync.pair_code`, `sync.host_address`, `sync.auto_sync`. Detail batasan di [panduan 15](panduan/15-fitur-lokal-lan.md).
 
 ## Paket pembaruan
 
@@ -95,8 +106,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.6.3",
-  "file": "HeePOS-Setup-1.6.3.exe",
+  "version": "1.7.0",
+  "file": "HeePOS-Setup-1.7.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
@@ -136,7 +147,7 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 
 ## Status
 
-Belum dikerjakan: sertifikat code signing produksi, versi LAN/multi-outlet/cloud, payment gateway otomatis.
+Belum dikerjakan: sertifikat code signing produksi, multi-outlet/cloud, dashboard mobile, payment gateway otomatis, dan TLS bersertifikat untuk LAN. Sinkronisasi LAN tahap ini mencakup penjualan dan katalog master; uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
 
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

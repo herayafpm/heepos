@@ -1,0 +1,275 @@
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using HeePOS.Data;
+using HeePOS.Infrastructure;
+
+namespace HeePOS.Services;
+
+/// <summary>
+/// Server LAN lokal (TCP + AES-256-GCM) untuk mode Host. Menerima penjualan terminal,
+/// mengembalikan katalog terbaru dan perubahan sejak urutan terakhir.
+/// </summary>
+public sealed class LanHostServer : IDisposable
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private TcpListener? _listener;
+    private CancellationTokenSource? _cts;
+    private Task? _loop;
+    private string _pairCode = "";
+    private string _hostDeviceId = "";
+    private string _hostName = "";
+
+    public int Port { get; private set; }
+    public bool IsRunning => _listener is not null;
+    public string LastError { get; private set; } = "";
+    public event Action<string>? StatusChanged;
+
+    public void Start(SettingsRepository settings, int? port = null)
+    {
+        if (IsRunning) Stop();
+        var listenPort = port ?? settings.SyncHostPort;
+        _pairCode = LanSyncService.EnsurePairCode(settings);
+        _hostName = string.IsNullOrWhiteSpace(settings.SyncDeviceName) ? Environment.MachineName : settings.SyncDeviceName;
+        _hostDeviceId = new SyncRepository().EnsureDevice("host", _hostName).Id;
+        try
+        {
+            _cts = new CancellationTokenSource();
+            _listener = new TcpListener(IPAddress.Any, listenPort);
+            _listener.Start();
+            Port = listenPort;
+            LastError = "";
+            _loop = Task.Run(() => AcceptLoopAsync(_listener, _cts.Token));
+            StatusChanged?.Invoke($"Host LAN aktif di port {listenPort}.");
+            AppLog.Info("lan", $"Host LAN aktif port={listenPort}");
+        }
+        catch (SocketException ex)
+        {
+            LastError = $"Port {listenPort} tidak dapat dibuka: {ex.Message}. Periksa port atau firewall.";
+            _listener = null;
+            _cts?.Dispose();
+            _cts = null;
+            throw new InvalidOperationException(LastError, ex);
+        }
+    }
+
+    public void Stop()
+    {
+        try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _listener?.Stop(); } catch (SocketException) { }
+        _listener = null;
+        _cts?.Dispose();
+        _cts = null;
+        _loop = null;
+        StatusChanged?.Invoke("Host LAN berhenti.");
+        AppLog.Info("lan", "Host LAN berhenti");
+    }
+
+    public void Dispose() => Stop();
+
+    private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellation)
+    {
+        while (!cancellation.IsCancellationRequested)
+        {
+            try
+            {
+                var client = await listener.AcceptTcpClientAsync(cancellation);
+                _ = Task.Run(() => HandleClientAsync(client, cancellation));
+            }
+            catch (OperationCanceledException) { break; }
+            catch (ObjectDisposedException) { break; }
+            catch (SocketException ex)
+            {
+                if (cancellation.IsCancellationRequested) break;
+                LastError = ex.Message;
+                AppLog.Warning("lan", "Accept LAN gagal: " + ex.Message);
+            }
+        }
+    }
+
+    private async Task HandleClientAsync(TcpClient client, CancellationToken cancellation)
+    {
+        using (client)
+        {
+            try
+            {
+                client.NoDelay = true;
+                using var stream = client.GetStream();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                var key = LanCrypto.DeriveKey(_pairCode);
+                while (!timeout.IsCancellationRequested)
+                {
+                    string json;
+                    try { json = await LanCrypto.ReceiveAsync(stream, key, timeout.Token); }
+                    catch (EndOfStreamException) { break; }
+                    var request = JsonSerializer.Deserialize<LanRequest>(json, JsonOptions);
+                    if (request is null) break;
+                    var response = Process(request);
+                    var reply = JsonSerializer.Serialize(response);
+                    await LanCrypto.SendAsync(stream, reply, key, timeout.Token);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (IOException) { }
+            catch (InvalidDataException ex)
+            {
+                AppLog.Warning("lan", "Pesan LAN ditolak: " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("lan", "Permintaan LAN gagal diproses", ex);
+            }
+        }
+    }
+
+    private LanResponse Process(LanRequest request)
+    {
+        var response = new LanResponse { HostDeviceId = _hostDeviceId, HostName = _hostName };
+        try
+        {
+            if (request.Type == "ping")
+            {
+                response.Ok = true;
+                response.LastSeq = SyncRepositorySnapshotSeq();
+                return response;
+            }
+            if (!string.Equals(request.Type, "sync", StringComparison.OrdinalIgnoreCase))
+            {
+                response.Error = "Jenis permintaan LAN tidak dikenal.";
+                return response;
+            }
+            if (string.IsNullOrWhiteSpace(request.DeviceId))
+            {
+                response.Error = "Identitas perangkat terminal kosong.";
+                return response;
+            }
+            if (!Authorize(request, response)) return response;
+
+            var errors = new List<string>();
+            var accepted = new List<string>();
+            foreach (var sale in request.Sales)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var inserted = LanSyncService.ApplyRemoteSale(conn, tx, sale);
+                    tx.Commit();
+                    accepted.Add(sale.SyncUuid);
+                    if (inserted)
+                    {
+                        using var mark = conn.CreateCommand();
+                        mark.CommandText = "UPDATE sync_outbox SET status='sent' WHERE entity='sale' AND entity_uuid=$u AND status='pending'";
+                        mark.AddParam("$u", sale.SyncUuid);
+                        mark.ExecuteNonQuery();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Penjualan {sale.Number} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Penjualan {sale.Number}: {ex.Message}");
+                }
+            }
+            response.AcceptedSaleUuids = accepted;
+            if (errors.Count > 0) response.Error = string.Join(" | ", errors);
+            response.Catalog = LanSyncService.BuildCatalog();
+            using (var conn = Db.Open())
+            {
+                response.LastSeq = LanSyncService.CurrentChangeSeq(conn);
+            }
+            var sync = new SyncRepository();
+            response.Changes = sync.GetChangesSince(request.SinceSeq, 500, request.DeviceId)
+                .Select(c => new LanChangeDto
+                {
+                    Seq = c.Seq, Entity = c.Entity, EntityUuid = c.EntityUuid, Operation = c.Operation,
+                    Payload = c.Payload, DeviceId = c.DeviceId, CreatedAt = c.CreatedAt
+                }).ToList();
+            response.Ok = true;
+            return response;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("lan", "Proses sinkronisasi LAN gagal", ex);
+            response.Ok = false;
+            response.Error = ex.Message;
+            return response;
+        }
+    }
+
+    private bool Authorize(LanRequest request, LanResponse response)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        var now = Db.Iso(DateTime.Now);
+        string? storedHash = null;
+        bool active = true;
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = "SELECT token_hash, active FROM sync_paired_devices WHERE id=$id";
+            find.AddParam("$id", request.DeviceId);
+            using var reader = find.ExecuteReader();
+            if (reader.Read()) { storedHash = reader.GetString(0); active = reader.GetInt64(1) != 0; }
+        }
+        string? tokenToReturn = null;
+        if (storedHash is null)
+        {
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+            tokenToReturn = token;
+            using var insert = conn.CreateCommand();
+            insert.Transaction = tx;
+            insert.CommandText = """
+                INSERT INTO sync_paired_devices(id,name,token_hash,paired_at,last_seen_at,active)
+                VALUES($id,$name,$hash,$now,$now,1)
+                """;
+            insert.AddParam("$id", request.DeviceId); insert.AddParam("$name", request.DeviceName ?? "");
+            insert.AddParam("$hash", Hash(token)); insert.AddParam("$now", now);
+            insert.ExecuteNonQuery();
+        }
+        else
+        {
+            if (!active) { response.Error = "Perangkat terminal dinonaktifkan di host."; return false; }
+            if (string.IsNullOrWhiteSpace(request.Token) || !ConstantTimeEquals(Hash(request.Token), storedHash))
+            {
+                response.Error = "Token perangkat tidak cocok. Hapus pasangan lama atau masukkan ulang kode host.";
+                return false;
+            }
+            using var update = conn.CreateCommand();
+            update.Transaction = tx;
+            update.CommandText = "UPDATE sync_paired_devices SET name=$name, last_seen_at=$now WHERE id=$id";
+            update.AddParam("$name", request.DeviceName ?? ""); update.AddParam("$now", now); update.AddParam("$id", request.DeviceId);
+            update.ExecuteNonQuery();
+        }
+        using (var device = conn.CreateCommand())
+        {
+            device.Transaction = tx;
+            device.CommandText = """
+                INSERT INTO sync_devices(id,name,role,last_seen_at,created_at)
+                VALUES($id,$name,'terminal',$now,$now)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name, role='terminal', last_seen_at=excluded.last_seen_at
+                """;
+            device.AddParam("$id", request.DeviceId); device.AddParam("$name", request.DeviceName ?? "");
+            device.AddParam("$now", now);
+            device.ExecuteNonQuery();
+        }
+        tx.Commit();
+        response.Token = tokenToReturn ?? "";
+        return true;
+    }
+
+    private static string Hash(string token)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private static bool ConstantTimeEquals(string left, string right)
+        => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));
+
+    private static long SyncRepositorySnapshotSeq()
+    {
+        using var conn = Db.Open();
+        return LanSyncService.CurrentChangeSeq(conn);
+    }
+}

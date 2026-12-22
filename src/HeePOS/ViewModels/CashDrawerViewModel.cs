@@ -10,6 +10,7 @@ namespace HeePOS.ViewModels;
 public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
 {
     private readonly CashDrawerRepository _cash;
+    private readonly CashCountService _counts = new();
     private readonly DialogService _dialogs;
     private CashShift? _currentShift;
     private CashShift? _selectedShift;
@@ -31,6 +32,9 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
         SavePdfZCommand = new RelayCommand(() => SaveShiftPdf(true), () => SelectedShift is { IsOpen: false });
         RefreshCommand = new RelayCommand(Refresh);
         OpenDrawerCommand = new RelayCommand(OpenDrawer, () => CurrentShift is not null && _dialogs.DrawerEnabled);
+        BlindCloseCommand = new RelayCommand(BlindClose, () => CurrentShift is not null);
+        HandoverCommand = new RelayCommand(Handover, () => CurrentShift is not null);
+        OperatorReportCommand = new RelayCommand(ShowOperatorReport);
 
         Refresh();
     }
@@ -80,6 +84,69 @@ public sealed class CashDrawerViewModel : ObservableObject, IRefreshable
     public RelayCommand CashOutCommand { get; }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand OpenDrawerCommand { get; }
+    public RelayCommand BlindCloseCommand { get; }
+    public RelayCommand HandoverCommand { get; }
+    public RelayCommand OperatorReportCommand { get; }
+
+    private void BlindClose()
+    {
+        if (CurrentShift is null) return;
+        var dialog = new CashCountDialog("Tutup Kas (Hitung Buta)",
+            "Hitung seluruh uang fisik di drawer per pecahan. Kas seharusnya baru dihitung sistem setelah Anda menyimpan; selisih tetap dicatat.",
+            blind: true, _counts.GetDenominations()) { Owner = AppWindows.Owner };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var closed = _counts.CloseBlind(CurrentShift.Id, dialog.Counts, dialog.Note);
+            Refresh();
+            _dialogs.Info($"Kas ditutup (hitung buta).\n\nKas fisik: {Money.Format(closed.ClosingCash ?? 0)}\n" +
+                $"Kas seharusnya: {Money.Format(closed.ExpectedCash ?? 0)}\nSelisih: {Money.Format(closed.Difference ?? 0)}", "Tutup Kas");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Tutup Kas"); }
+    }
+
+    private void Handover()
+    {
+        if (CurrentShift is null) return;
+        var dialog = new CashCountDialog("Serah Terima Shift",
+            "Hitung uang fisik di drawer. Shift lama ditutup, lalu shift baru dibuka untuk operator penerima dengan kas awal sebesar hasil hitungan.",
+            blind: true, _counts.GetDenominations(), askRecipient: true, recipientLabel: "Nama operator penerima") { Owner = AppWindows.Owner };
+        if (dialog.ShowDialog() != true) return;
+        if (dialog.Recipient.Length == 0) { _dialogs.Error("Nama operator penerima wajib diisi.", "Serah Terima Shift"); return; }
+        try
+        {
+            var next = _counts.Handover(CurrentShift.Id, dialog.Recipient, dialog.Counts, dialog.Note);
+            Refresh();
+            _dialogs.Info($"Serah terima selesai. Shift baru #{next.Id} dibuka untuk {next.OpenedBy} dengan kas awal {Money.Format(next.OpeningCash)}.", "Serah Terima Shift");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Serah Terima Shift"); }
+    }
+
+    private void ShowOperatorReport()
+    {
+        try
+        {
+            var to = DateTime.Today;
+            var from = to.AddDays(-30);
+            var rows = _counts.GetOperatorDiscrepancies(from, to);
+            var lines = new List<string>
+            {
+                $"Periode {from:dd/MM/yyyy} s/d {to:dd/MM/yyyy}", ""
+            };
+            if (rows.Count == 0) lines.Add("Belum ada shift tertutup pada periode ini.");
+            foreach (var row in rows)
+            {
+                lines.Add($"{row.OperatorName}");
+                lines.Add($"  Shift: {row.Shifts} | Selisih total: {Money.Format(row.TotalDifference)}");
+                lines.Add($"  Kurang: {row.ShortShifts} shift | Lebih: {row.OverShifts} shift");
+                lines.Add($"  Penjualan: {Money.Format(row.TotalSales)} | Tunai: {Money.Format(row.CashSales)}");
+                lines.Add("");
+            }
+            new TextReportWindow("Selisih Kas per Operator", string.Join("\n", lines),
+                () => _dialogs.PrintReport("Selisih Kas per Operator", string.Join("\n", lines))) { Owner = AppWindows.Owner }.ShowDialog();
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message, "Selisih Kas"); }
+    }
 
     private void OpenDrawer()
     {

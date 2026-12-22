@@ -72,6 +72,15 @@ public sealed class Sale
     public long ItemDiscountTotal { get; set; }
     public long TransactionDiscount { get; set; }
     public long MemberDiscount { get; set; }
+    /// <summary>Diskon tier member berdasarkan total belanja.</summary>
+    public long TierDiscount { get; set; }
+    public string VoucherCode { get; set; } = "";
+    public long VoucherDiscount { get; set; }
+    public string GiftCardCode { get; set; } = "";
+    public long GiftCardAmount { get; set; }
+    public string SyncUuid { get; set; } = "";
+    /// <summary>Transaksi hasil sinkronisasi LAN: nomor dan waktu asal dipertahankan.</summary>
+    public bool FromSync { get; set; }
     /// <summary>Potongan pembulatan tunai; Total sudah dikurangi nilai ini.</summary>
     public long Rounding { get; set; }
     public string DiscountLabel { get; set; } = "";
@@ -334,6 +343,11 @@ public sealed class CashShift
     public long? Difference { get; set; }
     public string Note { get; set; } = "";
     public string Status { get; set; } = "Open";
+    public string ClosedBy { get; set; } = "";
+    public string HandoverFrom { get; set; } = "";
+    public string HandoverTo { get; set; } = "";
+    public DateTime? HandoverAt { get; set; }
+    public string HandoverNote { get; set; } = "";
 
     public bool IsOpen => Status == "Open";
     public string StatusLabel => IsOpen ? "Buka" : "Tutup";

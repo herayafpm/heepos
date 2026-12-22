@@ -39,6 +39,26 @@ public sealed partial class SaleRepository
         return (long)(cmd.ExecuteScalar() ?? 0L);
     }
 
+    private static bool SaleNumberExists(SqliteConnection conn, SqliteTransaction tx, string number)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COUNT(*) FROM sales WHERE number=$n";
+        cmd.AddParam("$n", number);
+        return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+    }
+
+    private static long GetMemberSpend(SqliteConnection conn, SqliteTransaction tx, long memberId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT total_spend FROM members WHERE id=$id";
+        cmd.AddParam("$id", memberId);
+        var value = cmd.ExecuteScalar();
+        if (value is null || value is DBNull) throw new InvalidOperationException("Member tidak ditemukan.");
+        return Convert.ToInt64(value);
+    }
+
     private static long KasbonPaid(SqliteConnection conn, SqliteTransaction tx, long saleId)
     {
         using var cmd = conn.CreateCommand();
@@ -90,7 +110,13 @@ public sealed partial class SaleRepository
         CostTotal = r.GetInt64(r.GetOrdinal("cost_total")),
         Status = r.GetString(r.GetOrdinal("status")),
         Note = r.GetString(r.GetOrdinal("note")),
-        Rounding = r.GetInt64(r.GetOrdinal("rounding"))
+        Rounding = r.GetInt64(r.GetOrdinal("rounding")),
+        VoucherCode = r.GetString(r.GetOrdinal("voucher_code")),
+        VoucherDiscount = r.GetInt64(r.GetOrdinal("voucher_discount")),
+        GiftCardAmount = r.GetInt64(r.GetOrdinal("gift_card_amount")),
+        GiftCardCode = r.GetString(r.GetOrdinal("gift_card_code")),
+        TierDiscount = r.GetInt64(r.GetOrdinal("tier_discount")),
+        SyncUuid = r.GetString(r.GetOrdinal("sync_uuid"))
     };
 
     private static SaleItem MapItem(SqliteDataReader r) => new()

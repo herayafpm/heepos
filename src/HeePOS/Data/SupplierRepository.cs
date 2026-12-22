@@ -70,14 +70,16 @@ public sealed class SupplierRepository
         }
 
         var now = Db.Iso(DateTime.Now);
+        var syncUuid = SyncIds.NewUuid();
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         if (isNew)
         {
             cmd.CommandText = """
-                INSERT INTO suppliers(name, phone, address, note, is_active, created_at, updated_at)
-                VALUES($name, $phone, $address, $note, 1, $now, $now)
+                INSERT INTO suppliers(name, phone, address, note, is_active, created_at, updated_at, sync_uuid)
+                VALUES($name, $phone, $address, $note, 1, $now, $now, $uuid)
                 """;
+            cmd.AddParam("$uuid", syncUuid);
         }
         else
         {
@@ -102,7 +104,17 @@ public sealed class SupplierRepository
             pendingId = Convert.ToInt64(idCmd.ExecuteScalar() ?? 0L);
         }
 
+        if (!isNew)
+        {
+            using var uuidCmd = conn.CreateCommand();
+            uuidCmd.Transaction = tx;
+            uuidCmd.CommandText = "SELECT sync_uuid FROM suppliers WHERE id=$id";
+            uuidCmd.AddParam("$id", pendingId);
+            syncUuid = uuidCmd.ExecuteScalar() as string ?? "";
+        }
         AuditLog.Write(conn, tx, isNew ? "supplier.add" : "supplier.update", supplier.Name.Trim());
+        SyncRepository.LogChange(conn, tx, "supplier", syncUuid, "upsert",
+            new { name = supplier.Name.Trim(), phone = supplier.Phone.Trim() });
         tx.Commit();
         supplier.Id = pendingId;
 

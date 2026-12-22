@@ -1,6 +1,19 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Rilis 1.6.3 / skema 17 diterbitkan 22 Desember 2026 (unsigned, manifest update bertanda tangan; [catatan rilis](docs/RELEASE-1.6.3.md)); rilis terakhir yang diterbitkan 1.6.3. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 22 Desember 2026. Versi 1.7.0 / skema 18 dalam pengembangan di branch `feature/1.7.0`; rilis terakhir yang diterbitkan 1.6.3 / skema 17 ([catatan rilis](docs/RELEASE-1.6.3.md)). Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.7.0 (fitur lokal lanjutan + sinkronisasi LAN)
+
+- [x] Fondasi sync: `sync_uuid`, device ID, change log, tombstone, outbox/inbox idempoten, backup multi-tujuan SHA-256, dan paket sync `.heeposync` terenkripsi.
+- [x] Host LAN + terminal local-first: TCP AES-256-GCM dengan kode pasangan/token, terminal menjual offline lalu push penjualan dan pull katalog setiap 3 detik, UI Sinkronisasi, status di sidebar.
+- [x] Voucher, gift card prabayar (top up, refund void/retur), tier member (diskon + pengali poin) di halaman Promo & Member dan checkout Kasir.
+- [x] Stok multi-lokasi (transfer atomik) dan pemetaan pemasok/harga beli di halaman Lokasi Stok; harga pemasok diperbarui dari penerimaan PO.
+- [x] Peringatan kedaluwarsa + markdown otomatis berbasis aturan H- di halaman Kedaluwarsa dan startup aplikasi.
+- [x] Kas: hitung pecahan, tutup kas buta, serah terima shift, laporan selisih per operator; struk digital PDF lokal + tautan WhatsApp/email di dialog pembayaran.
+- [x] Impor Excel member/pemasok/satuan produk dan ekspor 5 CSV akuntansi di halaman Data & Ekspor.
+- [x] Skema 18 (backup pra-migrasi otomatis), build Release 0 warning, 344 tes xUnit, 661 pemeriksaan smoke, dan 144 pemeriksaan matriks restore skema 2-18 lulus; dokumen/panduan versi 1.7.0 diperbarui.
+- [ ] Uji lapangan multi-PC LAN dengan firewall dan perangkat toko nyata; batasan sinkronisasi (hanya penjualan + katalog master) tercatat di panduan 15.
+- [ ] E2E sumber GitHub terhadap rilis publik nyata menunggu repositori dijadikan publik.
 
 ## Rilis 1.6.3 (sumber update GitHub Releases)
 

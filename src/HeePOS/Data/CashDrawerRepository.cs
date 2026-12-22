@@ -82,7 +82,7 @@ public sealed class CashDrawerRepository
         cmd.Transaction = tx;
         cmd.CommandText = """
             UPDATE cash_shifts SET status = 'Closed', closed_at = $now, closing_cash = $closing,
-                expected_cash = $expected, difference = $difference, note = $note
+                expected_cash = $expected, difference = $difference, note = $note, closed_by = $by
             WHERE id = $id AND status = 'Open'
             """;
         cmd.AddParam("$now", Db.Iso(DateTime.Now));
@@ -90,6 +90,7 @@ public sealed class CashDrawerRepository
         cmd.AddParam("$expected", expected);
         cmd.AddParam("$difference", closingCash - expected);
         cmd.AddParam("$note", note.Trim());
+        cmd.AddParam("$by", HeePOS.Services.OperatorSession.Current?.Name ?? "Pemilik lokal");
         cmd.AddParam("$id", shiftId);
         if (cmd.ExecuteNonQuery() == 0)
             throw new InvalidOperationException("Shift sudah ditutup.");
@@ -236,7 +237,12 @@ public sealed class CashDrawerRepository
         Difference = r.IsDBNull(r.GetOrdinal("difference"))
             ? null : r.GetInt64(r.GetOrdinal("difference")),
         Note = r.GetString(r.GetOrdinal("note")),
-        Status = r.GetString(r.GetOrdinal("status"))
+        Status = r.GetString(r.GetOrdinal("status")),
+        ClosedBy = r.GetString(r.GetOrdinal("closed_by")),
+        HandoverFrom = r.GetString(r.GetOrdinal("handover_from")),
+        HandoverTo = r.GetString(r.GetOrdinal("handover_to")),
+        HandoverAt = r.IsDBNull(r.GetOrdinal("handover_at")) ? null : Db.ParseDate(r.GetString(r.GetOrdinal("handover_at"))),
+        HandoverNote = r.GetString(r.GetOrdinal("handover_note"))
     };
 
     private static CashMovement MapMovement(SqliteDataReader r) => new()
