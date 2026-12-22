@@ -1,5 +1,9 @@
 # Riwayat Perubahan
 
+## [1.6.2] - 22 Desember 2026
+
+- Perawatan: rilis 1.6.2 menyediakan paket installer dengan `update.json`/`update.json.sig` bertanda tangan sebagai target pembaruan otomatis dari 1.6.1, serta menambahkan informasi upgrade manual 1.6.0 ke versi baru di README. Tidak ada perubahan skema database atau data.
+
 ## [1.6.1] - 22 Desember 2026
 
 - Pembaruan otomatis: pasangan kunci RSA-PSS baru (3072-bit) dibuat untuk menandatangani manifest `update.json`; public key baru tertanam di `src/HeePOS/Resources/update-public.pem` dan private key disimpan lokal di `tools/UpdateKey/update-key.private.pem` (tidak di-commit). Build dengan kunci tersebut menghasilkan `update.json`/`update.json.sig` dan verifikasi rilis default mewajibkan manifest bertanda tangan.
