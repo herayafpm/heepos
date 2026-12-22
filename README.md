@@ -3,7 +3,7 @@
 **Aplikasi kasir (POS) offline untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan di satu komputer, tanpa internet dan tanpa biaya server.
 
 [![Build and smoke tests](https://github.com/herayafpm/heepos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herayafpm/heepos/actions/workflows/ci.yml)
-![Versi 1.6.1](https://img.shields.io/badge/versi-1.6.1-7c3aed)
+![Versi 1.6.2](https://img.shields.io/badge/versi-1.6.2-7c3aed)
 ![Windows 10 dan 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078d4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
@@ -47,7 +47,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 **Persyaratan:** Windows 10/11 64-bit dan printer yang sudah terpasang di Windows. Scanner barcode USB (mode keyboard) disarankan.
 
-1. Unduh `HeePOS-Setup-1.6.1.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
+1. Unduh `HeePOS-Setup-1.6.2.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
 2. Buat akun **Pemilik**.
 3. Ikuti [langkah menyiapkan toko](docs/panduan/01-instalasi.md#menyiapkan-toko).
 
@@ -56,6 +56,9 @@ Semua gambar memakai data contoh (toko fiktif).
 
 > [!NOTE]
 > Installer belum ditandatangani secara digital. Bila muncul "Windows melindungi PC Anda", ikuti [panduan SmartScreen](docs/panduan/14-peringatan-smartscreen.md). Smart App Control yang aktif dapat memblokirnya sepenuhnya.
+
+> [!IMPORTANT]
+> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.6.2.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
 
 ## Status
 
