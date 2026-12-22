@@ -389,9 +389,21 @@ public sealed class BackupCryptoTests
 
         BackupCrypto.GetOrCreateRawKeySql();
         Assert.True(File.Exists(BackupCrypto.KeyPath));
+        var file = new FileInfo(BackupCrypto.KeyPath);
+
+        // Runner/Administrator dapat meninggalkan ACE eksplisit SYSTEM/Administrators;
+        // HardenExistingKey harus menghapus semuanya dan menyisakan pengguna aktif saja.
+        var seeded = file.GetAccessControl(AccessControlSections.Access);
+        seeded.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            FileSystemRights.FullControl, AccessControlType.Allow));
+        seeded.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            FileSystemRights.FullControl, AccessControlType.Allow));
+        file.SetAccessControl(seeded);
         Assert.True(BackupCrypto.HardenExistingKey());
 
-        var security = new FileInfo(BackupCrypto.KeyPath).GetAccessControl();
+        var security = file.GetAccessControl();
         Assert.True(security.AreAccessRulesProtected);
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier))
             .Cast<FileSystemAccessRule>()

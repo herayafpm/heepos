@@ -1,8 +1,9 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.IO;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
@@ -427,29 +428,19 @@ public static class BackupCrypto
         if (!OperatingSystem.IsWindows()) return false;
         try
         {
-            var user = $"{Environment.UserDomainName}\\{Environment.UserName}";
-            var start = new ProcessStartInfo("icacls")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            start.ArgumentList.Add(path);
-            start.ArgumentList.Add("/inheritance:r");
-            start.ArgumentList.Add("/grant:r");
-            start.ArgumentList.Add($"{user}:(R,W)");
-            using var process = Process.Start(start);
-            if (process is null || !process.WaitForExit(3000))
-            {
-                AppLog.Warning("security", "Izin ACL backup.key tidak dapat diperketat secara otomatis.");
-                return false;
-            }
-            if (process.ExitCode != 0)
-            {
-                AppLog.Warning("security", "Izin ACL backup.key tidak dapat diperketat secara otomatis.");
-                return false;
-            }
+            var user = WindowsIdentity.GetCurrent().User;
+            if (user is null) return false;
+
+            var file = new FileInfo(path);
+            var security = file.GetAccessControl(AccessControlSections.Access);
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            var existing = security.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .ToList();
+            foreach (var rule in existing) security.RemoveAccessRuleSpecific(rule);
+            security.AddAccessRule(new FileSystemAccessRule(
+                user, FileSystemRights.Read | FileSystemRights.Write, AccessControlType.Allow));
+            file.SetAccessControl(security);
             return true;
         }
         catch (Exception ex)
