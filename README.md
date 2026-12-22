@@ -59,7 +59,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 ## Status
 
-Kandidat rilis 1.6.0 (22 Desember 2026) memakai skema database 17. Validasi lokal, uji beban, build installer tanpa kunci privat, dan uji negatif verifikasi paket lulus; job CI `package`, uji installer/upgrade di VM bersih, perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata), dan installer bertanda tangan digital belum diuji. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
+Rilis 1.6.0 (22 Desember 2026) memakai skema database 17. Validasi lokal, uji beban, CI, serta uji installer/upgrade/restore di Windows Sandbox lulus. Installer diterbitkan **unsigned** tanpa manifest update bertanda tangan atas keputusan rilis; peringatan SmartScreen/Smart App Control dijelaskan di panduan. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) belum dilakukan. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
 
 ## Untuk pengembang
 

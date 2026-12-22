@@ -1,14 +1,14 @@
-# Kandidat Rilis HeePOS 1.6.0 / skema 17
+# Rilis HeePOS 1.6.0 / skema 17
 
-Tanggal kandidat: 22 Desember 2026.
+Tanggal rilis: 22 Desember 2026.
 
-Status: kandidat di branch `release/1.6.0` (PR #22, commit kode `48dbe28`); job CI `verify` dan `package` lulus. Tag `v1.6.0` dan rilis GitHub belum diterbitkan. Skema database naik dari 16 ke **17**; migrasi hanya menambah indeks katalog produk dan tidak mengubah data lama.
+Status: rilis 1.6.0 diterbitkan dari branch `main` (commit kode `09f8ba5`); tag `v1.6.0` dan GitHub Release diterbitkan. Rilis ini **unsigned** tanpa manifest update bertanda tangan atas keputusan pemilik. Skema database naik dari 16 ke **17**; migrasi hanya menambah indeks katalog produk dan tidak mengubah data lama.
 
 ## Paket
 
-- Installer `HeePOS-Setup-1.6.0.exe`, dibangun lokal dari commit bersih `48dbe28` dengan `build-installer.ps1` memakai Inno Setup 6.7.4 dan PowerShell 7.7.1. Authenticode: `NotSigned`.
-- Ukuran: 76.549.195 byte. SHA256: `bc72b6dd717a47604f9529f6d7e6e338e67568c19a0f6940f2fd195bf58ddbc6` (lihat `SHA256SUMS.txt`).
-- Versi aplikasi, helper restore, dan installer: 1.6.0.0. `ProductVersion` aplikasi dan helper: `1.6.0+48dbe28846d54a2864fff39b8a12d922ea3c7e60`.
+- Installer `HeePOS-Setup-1.6.0.exe`, dibangun dari commit bersih `09f8ba5` dengan `build-installer.ps1` memakai Inno Setup 6.7.4 dan PowerShell 7.7.1. Authenticode: `NotSigned`.
+- Ukuran: 76.533.877 byte. SHA256: `31e562b6806b14e5750f73756bad15bf1edda5e4fecbd935eac0c89b5424eca4` (lihat `SHA256SUMS.txt`).
+- Versi aplikasi, helper restore, dan installer: 1.6.0.0. `ProductVersion` aplikasi dan helper: `1.6.0+09f8ba5734d0a22d05dd60039df87334f8898d60`.
 - `tools/VerifyRelease.ps1 -AllowUnsignedManifest`: **19 pemeriksaan lulus**; laporan di `installer/output/verification-1.6.0.json`. Mode default verifikasi tetap menolak paket tanpa manifest bertanda tangan.
 - `tests/PackagingVerificationSelfTest.ps1`: **5 pemeriksaan negatif lulus** pada salinan sementara; folder `installer/output` tidak berubah.
 
@@ -37,16 +37,18 @@ Daftar lengkap ada di [CHANGELOG](../CHANGELOG.md).
 - Uji beban `--perf 10000 50000` lulus seluruh ambang: impor Excel 10.000 produk 3.259 ms, muat semua produk 90 ms, halaman katalog tengah 8 ms, produk terlaris 365 hari 939 ms, snapshot laporan 1.363 ms, ekspor Excel 168 ms, cari riwayat 257 ms, backup database besar 3.370 ms (batas 60.000 ms).
 - `tools/CheckVersionConsistency.ps1` lulus; `tools/CheckPowerShellScripts.ps1` lulus untuk 20 skrip di PowerShell 5.1 dan 7.7.1; `tests/VersioningSelfTest.ps1` lulus.
 - `tests/PackagingVerificationSelfTest.ps1` lulus: mode default menolak paket tanpa manifest, kontrol positif lolos dengan `-AllowUnsignedManifest`, serta manifest saja, signature saja, dan signature tidak valid tetap ditolak.
-- CI GitHub Actions untuk PR #22 (commit kode `48dbe28`): job `verify` lulus (322 xUnit, smoke, matriks restore skema 2–17) dan job `package` lulus (sintaks skrip, uji versi/bump, Inno Setup 6.7.4, build installer, verifikasi paket, uji negatif packaging).
+- CI GitHub Actions untuk PR #22 (merge commit `09f8ba5`): job `verify` lulus (322 xUnit, smoke, matriks restore skema 2–17) dan job `package` lulus (sintaks skrip, uji versi/bump, Inno Setup 6.7.4, build installer, verifikasi paket, uji negatif packaging).
 - Uji installer final di Windows Sandbox (Windows 11 NT 10.0.26100, akun standar non-admin `qa`, tanpa .NET di PATH): `tests/InstallerTest.ps1` **63/63 pemeriksaan lulus** — instalasi baru, penolakan backup terenkripsi tanpa kunci dan lima backup tidak valid, restore senyap skema 2–17 dengan `/RESTOREKEY` beserta cadangan `sebelum-restore-*`, restore invalid mempertahankan data/binary, uninstall mempertahankan data, upgrade binary 1.5.4 → 1.6.0, dan uninstall sesudah upgrade.
 - Uji wizard/UI upgrade 1.5.4 → 1.6.0 di Windows Sandbox dengan installer final (akun standar `qa`, PowerShell 5.1): **Advanced 118 PASS/1 NOTE/0 gagal**, **OpenApp 113 PASS/3 NOTE/0 gagal**, dan **Clean 94 PASS/1 NOTE/0 gagal**. Data toko dibuat lewat UI 1.5.4 lalu diverifikasi sesudah upgrade; Clean memindahkan data lama ke `HeePOS-cadangan-*` dan menampilkan pembuatan akun pemilik baru.
 - Uji restore lintas mesin Windows + wizard **Pulihkan Data** interaktif di dua sesi Windows Sandbox terpisah (data toko dibuat lewat UI 1.5.4: pemilik, 3 produk, member, kas terbuka, penjualan Tunai + QRIS; backup dibuat lewat tombol **Backup Sekarang** berformat `HEEPOS-BACKUP-1`, lalu dipulihkan dengan `backup.key` lewat wizard 1.6.0 di Sandbox target bersih): **52 PASS/1 NOTE/0 gagal** — halaman Restore Data → Backup Key → konfirmasi → instalasi/restore, login pemilik, produk/harga, member, kas, dan riwayat Tunai/QRIS utuh; bug urutan validasi yang ditemukan pada percobaan pertama sudah diperbaiki di `installer/HeePOS.iss`.
 - Setelah perubahan katalog asinkron, uji UI `Advanced` diulang dengan installer final `48dbe28`: **118 PASS/1 NOTE/0 gagal**.
 
-## Belum diuji
+## Keputusan rilis unsigned dan batasan
 
-- Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata).
-- Authenticode produksi, `update.json.sig`, dan uji pembaruan end-to-end bertanda tangan.
+- Pemilik memilih menerbitkan rilis 1.6.0 tanpa sertifikat Authenticode produksi. Installer, aplikasi, dan helper berstatus `NotSigned`; peringatan dan langkah SmartScreen/Smart App Control dijelaskan di [panduan SmartScreen](panduan/14-peringatan-smartscreen.md).
+- `update.json` dan `update.json.sig` tidak disertakan karena kunci privat update tidak tersedia; pembaruan otomatis dari paket rilis ini tidak dikonfigurasi. Upgrade manual dilakukan dengan menjalankan installer 1.6.0.
+- Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata) belum diuji.
+- Uji pembaruan end-to-end bertanda tangan tidak dilakukan.
 
 ## Pembaruan dari 1.5.4
 

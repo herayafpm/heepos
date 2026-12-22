@@ -1,8 +1,8 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan rilis](docs/RELEASE-1.6.0.md)); rilis terakhir yang diterbitkan 1.5.4. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md); daftar di bawah hanya berisi pekerjaan setelah 1.5.4.
+Status pekerjaan: 22 Desember 2026. Rilis 1.6.0 / skema 17 diterbitkan 22 Desember 2026 secara unsigned (keputusan pemilik, [catatan rilis](docs/RELEASE-1.6.0.md)); rilis terakhir yang diterbitkan 1.6.0. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md); daftar di bawah hanya berisi pekerjaan setelah 1.5.4.
 
-## Kandidat rilis 1.6.0 (skema 17)
+## Rilis 1.6.0 (skema 17)
 
 - [x] ACL `backup.key` diperketat secara deterministik saat kunci dibuat dan diterapkan ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi; hanya pengguna Windows aktif yang tersisa, pewarisan serta ACE eksplisit lain (termasuk `SYSTEM` dan `Administrators`) dihapus.
 - [x] Versi rilis bersumber tunggal dari `Directory.Build.props` (`HeePosVersion`); `AppInfo.Version` dihasilkan saat build dan skrip rilis membaca sumber yang sama.
@@ -20,8 +20,9 @@ Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan ri
 - [x] Bagian historis `plan.md` dipindahkan ke `docs/PLAN-ARCHIVE.md`; `docs/PENGEMBANGAN.md` dan `installer/README.md` diperbarui untuk alur bump/verifikasi baru.
 - [x] Uji installer dan wizard/UI upgrade 1.5.4 -> 1.6.0 di Windows Sandbox (akun standar non-admin `qa`, tanpa .NET di PATH): `InstallerTest.ps1` 63/63 lulus; wizard/UI Advanced 118 PASS/1 NOTE, OpenApp 113 PASS/3 NOTE, Clean 94 PASS/1 NOTE, semuanya 0 gagal. `Select-Nav` diuji ulang memakai `SelectionItemPattern`/`ScrollIntoView` agar tahan layar 1280x720.
 - [x] Perbaikan installer + uji restore lintas mesin interaktif: validasi backup dan konfirmasi dipindah ke halaman Backup Key setelah kunci dipilih; dua sesi Windows Sandbox terpisah (backup asli UI 1.5.4 via tombol Backup Sekarang + backup.key -> wizard Pulihkan Data 1.6.0 di Sandbox target bersih) lulus 52 PASS/1 NOTE/0 gagal, data produk/member/kas/riwayat terverifikasi lewat UI.
-- [ ] Sertifikat Authenticode produksi, uji perangkat fisik, dan uji update end-to-end tetap memerlukan lingkungan/aset eksternal.
-- [ ] Menerbitkan tag `v1.6.0` dan rilis GitHub beserta installer serta `SHA256SUMS.txt` setelah validasi eksternal di atas selesai.
+- [x] Keputusan pemilik (22 Desember 2026): rilis 1.6.0 diterbitkan unsigned tanpa Authenticode produksi dan tanpa `update.json`/`update.json.sig`; peringatan SmartScreen/SAC didokumentasikan dan upgrade 1.5.4 -> 1.6.0 dilakukan manual dengan installer.
+- [ ] Uji perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata) belum dijalankan.
+- [x] Tag `v1.6.0` dan rilis GitHub diterbitkan 22 Desember 2026 beserta `HeePOS-Setup-1.6.0.exe` serta `SHA256SUMS.txt`.
 
 ## Verifikasi lokal terakhir
 
@@ -30,5 +31,5 @@ Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan ri
 - Uji beban `--perf 10000 50000` lulus seluruh ambang (muat semua produk 90 ms, halaman katalog tengah 8 ms, produk terlaris 365 hari 939 ms, snapshot laporan 1.363 ms, backup database besar 3.370 ms).
 - `tools/CheckVersionConsistency.ps1`, `tools/CheckPowerShellScripts.ps1` (20 skrip, PowerShell 5.1 dan 7.7.1), dan `tests/VersioningSelfTest.ps1` lulus.
 - Build installer 1.6.0 tanpa kunci privat dengan Inno Setup 6.7.4 lulus 19 pemeriksaan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`; `tests/PackagingVerificationSelfTest.ps1` lulus 5 pemeriksaan negatif pada salinan sementara dan tidak mengubah `installer/output`.
-- Job CI `verify` dan `package` di GitHub Actions lulus untuk PR #22 (commit kode `48dbe28`); branch `release/1.6.0`. Installer kandidat final dibangun ulang dari commit bersih `48dbe28` (ukuran 76.549.195 byte, SHA256 `bc72b6dd717a47604f9529f6d7e6e338e67568c19a0f6940f2fd195bf58ddbc6`, `ProductVersion` `1.6.0+48dbe28...`).
+- Job CI `verify` dan `package` di GitHub Actions lulus untuk PR #22 (merge commit `09f8ba5`) dan rilis 1.6.0; branch `main`. Installer final dibangun dari commit bersih `09f8ba5` (ukuran 76.533.877 byte, SHA256 `31e562b6806b14e5750f73756bad15bf1edda5e4fecbd935eac0c89b5424eca4`, `ProductVersion` `1.6.0+09f8ba5...`), unsigned.
 - Windows Sandbox (Windows 11 NT 10.0.26100, akun standar non-admin `qa`, PowerShell 5.1, tanpa .NET di PATH): `InstallerTest.ps1` 63/63 lulus; wizard/UI upgrade 1.5.4 -> 1.6.0 Advanced 118 PASS/1 NOTE, OpenApp 113 PASS/3 NOTE, Clean 94 PASS/1 NOTE; restore lintas mesin + wizard Pulihkan Data interaktif 52 PASS/1 NOTE; semuanya 0 gagal. Setelah perubahan katalog asinkron, UI `Advanced` diulang dengan installer final `48dbe28`: 118 PASS/1 NOTE/0 gagal.

@@ -14,7 +14,9 @@
 - Pembatalan: `ProductRepository.GetAll`/`Search` dan `TextReportExcel.Write` menerima `CancellationToken`. Ekspor Excel dari jendela laporan teks kini berjalan di latar dengan progres dan tombol Batalkan, menulis ke berkas sementara, dan baru mengganti berkas tujuan setelah selesai sehingga pembatalan tidak merusak laporan lama.
 - Katalog: pemuatan halaman produk di `ProductsViewModel` kini berjalan di latar dengan `CancellationToken`; perubahan pencarian/paginasi membatalkan permintaan lama, hasil basi tidak menimpa halaman, tombol halaman dinonaktifkan selama memuat, dan refresh sesudah menyimpan produk menunggu pemuatan selesai.
 - Pengujian: `tests/PackagingVerificationSelfTest.ps1` menyalin installer ke folder sementara lalu memastikan mode default menolak paket tanpa manifest serta manifest saja, signature saja, atau signature tidak valid tetap ditolak meski memakai `-AllowUnsignedManifest`; folder `installer/output` tidak diubah.
-- Dokumentasi: riwayat rencana lama dipindahkan ke `docs/PLAN-ARCHIVE.md`, status `plan.md` diperbarui untuk kandidat rilis 1.6.0/skema 17, dan urutan `CHANGELOG.md` dirapikan.
+- Dokumentasi: riwayat rencana lama dipindahkan ke `docs/PLAN-ARCHIVE.md`, status `plan.md` diperbarui untuk rilis 1.6.0/skema 17, dan urutan `CHANGELOG.md` dirapikan.
+
+Catatan rilis: installer 1.6.0 diterbitkan tanpa tanda tangan Authenticode (`NotSigned`) dan tanpa `update.json`/`update.json.sig` karena sertifikat produksi dan kunci privat update tidak tersedia; peringatan SmartScreen/Smart App Control dijelaskan di panduan, dan upgrade 1.5.4 -> 1.6.0 dilakukan manual dengan installer.
 
 Skema database naik menjadi 17; migrasi hanya menambah indeks katalog produk dan tidak mengubah data lama.
 
