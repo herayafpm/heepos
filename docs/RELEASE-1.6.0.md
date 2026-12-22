@@ -36,12 +36,13 @@ Daftar lengkap ada di [CHANGELOG](../CHANGELOG.md).
 - `tools/CheckVersionConsistency.ps1` lulus; `tools/CheckPowerShellScripts.ps1` lulus untuk 20 skrip di PowerShell 5.1 dan 7.7.1; `tests/VersioningSelfTest.ps1` lulus.
 - `tests/PackagingVerificationSelfTest.ps1` lulus: mode default menolak paket tanpa manifest, kontrol positif lolos dengan `-AllowUnsignedManifest`, serta manifest saja, signature saja, dan signature tidak valid tetap ditolak.
 - CI GitHub Actions run `50971948729` pada commit `f368500`: job `verify` lulus (320 xUnit, smoke, matriks restore skema 2–17) dan job `package` lulus (sintaks skrip, uji versi/bump, Inno Setup 6.7.4, build installer, verifikasi paket, uji negatif packaging).
+- Uji installer di Windows Sandbox (Windows 11 NT 10.0.26100, akun standar non-admin `qa`, tanpa .NET di PATH): `tests/InstallerTest.ps1` **63/63 pemeriksaan lulus** — instalasi baru, penolakan backup terenkripsi tanpa kunci dan lima backup tidak valid, restore senyap skema 2–17 dengan `/RESTOREKEY` beserta cadangan `sebelum-restore-*`, restore invalid mempertahankan data/binary, uninstall mempertahankan data, upgrade binary 1.5.4 → 1.6.0, dan uninstall sesudah upgrade.
+- Uji wizard/UI upgrade 1.5.4 → 1.6.0 di Windows Sandbox (akun standar `qa`, PowerShell 5.1): **Advanced 118 PASS/1 NOTE/0 gagal**, **OpenApp 113 PASS/3 NOTE/0 gagal**, dan **Clean 94 PASS/1 NOTE/0 gagal**. Data toko dibuat lewat UI 1.5.4 lalu diverifikasi sesudah upgrade; Clean memindahkan data lama ke `HeePOS-cadangan-*` dan menampilkan pembuatan akun pemilik baru.
 
 ## Belum diuji
 
-- Instalasi baru, upgrade 1.5.4 → 1.6.0, dan uninstall pada VM/PC bersih (Windows Sandbox belum aktif di mesin ini; fitur `Containers-DisposableClientVM` nonaktif dan memerlukan hak admin + reboot untuk mengaktifkannya).
+- Restore lintas mesin Windows dengan data toko nyata dan jalur Pulihkan Data interaktif penuh dengan file backup `.db` (restore senyap skema 2–17 via installer di Sandbox sudah lulus dengan fixture sintetis).
 - Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata).
-- Restore lintas mesin Windows dan jalur Pulihkan Data interaktif penuh dengan file backup `.db`.
 - Authenticode produksi, `update.json.sig`, dan uji pembaruan end-to-end bertanda tangan.
 
 ## Pembaruan dari 1.5.4

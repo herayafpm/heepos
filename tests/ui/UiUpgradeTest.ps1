@@ -134,18 +134,35 @@ function Write-ChildDump {
 function Select-Nav {
     param($MainRoot, [string]$Title, [int]$TimeoutMs = 8000)
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
     do {
         $all = Get-UiaAll -Root $MainRoot -ControlType ([System.Windows.Automation.ControlType]::Text)
         foreach ($el in $all) {
             try {
                 if ($el.Current.Name -ne $Title) { continue }
                 $r = $el.Current.BoundingRectangle
-                if ($r.Left -ge 0 -and $r.Left -lt 215 -and $r.Width -gt 0 -and $r.Height -gt 0) {
-                    Click-ElementPhysical -Element $el
-                    Start-Sleep -Milliseconds 700
-                    Log "nav '$Title' klik di $([int]$r.Left),$([int]$r.Top)"
-                    return $true
+                if ($r.Left -lt 0 -or $r.Left -ge 215 -or $r.Width -le 0 -or $r.Height -le 0) { continue }
+                # Sidebar dapat terlipat pada layar 1280x720. Pilih ListBoxItem lewat
+                # SelectionItemPattern agar navigasi tidak bergantung pada klik koordinat.
+                $node = $el
+                $listItem = $null
+                for ($depth = 0; $depth -lt 5 -and $null -ne $node; $depth++) {
+                    if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) {
+                        $listItem = $node
+                        break
+                    }
+                    $node = $walker.GetParent($node)
                 }
+                if ($null -eq $listItem) { continue }
+                try {
+                    $sip = $listItem.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
+                    $sip.ScrollIntoView()
+                } catch { }
+                $sel = $listItem.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+                $sel.Select()
+                Start-Sleep -Milliseconds 700
+                Log "nav '$Title' dipilih selected=$($sel.Current.IsSelected)"
+                return $true
             } catch { }
         }
         Start-Sleep -Milliseconds 250

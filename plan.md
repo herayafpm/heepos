@@ -17,8 +17,8 @@ Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan ri
 - [x] Optimasi katalog data besar: skema 17 menambah indeks `ix_products_catalog` dan `ix_products_active_catalog`; `ProductRepository.GetAll` memisahkan jalur tanpa kata kunci, produk aktif/nonaktif, dan pencarian tanpa mengubah urutan, filter, atau paginasi.
 - [x] Pembatalan: `ProductRepository.GetAll`/`Search` dan `TextReportExcel.Write` menerima `CancellationToken`; ekspor Excel laporan teks memakai operasi latar dengan progres, tombol Batalkan, berkas staging, dan penggantian atomik sehingga laporan lama aman saat dibatalkan.
 - [x] Bagian historis `plan.md` dipindahkan ke `docs/PLAN-ARCHIVE.md`; `docs/PENGEMBANGAN.md` dan `installer/README.md` diperbarui untuk alur bump/verifikasi baru.
-- [ ] Sertifikat Authenticode produksi, uji perangkat fisik, restore lintas mesin Windows, dan uji update end-to-end tetap memerlukan lingkungan/aset eksternal.
-- [ ] Uji install/upgrade/uninstall pada VM bersih (Windows Sandbox belum aktif di mesin ini; `Containers-DisposableClientVM` nonaktif dan memerlukan hak admin + reboot) tetap memerlukan lingkungan eksternal.
+- [x] Uji installer dan wizard/UI upgrade 1.5.4 -> 1.6.0 di Windows Sandbox (akun standar non-admin `qa`, tanpa .NET di PATH): `InstallerTest.ps1` 63/63 lulus; wizard/UI Advanced 118 PASS/1 NOTE, OpenApp 113 PASS/3 NOTE, Clean 94 PASS/1 NOTE, semuanya 0 gagal. `Select-Nav` diuji ulang memakai `SelectionItemPattern`/`ScrollIntoView` agar tahan layar 1280x720.
+- [ ] Sertifikat Authenticode produksi, uji perangkat fisik, restore lintas mesin dengan data toko nyata/jalur Pulihkan Data interaktif, dan uji update end-to-end tetap memerlukan lingkungan/aset eksternal.
 - [ ] Menerbitkan tag `v1.6.0` dan rilis GitHub beserta installer serta `SHA256SUMS.txt` setelah validasi eksternal di atas selesai.
 
 ## Verifikasi lokal terakhir
@@ -29,3 +29,4 @@ Status pekerjaan: 22 Desember 2026. Kandidat rilis 1.6.0 / skema 17 ([catatan ri
 - `tools/CheckVersionConsistency.ps1`, `tools/CheckPowerShellScripts.ps1` (20 skrip, PowerShell 5.1 dan 7.7.1), dan `tests/VersioningSelfTest.ps1` lulus.
 - Build installer 1.6.0 tanpa kunci privat dengan Inno Setup 6.7.4 lulus 19 pemeriksaan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`; `tests/PackagingVerificationSelfTest.ps1` lulus 5 pemeriksaan negatif pada salinan sementara dan tidak mengubah `installer/output`.
 - Job CI `verify` dan `package` di GitHub Actions lulus untuk commit `f368500` (run `50971948729`); PR #22 pada branch `release/1.6.0`. Installer kandidat dibangun ulang dari commit bersih `f368500` (SHA256 `f8e5785801268d917f19760b1f96c0900e3e51cddfd08c3954677e7f942cbf72`).
+- Windows Sandbox (Windows 11 NT 10.0.26100, akun standar non-admin `qa`, PowerShell 5.1, tanpa .NET di PATH): `InstallerTest.ps1` 63/63 lulus; wizard/UI upgrade 1.5.4 -> 1.6.0 Advanced 118 PASS/1 NOTE, OpenApp 113 PASS/3 NOTE, Clean 94 PASS/1 NOTE, semuanya 0 gagal.
