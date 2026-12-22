@@ -5,7 +5,9 @@
 param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
     [string]$Mode = 'Advanced',
-    [string]$Tag = ''
+    [string]$Tag = '',
+    [string]$OldVersion = '1.5.3',
+    [string]$NewVersion = '1.5.4'
 )
 if (-not $Tag) { $Tag = $Mode }
 $ErrorActionPreference = 'Continue'
@@ -14,7 +16,7 @@ $log = Join-Path $share 'guest-ui-log.txt'
 function Log([string]$Message) {
     "$(Get-Date -Format o) $Message" | Add-Content -LiteralPath $script:log -Encoding UTF8
 }
-Log "begin mode=$Mode tag=$Tag user=$(whoami)"
+Log "begin mode=$Mode tag=$Tag versi=$OldVersion->$NewVersion user=$(whoami)"
 $exitCode = 'not-run'
 $failures = ''
 try {
@@ -24,7 +26,7 @@ try {
     $cred = New-Object System.Management.Automation.PSCredential('qa', $pw)
 
     New-Item -ItemType Directory -Force -Path 'C:\qa-work' | Out-Null
-    foreach ($name in @('UiTestLib.ps1', 'UiUpgradeTest.ps1', 'HeePOS-Setup-1.5.2.exe', 'HeePOS-Setup-1.5.3.exe')) {
+    foreach ($name in @('UiTestLib.ps1', 'UiUpgradeTest.ps1', "HeePOS-Setup-$OldVersion.exe", "HeePOS-Setup-$NewVersion.exe")) {
         Copy-Item -LiteralPath (Join-Path $share $name) -Destination (Join-Path 'C:\qa-work' $name) -Force
     }
     & icacls.exe 'C:\qa-work' /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q | Out-Null
@@ -33,7 +35,7 @@ try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     # Tanpa -WindowStyle Hidden: aplikasi WPF dan wizard butuh desktop interaktif.
     $p = Start-Process powershell.exe -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\qa-work' `
-        -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -File C:\qa-work\UiUpgradeTest.ps1 -Mode $Mode" `
+        -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -File C:\qa-work\UiUpgradeTest.ps1 -Mode $Mode -OldVersion $OldVersion -NewVersion $NewVersion" `
         -RedirectStandardOutput 'C:\qa-work\ui-out.txt' -RedirectStandardError 'C:\qa-work\ui-err.txt' -PassThru
     $finished = $p.WaitForExit(560000)
     $checksPath = 'C:\qa-work\hasil-ui\ui-checks.json'

@@ -106,18 +106,20 @@ upgrade interaktif dan data toko yang dibuat lewat UI (bukan fixture), pakai `te
 ```powershell
 powershell -NoProfile -File tests/ui/Start-UiSandbox.ps1 `
   -Mode Advanced `
-  -OldInstaller installer/output/HeePOS-Setup-1.5.2.exe `
-  -NewInstaller installer/output/HeePOS-Setup-1.5.3.exe `
+  -OldInstaller installer/output/HeePOS-Setup-1.5.3.exe `
+  -NewInstaller installer/output/HeePOS-Setup-1.5.4.exe `
   -OutputDirectory tests/ui/hasil
 ```
 
-- `-Mode Advanced`: data dibuat lewat UI 1.5.2 (pemilik, 3 produk, member, kas, penjualan
-  Tunai + QRIS), aplikasi ditutup, wizard 1.5.3 memilih opsi Advanced dan menelusuri
-  seluruh halaman tanpa mengisi restore/key/clean; data harus tetap utuh di 1.5.3.
-- `-Mode OpenApp`: aplikasi 1.5.2 dibiarkan terbuka; wizard harus menampilkan halaman
+- `-Mode Advanced`: data dibuat lewat UI versi lama (pemilik, 3 produk, member, kas, penjualan
+  Tunai + QRIS), aplikasi ditutup, wizard versi baru memilih opsi Advanced dan menelusuri
+  seluruh halaman tanpa mengisi restore/key/clean; data harus tetap utuh di versi baru.
+- `-Mode OpenApp`: aplikasi versi lama dibiarkan terbuka; wizard harus menampilkan halaman
   "Preparing to Install", menutup aplikasi, lalu menyelesaikan upgrade tanpa kehilangan data.
 - `-Mode Clean`: opsi Advanced + "Start with clean data" dicentang; data lama harus pindah
-  ke `%LOCALAPPDATA%\HeePOS-cadangan-<tanggal>` dan 1.5.3 meminta pembuatan akun pemilik baru.
+  ke `%LOCALAPPDATA%\HeePOS-cadangan-<tanggal>` dan versi baru meminta pembuatan akun pemilik baru.
+
+Versi lama/baru dibaca dari FileVersion installer yang diberikan.
 
 `Start-UiSandbox.ps1` menyalin `UiTestLib.ps1`, `UiUpgradeTest.ps1`, `RunUiTest.ps1`, dan
 kedua installer ke folder share sementara, menulis konfigurasi `.wsb` dengan LogonCommand

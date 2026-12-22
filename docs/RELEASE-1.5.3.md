@@ -36,7 +36,7 @@ Checklist validasi: [RELEASE-CHECKLIST-1.5.3.md](RELEASE-CHECKLIST-1.5.3.md).
 
 ## Diketahui
 
-- Pada jalur **Clean Data** di wizard upgrade, halaman "Ready to Update" masih menampilkan teks "Your store data is kept." meski data lama akan dipindahkan ke folder `HeePOS-cadangan-*`. Prosesnya sendiri sudah benar; teks akan diperbaiki di build berikutnya.
+- Pada jalur **Clean Data** di wizard upgrade, halaman "Ready to Update" masih menampilkan teks "Your store data is kept." meski data lama akan dipindahkan ke folder `HeePOS-cadangan-*`. Prosesnya sendiri sudah benar; teks sudah diperbaiki di [1.5.4](RELEASE-1.5.4.md).
 
 ## Pembaruan dari 1.5.2
 
