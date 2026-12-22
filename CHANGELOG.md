@@ -3,6 +3,7 @@
 ## [1.6.3] - 22 Desember 2026
 
 - Pembaruan otomatis: sumber update **GitHub Releases** ditambahkan di Pengaturan → Tentang. Aplikasi memeriksa `releases/latest/download/update.json` dan `update.json.sig` dari repositori publik (bawaan `herayafpm/heepos`), memverifikasi tanda tangan RSA-PSS dengan public key tertanam, lalu mengunduh installer ke folder sementara dengan progress dan pembatalan sebelum verifikasi SHA256 dan pemasangan. Mode folder lokal/USB/network share tetap didukung; instalasi lama yang sudah memakai folder tetap memakai folder, instalasi baru default ke GitHub.
+- Pengujian: 9 tes xUnit sumber GitHub dengan handler HTTP stub (manifest bertanda tangan, unduh & verifikasi SHA256, kunci salah, error HTTP/404, batas ukuran, checksum salah, pembatalan, repositori dari pengaturan) dan 3 pemeriksaan smoke persistensi pengaturan; pengujian terhadap rilis publik GitHub nyata menunggu repositori dijadikan publik.
 - Dokumentasi: panduan pembaruan menjelaskan sumber GitHub Releases dan upgrade manual 1.6.0; README dan panduan pengembang diperbarui.
 
 ## [1.6.2] - 22 Desember 2026

@@ -1,6 +1,16 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Rilis 1.6.2 / skema 17 diterbitkan 22 Desember 2026 (unsigned, manifest update bertanda tangan; [catatan rilis](docs/RELEASE-1.6.2.md)); rilis terakhir yang diterbitkan 1.6.2. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 22 Desember 2026. Rilis 1.6.3 / skema 17 diterbitkan 22 Desember 2026 (unsigned, manifest update bertanda tangan; [catatan rilis](docs/RELEASE-1.6.3.md)); rilis terakhir yang diterbitkan 1.6.3. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.6.3 (sumber update GitHub Releases)
+
+- [x] `UpdateService` mendukung sumber GitHub Releases (`releases/latest/download/update.json` + `.sig`, RSA-PSS dengan public key tertanam, unduh installer dengan progress/cancel/batas ukuran, verifikasi SHA256, cleanup folder sementara).
+- [x] Mode folder lokal/USB/network tetap didukung; pengaturan `update.mode` (default GitHub untuk instalasi baru, folder dipertahankan untuk instalasi lama yang sudah punya folder) dan `update.github_repo` (default `herayafpm/heepos`).
+- [x] UI **Pengaturan → Tentang** menambahkan opsi GitHub, field repositori, dan pesan pemeriksaan/unduh; auto-check aplikasi mendukung kedua sumber.
+- [x] Tes: 9 tes xUnit GitHub (handler HTTP stub) dan 3 pemeriksaan smoke persistensi pengaturan; build Release 0 warning, 331 xUnit, 640 smoke lulus.
+- [x] Installer 1.6.3 final: 22 pemeriksaan verifikasi lulus (`Manifest: bertanda tangan`, `Authenticode: NotSigned`), CI PR #25 lulus; ukuran 76.547.725 byte, SHA256 `9e4f8ff8361a6c055d8473c980e3afb617e16f0e3184e6d9266ac6a56e4fcee4`, `ProductVersion` `1.6.3+b19e734...`.
+- [ ] E2E sumber GitHub terhadap rilis publik nyata menunggu repositori dijadikan publik.
+- [ ] Uji perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata) belum dilakukan.
 
 ## Rilis 1.6.2 (update otomatis UI)
 
