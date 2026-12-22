@@ -1,5 +1,10 @@
 # Riwayat Perubahan
 
+## [1.6.1] - 22 Desember 2026
+
+- Pembaruan otomatis: pasangan kunci RSA-PSS baru (3072-bit) dibuat untuk menandatangani manifest `update.json`; public key baru tertanam di `src/HeePOS/Resources/update-public.pem` dan private key disimpan lokal di `tools/UpdateKey/update-key.private.pem` (tidak di-commit). Build dengan kunci tersebut menghasilkan `update.json`/`update.json.sig` dan verifikasi rilis default mewajibkan manifest bertanda tangan.
+- Upgrade dari 1.6.0 ke 1.6.1 dilakukan manual sekali dengan installer karena 1.6.0 memakai public key lama; setelah 1.6.1, pembaruan otomatis bertanda tangan ke versi berikutnya dapat diverifikasi dengan kunci baru.
+
 ## [1.6.0] - 22 Desember 2026
 
 - Keamanan: izin `backup.key` kini diperketat secara deterministik (ACL hanya pengguna Windows aktif, pewarisan serta ACE eksplisit lain termasuk `SYSTEM` dan `Administrators` dihapus) saat kunci dibuat, dan diperiksa ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi.
