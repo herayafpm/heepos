@@ -150,7 +150,59 @@ public sealed class LanHostServer : IDisposable
             if (!Authorize(request, response)) return response;
 
             var errors = new List<string>();
-            var accepted = new List<string>();
+            var acceptedSales = new List<string>();
+            var acceptedShifts = new List<string>();
+            var acceptedProducts = new List<string>();
+            var acceptedTransfers = new List<string>();
+            foreach (var shift in request.Shifts)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteShift(conn, tx, shift, request.DeviceId);
+                    tx.Commit();
+                    acceptedShifts.Add(shift.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Shift {shift.SyncUuid} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Shift kas: {ex.Message}");
+                }
+            }
+            foreach (var product in request.Products)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var applied = LanSyncService.ApplyRemoteProduct(conn, tx, product);
+                    tx.Commit();
+                    acceptedProducts.Add(string.IsNullOrWhiteSpace(product.SyncUuid) ? product.Barcode : product.SyncUuid);
+                    if (!applied) errors.Add($"Produk {product.Name}: versi host lebih baru, perubahan terminal dilewati.");
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Produk {product.Barcode} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Produk {product.Name}: {ex.Message}");
+                }
+            }
+            foreach (var transfer in request.Transfers)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteTransfer(conn, tx, transfer);
+                    tx.Commit();
+                    acceptedTransfers.Add(transfer.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Transfer {transfer.Number} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Transfer stok {transfer.Number}: {ex.Message}");
+                }
+            }
             foreach (var sale in request.Sales)
             {
                 try
@@ -159,14 +211,7 @@ public sealed class LanHostServer : IDisposable
                     using var tx = conn.BeginTransaction();
                     var inserted = LanSyncService.ApplyRemoteSale(conn, tx, sale);
                     tx.Commit();
-                    accepted.Add(sale.SyncUuid);
-                    if (inserted)
-                    {
-                        using var mark = conn.CreateCommand();
-                        mark.CommandText = "UPDATE sync_outbox SET status='sent' WHERE entity='sale' AND entity_uuid=$u AND status='pending'";
-                        mark.AddParam("$u", sale.SyncUuid);
-                        mark.ExecuteNonQuery();
-                    }
+                    acceptedSales.Add(sale.SyncUuid);
                 }
                 catch (Exception ex)
                 {
@@ -174,7 +219,10 @@ public sealed class LanHostServer : IDisposable
                     errors.Add($"Penjualan {sale.Number}: {ex.Message}");
                 }
             }
-            response.AcceptedSaleUuids = accepted;
+            response.AcceptedSaleUuids = acceptedSales;
+            response.AcceptedShiftUuids = acceptedShifts;
+            response.AcceptedProductUuids = acceptedProducts;
+            response.AcceptedTransferUuids = acceptedTransfers;
             if (errors.Count > 0) response.Error = string.Join(" | ", errors);
             response.Catalog = LanSyncService.BuildCatalog();
             using (var conn = Db.Open())

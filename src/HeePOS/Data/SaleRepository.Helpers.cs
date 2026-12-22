@@ -116,6 +116,8 @@ public sealed partial class SaleRepository
         GiftCardAmount = r.GetInt64(r.GetOrdinal("gift_card_amount")),
         GiftCardCode = r.GetString(r.GetOrdinal("gift_card_code")),
         TierDiscount = r.GetInt64(r.GetOrdinal("tier_discount")),
+        PromoDiscount = r.GetInt64(r.GetOrdinal("promo_discount")),
+        PromoLabel = r.GetString(r.GetOrdinal("promo_label")),
         SyncUuid = r.GetString(r.GetOrdinal("sync_uuid"))
     };
 

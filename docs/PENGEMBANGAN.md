@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.7.0**, skema data **18**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.8.0**, skema data **19**.
 
 ## Menyiapkan
 
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.7.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.8.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -85,7 +85,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.8.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -100,14 +100,24 @@ Restore senyap:
 - `BackupDestinationsService` menyalin backup terenkripsi ke beberapa folder USB/network dengan verifikasi SHA-256; `SyncPackageService` mengekspor/mengimpor paket `.heeposync` terenkripsi.
 - Sinkronisasi LAN: `LanHostServer` (TCP + bingkai AES-256-GCM, token perangkat) dan `LanSyncService` (outbox penjualan, pull katalog, penerapan penjualan idempoten berdasarkan `sync_uuid`). `SyncRuntime` menjalankan host atau polling terminal tiap 3 detik dari `MainViewModel`. Pengaturan: `sync.mode`, `sync.device_name`, `sync.host_port`, `sync.pair_code`, `sync.host_address`, `sync.auto_sync`. Detail batasan di [panduan 15](panduan/15-fitur-lokal-lan.md).
 
+## Sinkronisasi lanjutan & fitur lokal 1.8.0 (skema 19)
+
+- Migrasi 19 menambah `cash_shifts.origin_device_id` (indeks shift terbuka unik per perangkat), `stock_locations.kind` (outlet/gudang), kolom penjualan `promo_discount`/`promo_label`, tabel `bundle_promos`, trigger outbox `shift` (buka/tutup/serah terima/mutasi) dan indeks unik `sync_uuid` transfer.
+- `LanSyncService` kini mengirim shift kas lengkap (mutasi + hitung pecahan), produk (metadata, stok host tetap otoritatif, konflik last-write-wins), transfer stok, dan penjualan; host menerapkannya idempoten dan menautkan penjualan ke shift asal. Shift lokal host difilter dengan `origin_device_id=''`.
+- `BundlePromoRepository` menghitung promo buy X get Y/bundle pada satuan dasar; checkout dan `SaleRepository` memvalidasi diskon promo.
+- `LanDashboardServer` menyajikan dasbor HTML/JSON read-only di host LAN dengan autentikasi kode pasangan; `SyncRuntime` menjalankan/menghentikan host, dasbor, dan polling terminal.
+- `SyncPackageService.Export(..., since)` mendukung paket delta berdasarkan `updated_at`.
+- `StockLocationRepository.GetValuationReport` melaporkan nilai stok, transfer bersih, dan selisih per lokasi/gudang.
+- `LocalDataExchangeService` menambah impor katalog multi-sheet Produk+Satuan dan ekspor riwayat penjualan Excel (Penjualan, Item, Pembayaran).
+
 ## Paket pembaruan
 
 Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.7.0",
-  "file": "HeePOS-Setup-1.7.0.exe",
+  "version": "1.8.0",
+  "file": "HeePOS-Setup-1.8.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
@@ -147,7 +157,7 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 
 ## Status
 
-Belum dikerjakan: sertifikat code signing produksi, multi-outlet/cloud, dashboard mobile, payment gateway otomatis, dan TLS bersertifikat untuk LAN. Sinkronisasi LAN tahap ini mencakup penjualan dan katalog master; uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
+Belum dikerjakan: sertifikat code signing produksi, cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat untuk LAN. Sinkronisasi LAN 1.8.0 mencakup penjualan, shift kas, master produk (metadata), transfer stok, dan katalog host→terminal; pembelian/PO dan perubahan member/voucher dari terminal belum disinkronkan. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
 
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

@@ -10,7 +10,7 @@ public sealed class CashDrawerRepository
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM cash_shifts WHERE status = 'Open' ORDER BY id DESC LIMIT 1";
+        cmd.CommandText = "SELECT * FROM cash_shifts WHERE status = 'Open' AND origin_device_id = '' ORDER BY id DESC LIMIT 1";
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? MapShift(reader) : null;
     }
@@ -55,13 +55,14 @@ public sealed class CashDrawerRepository
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO cash_shifts(opened_at, opened_by, opening_cash, status, note)
-            VALUES($now, $by, $cash, 'Open', $note)
+            INSERT INTO cash_shifts(opened_at, opened_by, opening_cash, status, note, sync_uuid)
+            VALUES($now, $by, $cash, 'Open', $note, $uuid)
             """;
         cmd.AddParam("$now", now);
         cmd.AddParam("$by", HeePOS.Services.OperatorSession.Current?.Name ?? (string.IsNullOrWhiteSpace(openedBy) ? "Pemilik" : openedBy.Trim()));
         cmd.AddParam("$cash", openingCash);
         cmd.AddParam("$note", note.Trim());
+        cmd.AddParam("$uuid", SyncIds.NewUuid());
         cmd.ExecuteNonQuery();
         var id = LastId(conn, tx);
         AuditLog.Write(conn, tx, "cash.open", $"Kas awal {openingCash:N0}");
@@ -125,7 +126,7 @@ public sealed class CashDrawerRepository
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT id FROM cash_shifts WHERE status = 'Open' ORDER BY id DESC LIMIT 1";
+        cmd.CommandText = "SELECT id FROM cash_shifts WHERE status = 'Open' AND origin_device_id = '' ORDER BY id DESC LIMIT 1";
         var value = cmd.ExecuteScalar();
         return value is null ? null : Convert.ToInt64(value);
     }

@@ -13,12 +13,15 @@ public static class SyncRuntime
 {
     private static readonly object Gate = new();
     private static LanHostServer? _host;
+    private static LanDashboardServer? _dashboard;
     private static Timer? _timer;
     private static int _syncing;
     private static SettingsRepository? _settings;
 
     public static bool HostRunning => _host?.IsRunning == true;
     public static int HostPort => _host?.Port ?? 0;
+    public static bool DashboardRunning => _dashboard?.IsRunning == true;
+    public static int DashboardPort => _dashboard?.Port ?? 0;
     public static string LastError { get; private set; } = "";
     public static event Action<string>? StatusChanged;
 
@@ -36,7 +39,24 @@ public static class SyncRuntime
                 {
                     server.Start(settings);
                     _host = server;
-                    settings.SyncLastStatus = $"Host aktif di port {server.Port}";
+                    var dashboardNote = "";
+                    if (settings.DashboardEnabled)
+                    {
+                        try
+                        {
+                            var dashboard = new LanDashboardServer();
+                            dashboard.Start(settings);
+                            _dashboard = dashboard;
+                            dashboardNote = $", dasbor web port {dashboard.Port}";
+                        }
+                        catch (Exception ex)
+                        {
+                            LastError = ex.Message;
+                            AppLog.Warning("dashboard", "Dasbor web gagal dimulai: " + ex.Message);
+                            dashboardNote = ", dasbor web gagal: " + ex.Message;
+                        }
+                    }
+                    settings.SyncLastStatus = $"Host aktif di port {server.Port}{dashboardNote}";
                     StatusChanged?.Invoke(settings.SyncLastStatus);
                 }
                 catch (Exception ex)
@@ -74,6 +94,12 @@ public static class SyncRuntime
     {
         _timer?.Dispose();
         _timer = null;
+        if (_dashboard is not null)
+        {
+            try { _dashboard.Stop(); } catch (Exception ex) { AppLog.Warning("dashboard", "Gagal menghentikan dasbor web: " + ex.Message); }
+            _dashboard.Dispose();
+            _dashboard = null;
+        }
         if (_host is not null)
         {
             try { _host.Stop(); } catch (Exception ex) { AppLog.Warning("lan", "Gagal menghentikan host LAN: " + ex.Message); }

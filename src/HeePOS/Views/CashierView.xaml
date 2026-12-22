@@ -177,6 +177,11 @@
                         <TextBlock Text="{Binding TierDiscount, Converter={StaticResource Rupiah}}"
                                    HorizontalAlignment="Right" />
                     </Grid>
+                    <Grid Margin="0,2" Visibility="{Binding HasPromo, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding PromoLabel}" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding PromoDiscount, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
                     <Grid Margin="0,2" Visibility="{Binding HasVoucher, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="Voucher" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="{Binding VoucherDiscount, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"

@@ -42,7 +42,7 @@ public sealed class ReportRepository
             FROM sale_returns r
         ), events AS (
             SELECT created_at, 1 AS transactions, subtotal + item_discount_total AS gross,
-                item_discount_total + transaction_discount + member_discount + tier_discount + voucher_discount + rounding AS discounts,
+                item_discount_total + transaction_discount + member_discount + tier_discount + promo_discount + voucher_discount + rounding AS discounts,
                 tax_amount AS tax, total, cost_total AS cost, 0 AS returns, 0 AS refund
             FROM sales WHERE status = 'Completed'
             UNION ALL

@@ -20,7 +20,8 @@ public sealed class SettingsRepository
         "update.source", "update.auto_check", "update.mode", "update.github_repo", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
         "security.idle_lock_minutes", "backup.destinations",
-        "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync"
+        "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync",
+        "dashboard.enabled", "dashboard.port"
     };
 
     public SettingsRepository()
@@ -246,6 +247,8 @@ public sealed class SettingsRepository
     public string SyncHostAddress { get => Get("sync.host_address"); set => Set("sync.host_address", value); }
     public string SyncToken { get => Get("sync.token"); set => Set("sync.token", value); }
     public bool SyncAuto { get => GetBool("sync.auto_sync", true); set => Set("sync.auto_sync", value); }
+    public bool DashboardEnabled { get => GetBool("dashboard.enabled", false); set => Set("dashboard.enabled", value); }
+    public int DashboardPort { get => (int)Math.Clamp(GetLong("dashboard.port", 47778), 1024, 65535); set => Set("dashboard.port", (long)value); }
     public string SyncLastStatus { get => Get("sync.last_status"); set => Set("sync.last_status", value); }
     public string SyncLastSyncAt { get => Get("sync.last_sync_at"); set => Set("sync.last_sync_at", value); }
     public long SyncLastHostSeq { get => GetLong("sync.last_host_seq", 0); set => Set("sync.last_host_seq", value); }

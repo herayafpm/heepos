@@ -261,6 +261,7 @@ public sealed partial class ProductRepository
             $"{product.Name.Trim()} ({product.Barcode.Trim()}), harga jual {product.SellPrice:N0}");
         SyncRepository.LogChange(conn, tx, "product", syncUuid, "upsert",
             new { barcode = product.Barcode.Trim(), name = product.Name.Trim(), sell_price = product.SellPrice });
+        SyncRepository.EnqueueOutbox(conn, tx, "product", syncUuid, productId.ToString());
         tx.Commit();
         product.Id = productId;
 

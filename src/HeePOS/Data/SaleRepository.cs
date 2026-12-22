@@ -165,9 +165,16 @@ public sealed partial class SaleRepository
         if (sale.GiftCardAmount > 0 && sale.Payments.Count(p => p.Method == "Gift Card") > 1)
             throw new InvalidOperationException("Pembayaran Gift Card hanya satu baris.");
 
+        var promoLines = sale.Items.Where(i => i.UnitFactor == 1)
+            .Select(i => new PromoLine(i.ProductId, i.Qty, i.UnitPrice)).ToList();
+        var promoCalculation = BundlePromoRepository.Calculate(conn, tx, promoLines, sale.CreatedAt.Date);
+        if (promoCalculation.Discount != sale.PromoDiscount)
+            throw new InvalidOperationException("Promo bundle/buy X get Y berubah. Muat ulang keranjang sebelum membayar.");
+        sale.PromoLabel = sale.PromoDiscount > 0 ? promoCalculation.Label : "";
+
         if (sale.VoucherCode.Length > 0)
         {
-            var afterTier = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount - sale.TierDiscount);
+            var afterTier = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount - sale.TierDiscount - sale.PromoDiscount);
             var quote = VoucherRepository.Quote(conn, tx, sale.VoucherCode, afterTier, sale.MemberId, sale.CreatedAt.Date)
                 ?? throw new InvalidOperationException("Voucher tidak memberikan potongan untuk transaksi ini.");
             if (quote.Discount != sale.VoucherDiscount)
@@ -200,13 +207,15 @@ public sealed partial class SaleRepository
                     member_discount, discount_label, tax_rate, tax_included, tax_amount, total,
                     paid_amount, change_amount, payment_method, payment_detail, cost_total, status,
                     note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name, rounding,
-                    voucher_code, voucher_discount, gift_card_amount, gift_card_code, tier_discount, sync_uuid)
+                    voucher_code, voucher_discount, gift_card_amount, gift_card_code, tier_discount, promo_discount, promo_label, sync_uuid)
                 VALUES($number, $created, $subtotal, $itemDiscount, $trxDiscount, $memberDiscount,
                     $discountLabel, $taxRate, $taxIncluded, $taxAmount, $total, $paid, $change,
                     $method, $detail, $cost, 'Completed', $note, $member, $memberName,
                     $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName, $rounding,
-                    $voucherCode, $voucherDiscount, $giftCardAmount, $giftCardCode, $tierDiscount, $syncUuid)
+                    $voucherCode, $voucherDiscount, $giftCardAmount, $giftCardCode, $tierDiscount, $promoDiscount, $promoLabel, $syncUuid)
                 """;
+            cmd.AddParam("$promoDiscount", sale.PromoDiscount);
+            cmd.AddParam("$promoLabel", sale.PromoLabel ?? "");
             cmd.AddParam("$voucherCode", sale.VoucherCode.Trim());
             cmd.AddParam("$voucherDiscount", sale.VoucherDiscount);
             cmd.AddParam("$giftCardAmount", sale.GiftCardAmount);
@@ -244,7 +253,7 @@ public sealed partial class SaleRepository
         var saleId = LastId(conn, tx);
         if (sale.VoucherCode.Length > 0 && sale.VoucherDiscount > 0)
         {
-            var afterTier = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount - sale.TierDiscount);
+            var afterTier = Math.Max(0, sale.Subtotal - sale.TransactionDiscount - sale.MemberDiscount - sale.TierDiscount - sale.PromoDiscount);
             var quote = VoucherRepository.Quote(conn, tx, sale.VoucherCode, afterTier, sale.MemberId, sale.CreatedAt.Date)
                 ?? throw new InvalidOperationException("Voucher tidak dapat dipakai.");
             VoucherRepository.Redeem(conn, tx, quote, saleId, sale.MemberId);

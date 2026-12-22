@@ -218,6 +218,8 @@ public sealed class ReceiptService
             AddTotalRow(totalsGroup, "Poin member", -sale.MemberDiscount, profile);
         if (sale.TierDiscount > 0)
             AddTotalRow(totalsGroup, "Diskon tier member", -sale.TierDiscount, profile);
+        if (sale.PromoDiscount > 0)
+            AddTotalRow(totalsGroup, "Promo " + sale.PromoLabel, -sale.PromoDiscount, profile);
         if (sale.VoucherDiscount > 0)
             AddTotalRow(totalsGroup, "Voucher " + sale.VoucherCode, -sale.VoucherDiscount, profile);
         if (sale.TaxAmount > 0)

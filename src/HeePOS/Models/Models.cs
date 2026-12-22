@@ -74,6 +74,8 @@ public sealed class Sale
     public long MemberDiscount { get; set; }
     /// <summary>Diskon tier member berdasarkan total belanja.</summary>
     public long TierDiscount { get; set; }
+    public long PromoDiscount { get; set; }
+    public string PromoLabel { get; set; } = "";
     public string VoucherCode { get; set; } = "";
     public long VoucherDiscount { get; set; }
     public string GiftCardCode { get; set; } = "";

@@ -44,6 +44,8 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
     private long _tierDiscount;
     private string _tierLabel = "";
     private long _voucherDiscount;
+    private long _promoDiscount;
+    private string _promoLabel = "";
     private int _tierPointMultiplier = 10;
 
     public CashierViewModel(ProductRepository products, SaleRepository sales, SettingsRepository settings,
@@ -191,6 +193,9 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
     public long MemberDiscount { get; private set; }
     public long TierDiscount { get => _tierDiscount; private set { if (Set(ref _tierDiscount, value)) OnPropertyChanged(nameof(TierLabel)); } }
     public string TierLabel => string.IsNullOrWhiteSpace(_tierLabel) ? "" : _tierLabel;
+    public long PromoDiscount { get => _promoDiscount; private set { if (Set(ref _promoDiscount, value)) OnPropertyChanged(nameof(HasPromo)); } }
+    public string PromoLabel => _promoLabel;
+    public bool HasPromo => PromoDiscount > 0;
     public long VoucherDiscount { get => _voucherDiscount; private set { if (Set(ref _voucherDiscount, value)) OnPropertyChanged(nameof(HasVoucher)); } }
     public bool HasVoucher => VoucherDiscount > 0;
     public string VoucherCode

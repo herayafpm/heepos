@@ -37,6 +37,21 @@ public sealed partial class CashierViewModel
         }
         TierDiscount = Money.Round(Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount) * (decimal)tierPercent / 100m);
 
+        var promoLines = Items.Where(i => i.UnitFactor == 1)
+            .Select(i => new PromoLine(i.Product.Id, i.Qty, i.UnitPrice)).ToList();
+        try
+        {
+            var promo = new BundlePromoRepository().CalculateForCart(promoLines);
+            PromoDiscount = promo.Discount;
+            _promoLabel = promo.Label;
+        }
+        catch (Exception ex)
+        {
+            PromoDiscount = 0;
+            _promoLabel = "";
+            AppLog.Warning("promo", "Promo bundle gagal dihitung: " + ex.Message);
+        }
+
         VoucherDiscount = 0;
         VoucherMessage = "";
         var code = (VoucherCode ?? "").Trim();
@@ -45,7 +60,7 @@ public sealed partial class CashierViewModel
             try
             {
                 var quote = new VoucherRepository().Quote(code,
-                    Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount - TierDiscount),
+                    Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount - TierDiscount - PromoDiscount),
                     SelectedMember?.Id);
                 if (quote is not null)
                 {
@@ -57,7 +72,7 @@ public sealed partial class CashierViewModel
             catch (Exception ex) { VoucherMessage = ex.Message; }
         }
 
-        var baseAmount = Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount - TierDiscount - VoucherDiscount);
+        var baseAmount = Math.Max(0, Subtotal - TransactionDiscount - MemberDiscount - TierDiscount - PromoDiscount - VoucherDiscount);
         long tax = 0;
         long total = baseAmount;
 
@@ -88,6 +103,9 @@ public sealed partial class CashierViewModel
         OnPropertyChanged(nameof(MemberDiscount));
         OnPropertyChanged(nameof(TierDiscount));
         OnPropertyChanged(nameof(TierLabel));
+        OnPropertyChanged(nameof(PromoDiscount));
+        OnPropertyChanged(nameof(PromoLabel));
+        OnPropertyChanged(nameof(HasPromo));
         OnPropertyChanged(nameof(VoucherDiscount));
         OnPropertyChanged(nameof(HasVoucher));
         OnPropertyChanged(nameof(PointsToRedeem));
@@ -278,6 +296,8 @@ public sealed partial class CashierViewModel
                 TransactionDiscount = TransactionDiscount,
                 MemberDiscount = MemberDiscount,
                 TierDiscount = TierDiscount,
+                PromoDiscount = PromoDiscount,
+                PromoLabel = _promoLabel,
                 VoucherCode = VoucherDiscount > 0 ? VoucherCode.Trim().ToUpperInvariant() : "",
                 VoucherDiscount = VoucherDiscount,
                 GiftCardCode = payments.Any(p => p.Method == "Gift Card") ? GiftCardCode.Trim().ToUpperInvariant() : "",
