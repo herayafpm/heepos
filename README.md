@@ -3,7 +3,7 @@
 **Aplikasi kasir (POS) offline untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan di satu komputer, tanpa internet dan tanpa biaya server.
 
 [![Build and smoke tests](https://github.com/herayafpm/heepos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herayafpm/heepos/actions/workflows/ci.yml)
-![Versi 1.5.3](https://img.shields.io/badge/versi-1.5.3-7c3aed)
+![Versi 1.5.4](https://img.shields.io/badge/versi-1.5.4-7c3aed)
 ![Windows 10 dan 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078d4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
@@ -47,7 +47,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 **Persyaratan:** Windows 10/11 64-bit dan printer yang sudah terpasang di Windows. Scanner barcode USB (mode keyboard) disarankan.
 
-1. Unduh `HeePOS-Setup-1.5.3.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
+1. Unduh `HeePOS-Setup-1.5.4.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
 2. Buat akun **Pemilik**.
 3. Ikuti [langkah menyiapkan toko](docs/panduan/01-instalasi.md#menyiapkan-toko).
 
@@ -59,7 +59,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 ## Status
 
-Versi 1.5.3 sudah dirilis (22 Desember 2026) dengan skema database 16. Validasi otomatis, uji installer, dan uji wizard upgrade di Windows Sandbox lulus. Instalasi pada perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan installer bertanda tangan digital belum diuji. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
+Versi 1.5.4 sudah dirilis (22 Desember 2026) dengan skema database 16. Validasi otomatis, uji installer, dan uji wizard upgrade di Windows Sandbox lulus. Instalasi pada perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan installer bertanda tangan digital belum diuji. Sebelum dipakai berjualan, uji di PC toko: instalasi, cetak struk, scan barcode, QRIS nominal kecil, serta backup dan pemulihan.
 
 ## Untuk pengembang
 

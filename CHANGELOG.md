@@ -1,5 +1,11 @@
 # Riwayat Perubahan
 
+## [1.5.4] - 22 Desember 2026
+
+- Installer: halaman **Siap Memperbarui** kini menjelaskan pilihan mode pembaruan — data toko tetap tersimpan (bawaan), data lama dipindahkan ke folder `HeePOS-cadangan-*` (Data Bersih), atau data lama dicadangkan lalu diganti dari file backup (Pulihkan Data).
+
+Skema database tetap 16; tidak ada migrasi data.
+
 ## [1.5.3] - 21 Desember 2026
 
 - Perbaikan internal: berkas tampilan dan data yang besar dipecah menjadi beberapa bagian agar lebih mudah dirawat. Tidak ada perubahan fitur maupun perilaku aplikasi.

@@ -1,13 +1,15 @@
 # Dijalankan sebagai user lokal standar "qa" di Windows Sandbox.
-# Skenario: pasang HeePOS 1.5.2 senyap, buat data toko lewat UI 1.5.2
+# Skenario: pasang HeePOS versi lama senyap, buat data toko lewat UI versi lama
 # (pemilik, produk, member, buka kas, dua transaksi), lalu jalankan wizard
-# update 1.5.3 interaktif dan verifikasi data yang sama lewat UI 1.5.3.
+# update versi baru secara interaktif dan verifikasi data yang sama lewat UI versi baru.
 #   Mode Advanced : aplikasi ditutup, opsi Advanced dengan field kosong (data dipertahankan).
-#   Mode OpenApp  : aplikasi 1.5.2 dibiarkan terbuka saat wizard dijalankan (CloseApplications=yes).
+#   Mode OpenApp  : aplikasi lama dibiarkan terbuka saat wizard dijalankan (CloseApplications=yes).
 #   Mode Clean    : aplikasi ditutup, opsi Advanced + Clean Data dicentang (data dipindah).
 param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
-    [string]$Mode = 'Advanced'
+    [string]$Mode = 'Advanced',
+    [string]$OldVersion = '1.5.3',
+    [string]$NewVersion = '1.5.4'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -276,21 +278,23 @@ function Copy-DataSnapshot {
     # backup.key sengaja tidak disalin keluar Sandbox.
 }
 
-Log "mulai mode=$Mode user=$(whoami) ps=$($PSVersionTable.PSVersion) localappdata=$env:LOCALAPPDATA"
+Log "mulai mode=$Mode versi=$OldVersion->$NewVersion user=$(whoami) ps=$($PSVersionTable.PSVersion) localappdata=$env:LOCALAPPDATA"
 $appExe = Join-Path $env:LOCALAPPDATA 'Programs\HeePOS\HeePOS.exe'
-$setup152 = Join-Path $PSScriptRoot 'HeePOS-Setup-1.5.2.exe'
-$setup153 = Join-Path $PSScriptRoot 'HeePOS-Setup-1.5.3.exe'
+$setupOld = Join-Path $PSScriptRoot "HeePOS-Setup-$OldVersion.exe"
+$setupNew = Join-Path $PSScriptRoot "HeePOS-Setup-$NewVersion.exe"
+$oldEsc = [regex]::Escape($OldVersion)
+$newEsc = [regex]::Escape($NewVersion)
 $fatal = $null
 
 try {
-    # ---------- 1. Instal 1.5.2 senyap ----------
-    Check 'installer 1.5.2 tersedia' ((Test-Path -LiteralPath $setup152) -and (Test-Path -LiteralPath $setup153)) ''
-    Log 'instal 1.5.2 senyap...'
-    $p152 = Start-Process -FilePath $setup152 -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=' -PassThru -Wait
-    Check 'instal 1.5.2 exit 0' ($p152.ExitCode -eq 0) "exit=$($p152.ExitCode)"
-    Check 'HeePOS.exe 1.5.2 terpasang' (Test-Path -LiteralPath $appExe) $appExe
-    $ver152 = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($appExe)
-    Check 'versi terpasang 1.5.2.0' ($ver152.FileVersion -like '1.5.2*') "FileVersion=$($ver152.FileVersion) Product=$($ver152.ProductVersion)"
+    # ---------- 1. Instal versi lama senyap ----------
+    Check "installer $OldVersion dan $NewVersion tersedia" ((Test-Path -LiteralPath $setupOld) -and (Test-Path -LiteralPath $setupNew)) ''
+    Log "instal $OldVersion senyap..."
+    $pOldInstall = Start-Process -FilePath $setupOld -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=' -PassThru -Wait
+    Check "instal $OldVersion exit 0" ($pOldInstall.ExitCode -eq 0) "exit=$($pOldInstall.ExitCode)"
+    Check "HeePOS.exe $OldVersion terpasang" (Test-Path -LiteralPath $appExe) $appExe
+    $verOld = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($appExe)
+    Check "versi terpasang $OldVersion.0" ($verOld.FileVersion -like "$OldVersion*") "FileVersion=$($verOld.FileVersion) Product=$($verOld.ProductVersion)"
     Check 'data folder belum ada akun (pos.db dibuat nanti)' (-not (Test-Path -LiteralPath (Join-Path (Get-LocalDataDir) 'pos.db'))) ''
 
     # ---------- 2. Jalankan 1.5.2 dan buat akun pemilik lewat UI ----------
@@ -327,7 +331,7 @@ try {
     $promptsOk = Resolve-StartupPrompts -ProcessId $app.Id -MainHwnd $main.Handle -TimeoutMs 20000
     Check 'prompt awal (wizard kunci + pengingat backup) ditangani' $promptsOk ''
     $mainRoot = Uia-Root -Hwnd $main.Handle
-    Assert-Text -Root $mainRoot -Pattern 'Versi 1\.5\.2' -Label 'label versi 1.5.2 tampil di sidebar' -TimeoutMs 8000
+    Assert-Text -Root $mainRoot -Pattern "Versi $oldEsc" -Label "label versi $OldVersion tampil di sidebar" -TimeoutMs 8000
     Shot 'beranda-1.5.2' $main.Handle
 
     # ---------- 3. Buat 3 produk lewat UI ----------
@@ -538,7 +542,7 @@ try {
     Shot 'kas-sebelum-tutup-1.5.2' $main.Handle
 
     if ($Mode -eq 'OpenApp') {
-        Note 'mode OpenApp: aplikasi 1.5.2 dibiarkan terbuka saat wizard 1.5.3 dijalankan' ''
+        Note "mode OpenApp: aplikasi $OldVersion dibiarkan terbuka saat wizard $NewVersion dijalankan" ''
         Shot 'aplikasi-1.5.2-masih-terbuka' $main.Handle
     } else {
         $appClosed = Close-AppGracefully -ProcessId $app.Id -MainHwnd $main.Handle -Label 'tutup-aplikasi-1.5.2'
@@ -599,9 +603,9 @@ try {
         return $false
     }
 
-    Log 'menjalankan wizard HeePOS-Setup-1.5.3.exe...'
+    Log "menjalankan wizard HeePOS-Setup-$NewVersion.exe..."
     $script:inWizard = $true
-    $setupProc = Start-Process -FilePath $setup153 -WorkingDirectory $PSScriptRoot -PassThru
+    $setupProc = Start-Process -FilePath $setupNew -WorkingDirectory $PSScriptRoot -PassThru
     $wiz = Wait-TopWindow -TimeoutMs 30000 -Description 'wizard setup' -Predicate {
         param($w)
         ($w.Title -match '^(Setup - HeePOS|Update - HeePOS|Select Setup Language|Pilih Bahasa)') -or ($w.Class -match 'TSetup|SetupForm')
@@ -610,7 +614,7 @@ try {
         $vis = @([UiNative]::TopWindows() | Where-Object { $_.Visible } | ForEach-Object { $_.ToString() }) -join "`n"
         Log "jendela terlihat saat wizard dicari:`n$vis"
     }
-    Check 'jendela wizard setup 1.5.3 muncul' ($null -ne $wiz) ''
+    Check "jendela wizard setup $NewVersion muncul" ($null -ne $wiz) ''
     Start-Sleep -Milliseconds 700
     if ($wiz.Title -match 'Select Setup Language|Pilih Bahasa') {
         Shot 'wizard-bahasa' $wiz.Handle
@@ -638,7 +642,7 @@ try {
     Write-ChildDump -Hwnd $wizHwnd -Name 'wizard-update' | Out-Null
     Check 'halaman Update HeePOS tampil' $updateOk ''
     $updateText = Get-WizardChildTexts -Hwnd $wizHwnd
-    Check 'halaman Update menyebut versi 1.5.2 -> 1.5.3' ($updateText -match 'Update from version 1\.5\.2 to 1\.5\.3\.') $updateText.Substring(0, [Math]::Min(220, $updateText.Length))
+    Check "halaman Update menyebut versi $OldVersion -> $NewVersion" ($updateText -match "Update from version $oldEsc to $newEsc\.") $updateText.Substring(0, [Math]::Min(220, $updateText.Length))
     Check 'opsi update-only dan advanced tampil' (($updateText -match 'What is new:') -and ($updateText -match 'Store data, accounts, and settings are kept\.')) 'daftar opsi sendiri digambar owner-draw (diverifikasi lewat screenshot + pilihan Advanced)'
     Check 'judul jendela wizard menjadi Update - HeePOS' ($wiz.Title -eq 'Update - HeePOS') "title='$($wiz.Title)'"
     Shot 'wizard-update-only' $wizHwnd
@@ -833,7 +837,7 @@ try {
     Check 'halaman selesai HeePOS Has Been Updated tampil' $finished ''
     Start-Sleep -Milliseconds 600
     $finText = Get-WizardChildTexts -Hwnd $wizHwnd
-    Check 'halaman selesai menyebut versi 1.5.3' ($finText -match 'now at version 1\.5\.3') $finText.Substring(0, [Math]::Min(240, $finText.Length))
+    Check 'halaman selesai menyebut versi baru' ($finText -match "now at version $newEsc") $finText.Substring(0, [Math]::Min(240, $finText.Length))
     Shot 'wizard-finished' $wizHwnd
     [void](Click-WizardButton -Wizard $wizHwnd -Pattern 'Finish|&Finish' -Label 'Finish')
     $wizGone = Wait-WindowGone -Hwnd $wizHwnd -TimeoutMs 20000
@@ -841,11 +845,11 @@ try {
     $script:inWizard = $false
     try { if (-not $setupProc.HasExited) { [void]$setupProc.WaitForExit(15000) }; Log "proses setup exit=$($setupProc.ExitCode)" } catch { Log "menunggu proses setup: $($_.Exception.Message)" }
 
-    $ver153 = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($appExe)
-    Check 'versi terpasang setelah wizard 1.5.3.0' ($ver153.FileVersion -like '1.5.3*') "FileVersion=$($ver153.FileVersion) Product=$($ver153.ProductVersion)"
+    $verNew = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($appExe)
+    Check "versi terpasang setelah wizard $NewVersion.0" ($verNew.FileVersion -like "$NewVersion*") "FileVersion=$($verNew.FileVersion) Product=$($verNew.ProductVersion)"
     @(
-        "FileVersion=$($ver153.FileVersion)"
-        "ProductVersion=$($ver153.ProductVersion)"
+        "FileVersion=$($verNew.FileVersion)"
+        "ProductVersion=$($verNew.ProductVersion)"
         "FileSize=$((Get-Item -LiteralPath $appExe).Length)"
         "Path=$appExe"
     ) | Set-Content -LiteralPath (Join-Path $hasil 'installed-version.txt') -Encoding UTF8
@@ -856,11 +860,11 @@ try {
     Log "setup logs di TEMP: $(@($setupLogs | ForEach-Object { $_.Name }) -join ', ')"
     foreach ($sl in $setupLogs) { Copy-Item -LiteralPath $sl.FullName -Destination (Join-Path $logDir $sl.Name) -Force }
     $newestLog = $setupLogs | Select-Object -First 1
-    Check 'log setup wizard 1.5.3 tersalin' ($null -ne $newestLog) ''
+    Check "log setup wizard $NewVersion tersalin" ($null -ne $newestLog) ''
     if ($null -ne $newestLog) {
         $copied = Join-Path $logDir $newestLog.Name
         $logText = Get-Content -LiteralPath $copied -Raw
-        Check 'log setup terbaru berasal dari installer 1.5.3' ($logText -match 'HeePOS-Setup-1\.5\.3') $newestLog.Name
+        Check "log setup terbaru berasal dari installer $NewVersion" ($logText -match "HeePOS-Setup-$newEsc") $newestLog.Name
     }
 
     # ---------- 9. Buka HeePOS 1.5.3 dan masuk sebagai pemilik ----------
@@ -938,8 +942,8 @@ try {
     $p2ok = Resolve-StartupPrompts -ProcessId $appPid2 -MainHwnd $main2.Handle -TimeoutMs 20000
     Check 'prompt awal 1.5.3 ditangani' $p2ok ''
     $m2root = Uia-Root -Hwnd $main2.Handle
-    Assert-Text -Root $m2root -Pattern 'Versi 1\.5\.3' -Label 'label versi 1.5.3 tampil di sidebar' -TimeoutMs 8000
-    Check 'label versi lama 1.5.2 tidak tampil lagi' ($null -eq (Find-UiaRegex -Root $m2root -Pattern 'Versi 1\.5\.2' -TimeoutMs 800)) ''
+    Assert-Text -Root $m2root -Pattern "Versi $newEsc" -Label "label versi $NewVersion tampil di sidebar" -TimeoutMs 8000
+    Check "label versi lama $OldVersion tidak tampil lagi" ($null -eq (Find-UiaRegex -Root $m2root -Pattern "Versi $oldEsc" -TimeoutMs 800)) ''
     Assert-Text -Root $m2root -Pattern 'Budi Santoso' -Label 'akun pemilik tetap tampil sebagai operator' -TimeoutMs 5000
     Shot 'beranda-1.5.3' $main2.Handle
 
@@ -987,7 +991,7 @@ try {
     if ($logsAfter.Count -gt 0) {
         $newestAppLog = $logsAfter | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         $appLogText = Get-Content -LiteralPath $newestAppLog.FullName -Raw
-        Check 'log aplikasi mencatat versi 1.5.3' ($appLogText -match '1\.5\.3') $newestAppLog.Name
+        Check "log aplikasi mencatat versi $NewVersion" ($appLogText -match $newEsc) $newestAppLog.Name
     }
     Log 'SEMUA TAHAP SELESAI'
 }
@@ -1022,6 +1026,8 @@ finally {
     $result = [pscustomobject]@{
         date = (Get-Date).ToString('o')
         mode = $Mode
+        oldVersion = $OldVersion
+        newVersion = $NewVersion
         user = (whoami)
         fatal = $fatal
         failures = $script:failures

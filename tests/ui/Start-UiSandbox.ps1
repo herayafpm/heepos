@@ -5,24 +5,32 @@
 param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
     [string]$Mode = 'Advanced',
-    [string]$NewInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.5.3.exe'),
-    [string]$OldInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.5.2.exe'),
+    [string]$NewInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.5.4.exe'),
+    [string]$OldInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.5.3.exe'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'hasil'),
     [int]$TimeoutSeconds = 560
 )
 $ErrorActionPreference = 'Stop'
-$root = Join-Path $env:TEMP ("heepos-ui-sandbox-{0}-{1}" -f $Mode, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+function Get-ShortVersion([string]$Path) {
+    $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($Path).FileVersion
+    if (-not $v) { throw "Versi file tidak terbaca: $Path" }
+    $v = $v.Trim()
+    return ($v -replace '(\.0)+$', '')
+}
+foreach ($src in @($OldInstaller, $NewInstaller)) {
+    if (-not (Test-Path -LiteralPath $src)) { throw "Installer tidak ada: $src" }
+}
+$oldVer = Get-ShortVersion $OldInstaller
+$newVer = Get-ShortVersion $NewInstaller
+$root = Join-Path $env:TEMP ("heepos-ui-sandbox-{0}-{1}-{2}" -f $Mode, $newVer, (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $share = Join-Path $root 'share'
 New-Item -ItemType Directory -Force -Path $share | Out-Null
 
 foreach ($f in @('UiTestLib.ps1', 'UiUpgradeTest.ps1', 'RunUiTest.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $share $f) -Force
 }
-foreach ($src in @($OldInstaller, $NewInstaller)) {
-    if (-not (Test-Path -LiteralPath $src)) { throw "Installer tidak ada: $src" }
-}
-Copy-Item -LiteralPath $OldInstaller -Destination (Join-Path $share 'HeePOS-Setup-1.5.2.exe') -Force
-Copy-Item -LiteralPath $NewInstaller -Destination (Join-Path $share 'HeePOS-Setup-1.5.3.exe') -Force
+Copy-Item -LiteralPath $OldInstaller -Destination (Join-Path $share "HeePOS-Setup-$oldVer.exe") -Force
+Copy-Item -LiteralPath $NewInstaller -Destination (Join-Path $share "HeePOS-Setup-$newVer.exe") -Force
 
 $wsb = @"
 <Configuration>
@@ -34,7 +42,7 @@ $wsb = @"
     </MappedFolder>
   </MappedFolders>
   <LogonCommand>
-    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunUiTest.ps1 -Mode $Mode -Tag $Mode</Command>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunUiTest.ps1 -Mode $Mode -Tag $Mode -OldVersion $oldVer -NewVersion $newVer</Command>
   </LogonCommand>
 </Configuration>
 "@
