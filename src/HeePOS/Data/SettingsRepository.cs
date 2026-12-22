@@ -17,7 +17,7 @@ public sealed class SettingsRepository
         "shortcut.focus_scan", "shortcut.price_check", "shortcut.focus_cart", "shortcut.discount", "shortcut.payment", "shortcut.remove_item",
         "drawer.enabled", "drawer.printer", "drawer.pin",
         "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits", "scale.price_per",
-        "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
+        "update.source", "update.auto_check", "update.mode", "update.github_repo", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
         "security.idle_lock_minutes"
     };
@@ -189,6 +189,30 @@ public sealed class SettingsRepository
     public string UpdateSourceFolder { get => Get("update.source"); set => Set("update.source", value); }
     public bool UpdateAutoCheck { get => GetBool("update.auto_check", true); set => Set("update.auto_check", value); }
     public string UpdateLastCheck { get => Get("update.last_check"); set => Set("update.last_check", value); }
+    public string UpdateMode
+    {
+        get
+        {
+            var stored = Get("update.mode");
+            if (string.Equals(stored, Services.UpdateService.ModeGitHub, StringComparison.OrdinalIgnoreCase))
+                return Services.UpdateService.ModeGitHub;
+            if (string.Equals(stored, Services.UpdateService.ModeFolder, StringComparison.OrdinalIgnoreCase))
+                return Services.UpdateService.ModeFolder;
+            // Instalasi lama yang sudah memakai folder lokal tetap memakai folder;
+            // instalasi baru tanpa folder default ke GitHub Releases.
+            return string.IsNullOrWhiteSpace(UpdateSourceFolder)
+                ? Services.UpdateService.ModeGitHub
+                : Services.UpdateService.ModeFolder;
+        }
+        set => Set("update.mode", string.Equals(value, Services.UpdateService.ModeGitHub, StringComparison.OrdinalIgnoreCase)
+            ? Services.UpdateService.ModeGitHub : Services.UpdateService.ModeFolder);
+    }
+    public bool UpdateUseGitHub { get => UpdateMode == Services.UpdateService.ModeGitHub; set => UpdateMode = value ? Services.UpdateService.ModeGitHub : Services.UpdateService.ModeFolder; }
+    public string UpdateGitHubRepository
+    {
+        get => Get("update.github_repo", Services.UpdateService.DefaultGitHubRepository);
+        set => Set("update.github_repo", value);
+    }
 
     public string QrisPayload { get => Get("qris.payload"); set => Set("qris.payload", value); }
     public string QrisMerchant { get => Get("qris.merchant"); set => Set("qris.merchant", value); }

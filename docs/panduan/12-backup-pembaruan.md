@@ -38,12 +38,15 @@ Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Sim
 
 ## Memperbarui aplikasi
 
-Siapkan satu folder (USB atau folder jaringan) berisi tiga berkas dari pembuat aplikasi: installer, `update.json`, dan `update.json.sig`.
+Aplikasi dapat memeriksa rilis baru dari dua sumber:
 
-1. **Pengaturan → Tentang**, pilih folder sumber pembaruan.
+- **GitHub Releases** (default instalasi baru): centang **Ambil pembaruan langsung dari GitHub Releases** di **Pengaturan → Tentang**. Repositori bawaan `herayafpm/heepos`; repositori harus publik dan memiliki rilis dengan aset installer, `update.json`, dan `update.json.sig`.
+- **Folder lokal/USB/jaringan**: siapkan satu folder berisi tiga berkas dari pembuat aplikasi: installer, `update.json`, dan `update.json.sig`; hapus centang GitHub lalu pilih folder sumber.
+
+1. **Pengaturan → Tentang**, pilih sumber pembaruan.
 2. **Periksa Pembaruan**.
-3. **Pasang Pembaruan**. Aplikasi menutup, memasang, lalu terbuka lagi.
+3. **Pasang Pembaruan**. Untuk GitHub, installer diunduh dengan progress (dapat dibatalkan) lalu tanda tangan dan checksum diverifikasi; aplikasi menutup, memasang, lalu terbuka lagi.
 
 ![Tentang](../images/pengaturan-tentang.png)
 
-Data toko tidak dihapus, tetapi buat backup dulu. Berkas yang tanda tangan atau checksum-nya tidak cocok akan ditolak. Saat skema data berubah, database lama disalin otomatis menjadi `pos-sebelum-update-*`. Versi lama tidak bisa membuka data yang sudah ditingkatkan.
+Data toko tidak dihapus, tetapi buat backup dulu. Berkas yang tanda tangan atau checksum-nya tidak cocok akan ditolak. Saat skema data berubah, database lama disalin otomatis menjadi `pos-sebelum-update-*`. Versi lama tidak bisa membuka data yang sudah ditingkatkan. Pengguna HeePOS 1.6.0 harus memasang 1.6.1 atau versi lebih baru secara manual sekali karena kunci pembaruan berubah.

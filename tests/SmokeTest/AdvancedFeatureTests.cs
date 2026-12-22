@@ -178,6 +178,8 @@ internal static partial class Program
     {
         var originalSource = settings.UpdateSourceFolder;
         var originalAutoCheck = settings.UpdateAutoCheck;
+        var originalUseGitHub = settings.UpdateUseGitHub;
+        var originalRepository = settings.UpdateGitHubRepository;
         try
         {
             var auth = new AuthService(settings);
@@ -188,15 +190,26 @@ internal static partial class Program
             Check("Perubahan pemeriksaan pembaruan langsung tersimpan",
                 settings.UpdateAutoCheck == !originalAutoCheck);
 
+            viewModel.UpdateUseGitHub = !originalUseGitHub;
+            Check("Perubahan sumber GitHub pembaruan langsung tersimpan",
+                settings.UpdateUseGitHub == !originalUseGitHub);
+
+            viewModel.UpdateGitHubRepository = "contoh/repo";
+            Check("Perubahan repositori GitHub pembaruan langsung tersimpan",
+                settings.UpdateGitHubRepository == "contoh/repo");
+
+            viewModel.UpdateUseGitHub = false;
             var source = Path.Combine(Path.GetTempPath(), "heepos-update-setting-" + Guid.NewGuid().ToString("N"));
             viewModel.UpdateSource = source;
             Check("Perubahan folder pembaruan langsung tersimpan",
-                settings.UpdateSourceFolder == source.Trim());
+                settings.UpdateSourceFolder == source.Trim() && !settings.UpdateUseGitHub);
         }
         finally
         {
             settings.UpdateSourceFolder = originalSource;
             settings.UpdateAutoCheck = originalAutoCheck;
+            settings.UpdateGitHubRepository = originalRepository;
+            settings.UpdateUseGitHub = originalUseGitHub;
         }
     }
 

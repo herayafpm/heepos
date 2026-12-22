@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.6.2**, skema data **17**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.6.3**, skema data **17**.
 
 ## Menyiapkan
 
@@ -74,16 +74,18 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.6.2.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.6.3.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
 Rilis 1.6.1 memakai pasangan kunci RSA-PSS 3072-bit baru; public key tertanam di `src/HeePOS/Resources/update-public.pem`, sedangkan private key hanya disimpan di luar Git di `tools/UpdateKey/update-key.private.pem` dan wajib dicadangkan. Upgrade 1.6.0 → 1.6.1 dilakukan manual sekali karena binary 1.6.0 memakai public key lama; setelah 1.6.1, update otomatis bertanda tangan dapat diverifikasi. `build-installer.ps1` menerima `-UpdateNotes` untuk catatan manifest.
 
+Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instalasi baru, repositori dapat diubah di Pengaturan → Tentang, default `herayafpm/heepos`) atau folder lokal/USB/network. Untuk GitHub, aplikasi membaca `https://github.com/<pemilik>/<repo>/releases/latest/download/update.json` dan `.sig`, memverifikasi RSA-PSS dengan public key tertanam, lalu mengunduh aset `file` dari URL `releases/latest/download/<file>` ke folder sementara dengan progress/cancellation sebelum verifikasi SHA256. Repositori harus publik dan rilis harus stable (bukan draft/prerelease) dengan aset installer, `update.json`, dan `update.json.sig`. Instalasi lama yang sudah memiliki folder sumber tetap memakai mode folder; pengaturan disimpan di `update.mode`, `update.github_repo`, `update.source`, dan `update.auto_check`.
+
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.6.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.6.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -93,8 +95,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.6.2",
-  "file": "HeePOS-Setup-1.6.2.exe",
+  "version": "1.6.3",
+  "file": "HeePOS-Setup-1.6.3.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
