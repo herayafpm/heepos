@@ -56,6 +56,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     private BitmapImage? _qrisPreview;
     private string _status = "";
     private bool _pinEnabled;
+    private string _idleLockMinutes = "0";
     private bool _backupRetentionEnabled;
     private bool _autoEncryptLegacy = true;
     private string _backupRetentionDays = "30";
@@ -113,6 +114,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         ResetPinTotpCommand = new RelayCommand(ResetPinTotp, () => PinEnabled);
         SupportResetCommand = new RelayCommand(SupportReset);
         ChangeTotpCommand = new RelayCommand(ChangeTotp, () => PinEnabled);
+        SaveIdleLockCommand = new RelayCommand(SaveIdleLock);
         OpenDataFolderCommand = new RelayCommand(OpenDataFolder);
         ExportPlaintextCommand = new RelayCommand(ExportPlaintext);
         ChooseReceiptLogoCommand = new RelayCommand(ChooseReceiptLogo);
@@ -158,6 +160,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand ResetPinTotpCommand { get; }
     public RelayCommand SupportResetCommand { get; }
     public RelayCommand ChangeTotpCommand { get; }
+    public RelayCommand SaveIdleLockCommand { get; }
     public RelayCommand OpenDataFolderCommand { get; }
     public RelayCommand ExportPlaintextCommand { get; }
     public RelayCommand ChooseReceiptLogoCommand { get; }
@@ -343,6 +346,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         }
     }
     public string PinSetupLabel => _auth.HasPendingSupportRecovery ? "Lanjutkan Pemulihan PIN" : "Aktifkan PIN + Authenticator";
+    public string IdleLockMinutes { get => _idleLockMinutes; set => Set(ref _idleLockMinutes, value); }
     public string SecurityStatus => _auth.HasPendingSupportRecovery
         ? "Pemulihan belum selesai. Lanjutkan setup PIN sebelum token kedaluwarsa; PIN lama masih berlaku."
         : PinEnabled
@@ -433,6 +437,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         }
 
         PinEnabled = _auth.PinEnabled;
+        IdleLockMinutes = IdleLockPolicy.Timeout(_settings).TotalMinutes
+            .ToString("0", System.Globalization.CultureInfo.InvariantCulture);
         _loadingUpdateSettings = true;
         try
         {

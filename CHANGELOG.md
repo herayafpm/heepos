@@ -1,5 +1,23 @@
 # Riwayat Perubahan
 
+## [1.6.0] - 22 Desember 2026
+
+- Keamanan: izin `backup.key` kini diperketat secara deterministik (ACL hanya pengguna Windows aktif, pewarisan serta ACE eksplisit lain termasuk `SYSTEM` dan `Administrators` dihapus) saat kunci dibuat, dan diperiksa ulang saat aplikasi dibuka sehingga instalasi lama juga terlindungi.
+- Keamanan: kunci otomatis sesi operator kini tersedia sebagai opsi di **Pengaturan → Keamanan** (bawaan nonaktif, batas 0–480 menit). Aktivitas di dialog ikut dihitung dan keranjang tersimpan tidak dihapus saat sesi terkunci.
+- Keamanan: backup baru memakai kontainer bertahap `HEEPOS-BACKUP-2` (blok 1 MiB, AES-256-GCM per blok dengan nonce turunan dan AAD yang mengikat header, indeks, panjang, serta penanda blok akhir). Backup besar diproses dengan memori tetap; blok yang tertukar, terpotong, atau diikuti data berlebih ditolak. Backup `HEEPOS-BACKUP-1` dan backup plaintext lama tetap dapat dipulihkan.
+- Keamanan/audit: `OperatorSession` dirapikan; keluar sesi (`operator.logout`) dan kunci otomatis karena idle (`operator.idle.lock`) kini tercatat di audit dengan label Indonesia, dan kegagalan menulis audit tidak membuat sesi tetap terbuka. Mode tanpa akun operator (fail-open) dibatasi hanya untuk instalasi yang belum memiliki akun.
+- Installer: halaman **Pulihkan Data** kini memvalidasi backup dan meminta konfirmasi setelah pengguna memilih kunci di halaman **Backup Key**, sehingga backup terenkripsi dari komputer lain dapat dipulihkan lewat wizard interaktif (sebelumnya validasi dijalankan sebelum halaman kunci dan gagal dengan "Kunci backup tidak ditemukan").
+- Perawatan: versi rilis kini bersumber tunggal dari `Directory.Build.props` (`HeePosVersion`). `AppInfo.Version` dihasilkan saat build dan skrip rilis membaca sumber yang sama, sehingga versi proyek, installer, AppInfo, dan helper restore tidak lagi ditulis manual di banyak tempat.
+- Perawatan: `tools/BumpRelease.ps1` menaikkan versi secara transaksional pada semua berkas yang diperiksa CI (termasuk promosi `## Belum dirilis` di `CHANGELOG.md`), lalu menjalankan `tools/CheckVersionConsistency.ps1`; kegagalan pemeriksaan mengembalikan seluruh perubahan.
+- Pemeriksaan `tools/CheckVersionConsistency.ps1` dan uji mandiri `tests/VersioningSelfTest.ps1` dijalankan di CI. Job `package` CI kini juga memeriksa sintaks semua skrip PowerShell, memasang Inno Setup 6.7.4 terverifikasi SHA256, membangun installer tanpa kunci privat, memverifikasi paket memakai `tools/VerifyRelease.ps1 -AllowUnsignedManifest` (mode default tetap mewajibkan manifest bertanda tangan), lalu menjalankan uji negatif `tests/PackagingVerificationSelfTest.ps1`.
+- Performa: katalog produk berhalaman dan pemuatan seluruh produk kini memakai indeks urutan nama (`ix_products_catalog`, `ix_products_active_catalog` pada skema 17); jalur query produk aktif, termasuk nonaktif, dan berkata kunci dipisah agar urutan tidak memindai seluruh tabel. Pada uji beban 10.000 produk/50.000 transaksi, halaman katalog tengah turun dari 29 ms menjadi 7 ms dan muat semua produk dari 148 ms menjadi 94 ms.
+- Pembatalan: `ProductRepository.GetAll`/`Search` dan `TextReportExcel.Write` menerima `CancellationToken`. Ekspor Excel dari jendela laporan teks kini berjalan di latar dengan progres dan tombol Batalkan, menulis ke berkas sementara, dan baru mengganti berkas tujuan setelah selesai sehingga pembatalan tidak merusak laporan lama.
+- Katalog: pemuatan halaman produk di `ProductsViewModel` kini berjalan di latar dengan `CancellationToken`; perubahan pencarian/paginasi membatalkan permintaan lama, hasil basi tidak menimpa halaman, tombol halaman dinonaktifkan selama memuat, dan refresh sesudah menyimpan produk menunggu pemuatan selesai.
+- Pengujian: `tests/PackagingVerificationSelfTest.ps1` menyalin installer ke folder sementara lalu memastikan mode default menolak paket tanpa manifest serta manifest saja, signature saja, atau signature tidak valid tetap ditolak meski memakai `-AllowUnsignedManifest`; folder `installer/output` tidak diubah.
+- Dokumentasi: riwayat rencana lama dipindahkan ke `docs/PLAN-ARCHIVE.md`, status `plan.md` diperbarui untuk kandidat rilis 1.6.0/skema 17, dan urutan `CHANGELOG.md` dirapikan.
+
+Skema database naik menjadi 17; migrasi hanya menambah indeks katalog produk dan tidak mengubah data lama.
+
 ## [1.5.4] - 22 Desember 2026
 
 - Installer: halaman **Siap Memperbarui** kini menjelaskan pilihan mode pembaruan — data toko tetap tersimpan (bawaan), data lama dipindahkan ke folder `HeePOS-cadangan-*` (Data Bersih), atau data lama dicadangkan lalu diganti dari file backup (Pulihkan Data).
@@ -146,7 +164,7 @@ Kandidat paket dengan source skema 11 (sebelumnya installer 1.2.5 masih skema 7)
 - Saran belanja produk stok minimum dengan target yang dapat diatur, sisa PO termasuk draf dalam satuan dasar, pilihan qty/pemasok dan pembuatan draf PO. Data diperiksa ulang di transaksi penyimpanan untuk menolak snapshot lama.
 - Migrasi skema 11 disertakan pada aplikasi dan helper restore. Uji otomatis/runtime/migrasi/perangkat ditunda sesuai arahan pengguna; installer 1.2.5/skema 7 belum dibuat ulang. Panduan: docs/OPERATIONS-FEATURES.md.
 
-## [1.5.0] - 20 Desember 2026 — skema 8
+## [Tidak dirilis] - skema 8 (dasar rilis 1.2.6)
 
 - Simpan/lanjutkan keranjang bernama dengan barang, satuan, diskon dan member; persisten setelah restart, validasi revisi dan penghapusan atomik saat checkout.
 - Satuan tambahan per produk dengan konversi stok dasar, barcode dan harga jual sendiri; pemilihan di kasir/PO, snapshot satuan, serta pengembalian stok/batch yang sesuai pada retur/void.

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using HeePOS.Data;
+using HeePOS.Services;
 using Xunit;
 
 namespace HeePOS.Tests;
@@ -68,6 +70,23 @@ public sealed class SettingsRepositoryTests
         var before = _settings.Get("backup.interval_minutes");
         Assert.ThrowsAny<Exception>(() => _settings.Set("backup.interval_minutes", "bukan angka"));
         Assert.Equal(before, _settings.Get("backup.interval_minutes"));
+    }
+
+    [Fact]
+    public void Idle_lock_minutes_are_validated_before_saving()
+    {
+        var before = _settings.Get(IdleLockPolicy.SettingKey);
+        try
+        {
+            Assert.ThrowsAny<Exception>(() => _settings.Set(IdleLockPolicy.SettingKey, "9999"));
+            Assert.ThrowsAny<Exception>(() => _settings.Set(IdleLockPolicy.SettingKey, "abc"));
+            _settings.Set(IdleLockPolicy.SettingKey, 15L);
+            Assert.Equal(TimeSpan.FromMinutes(15), IdleLockPolicy.Timeout(_settings));
+        }
+        finally
+        {
+            _settings.Set(IdleLockPolicy.SettingKey, before.Length == 0 ? "0" : before);
+        }
     }
 
     [Fact]

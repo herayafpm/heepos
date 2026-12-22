@@ -61,6 +61,14 @@ Bila setup terputus, lanjutkan dengan **Lanjutkan Pemulihan PIN**.
 
 > Authenticator terikat pada akun Windows ini. Setelah pindah komputer, daftarkan ulang.
 
+## Kunci otomatis (opsional)
+
+Pemilik dapat mengaktifkan **Pengaturan → Keamanan → Kunci Otomatis** dengan batas tidak aktif 1–480 menit. Bawaan 0 (nonaktif).
+
+- Aktivitas mouse, sentuhan, dan keyboard di jendela aplikasi maupun dialog modal dihitung, sehingga dialog yang sedang dipakai tidak terkunci.
+- Saat batas terlampaui, sesi operator keluar dan halaman masuk tampil kembali. Keranjang tersimpan tidak dihapus dan muncul lagi setelah masuk.
+- Kunci tidak berjalan selama jendela utama nonaktif (mis. dialog masih terbuka); begitu kembali aktif, sisa waktu idle tetap dihitung.
+
 ## Riwayat aktivitas
 
 Perubahan produk, harga, stok, retur, backup, dan keamanan tercatat di **Pengaturan → Aktivitas** (500 catatan terbaru).

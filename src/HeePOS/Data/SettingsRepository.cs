@@ -18,7 +18,8 @@ public sealed class SettingsRepository
         "drawer.enabled", "drawer.printer", "drawer.pin",
         "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits", "scale.price_per",
         "update.source", "update.auto_check", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
-        "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer"
+        "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
+        "security.idle_lock_minutes"
     };
 
     public SettingsRepository()
@@ -117,6 +118,9 @@ public sealed class SettingsRepository
             })).ToList();
             foreach (var entry in entries.Where(e => e.Key.Equals("backup.interval_minutes", StringComparison.OrdinalIgnoreCase)))
                 Services.BackupSchedule.ParseInterval(entry.Value);
+            foreach (var entry in entries.Where(e => e.Key.Equals(Services.IdleLockPolicy.SettingKey, StringComparison.OrdinalIgnoreCase)))
+                if (!Services.IdleLockPolicy.TryParse(entry.Value, out _))
+                    throw new ArgumentException($"Batas kunci otomatis harus 0–{Services.IdleLockPolicy.MaximumMinutes} menit.");
             var changedKeys = entries.Where(e => AuditedConfigurationKeys.Contains(e.Key) &&
                 (!snapshot.TryGetValue(e.Key, out var previous) || previous != e.Value))
                 .Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.Ordinal).ToArray();

@@ -4,13 +4,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$project = Join-Path $root "src\HeePOS\HeePOS.csproj"
 $publishDir = Join-Path $root "publish"
 $iss = Join-Path $root "installer\HeePOS.iss"
-[xml]$projectXml = Get-Content -Raw $project
-$version = $projectXml.Project.PropertyGroup.Version
+[xml]$propsXml = Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw
+$version = $propsXml.Project.PropertyGroup.HeePosVersion
 if ($version -is [array]) { $version = $version[0] }
-if (-not $version) { throw "Versi proyek tidak ditemukan di $project" }
+if (-not $version) { throw "HeePosVersion tidak ditemukan di Directory.Build.props" }
 $schemaText = Get-Content -LiteralPath (Join-Path $root 'src\HeePOS\Data\Db.cs') -Raw
 $schemaMatch = [regex]::Match($schemaText, 'CurrentSchemaVersion\s*=\s*(\d+)')
 if (-not $schemaMatch.Success) { throw 'Versi skema source tidak ditemukan.' }
@@ -18,6 +17,9 @@ $schemaVersion = [int]$schemaMatch.Groups[1].Value
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw "dotnet SDK tidak ditemukan. Pasang .NET 10 SDK terlebih dahulu."
+}
+if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) {
+    throw "PowerShell 7 (pwsh) diperlukan untuk verifikasi rilis dan penandatanganan manifest."
 }
 
 if (-not $SkipPublish) {
@@ -80,15 +82,22 @@ $packageHash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowe
     Set-Content -LiteralPath (Join-Path $root "SHA256SUMS.txt") -Encoding ascii
 
 $updateKey = Join-Path $root "tools\UpdateKey\update-key.private.pem"
-if (Test-Path -LiteralPath $updateKey) {
+$hasUpdateKey = Test-Path -LiteralPath $updateKey -PathType Leaf
+$verifyArgs = @(
+    '-NoProfile', '-File', (Join-Path $root 'tools\VerifyRelease.ps1'),
+    '-PublishDir', $publishDir, '-RestoreDir', $restoreDir,
+    '-ReportPath', (Join-Path (Split-Path $output -Parent) "verification-$version.json")
+)
+if ($hasUpdateKey) {
     & pwsh -NoProfile -File (Join-Path $root "tools\SignUpdate.ps1") -Installer $output -Version $version -Notes "Kandidat uji $version, skema $schemaVersion. Cadangkan data sebelum migrasi; binary skema lama tidak dapat membuka skema lebih baru."
     if ($LASTEXITCODE -ne 0) { throw "Penandatanganan manifest pembaruan gagal." }
-    & pwsh -NoProfile -File (Join-Path $root 'tools\VerifyRelease.ps1') -PublishDir $publishDir -RestoreDir $restoreDir -ReportPath (Join-Path (Split-Path $output -Parent) "verification-$version.json")
-    if ($LASTEXITCODE -ne 0) { throw 'Verifikasi paket gagal; jangan distribusikan installer ini.' }
 }
 else {
-    Write-Host "Kunci pembaruan tidak tersedia; manifest bertanda tangan tidak dibuat."
+    Write-Host "Kunci pembaruan tidak tersedia; manifest bertanda tangan tidak dibuat. Verifikasi dijalankan tanpa manifest."
+    $verifyArgs += '-AllowUnsignedManifest'
 }
+& pwsh @verifyArgs
+if ($LASTEXITCODE -ne 0) { throw 'Verifikasi paket gagal; jangan distribusikan installer ini.' }
 
 $size = [math]::Round((Get-Item $output).Length / 1MB, 1)
 Write-Host ""

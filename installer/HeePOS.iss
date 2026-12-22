@@ -3,7 +3,7 @@
 
 #define MyAppName "HeePOS"
 #ifndef MyAppVersion
-#define MyAppVersion "1.5.4"
+#define MyAppVersion "1.6.0"
 #endif
 #ifndef MyPublishDir
 #define MyPublishDir "..\publish"
@@ -486,26 +486,6 @@ begin
       Result := False;
       Exit;
     end;
-
-    KeyFile := GetRestoreKey;
-    if (KeyFile <> '') and (not FileExists(KeyFile)) then
-    begin
-      if not WizardSilent then MsgBox(CustomMessage('KeyMissing'), mbError, MB_OK);
-      Result := False;
-      Exit;
-    end;
-
-    RestoreError := '';
-    if not RunRestoreEngine('validate', FileName, KeyFile) then
-    begin
-      if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
-      Result := False;
-      Exit;
-    end;
-
-    if not WizardSilent then
-      if MsgBox(CustomMessage('ConfirmReplace'),
-          mbConfirmation, MB_YESNO) <> IDYES then Result := False;
   end
   else if (KeyPage <> nil) and (CurPageID = KeyPage.ID) then
   begin
@@ -514,6 +494,32 @@ begin
     begin
       if not WizardSilent then MsgBox(CustomMessage('KeyMissing'), mbError, MB_OK);
       Result := False;
+      Exit;
+    end;
+
+    // Validasi baru dapat dilakukan setelah kunci dipilih di halaman ini;
+    // backup terenkripsi dari komputer lain tidak dapat dibaca sebelum itu.
+    FileName := GetRestoreFile;
+    if FileName <> '' then
+    begin
+      if not FileExists(FileName) then
+      begin
+        if not WizardSilent then MsgBox(CustomMessage('BackupMissing'), mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+
+      RestoreError := '';
+      if not RunRestoreEngine('validate', FileName, KeyFile) then
+      begin
+        if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+
+      if not WizardSilent then
+        if MsgBox(CustomMessage('ConfirmReplace'),
+            mbConfirmation, MB_YESNO) <> IDYES then Result := False;
     end;
   end;
 end;

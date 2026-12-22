@@ -1,14 +1,18 @@
-# Requires PowerShell 7 (.NET RSA-PSS and PEM support).
+# Requires PowerShell 7 (System.Reflection.Metadata, .NET RSA-PSS and PEM support).
+# Mode -AllowUnsignedManifest skips only the update manifest requirement; all other
+# checks still run.
 param(
     [string]$PublishDir,
     [string]$RestoreDir,
     [string]$PackageDir = (Join-Path $PSScriptRoot '../installer/output'),
-    [string]$ReportPath
+    [string]$ReportPath,
+    [switch]$AllowUnsignedManifest
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-[xml]$project = Get-Content -LiteralPath (Join-Path $root 'src/HeePOS/HeePOS.csproj') -Raw
-$version = [string](@($project.Project.PropertyGroup.Version | Where-Object { $_ })[0])
+[xml]$props = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
+$version = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
+if (-not $version) { throw 'HeePosVersion tidak ditemukan di Directory.Build.props.' }
 $expectedAssemblyVersion = "$version.0"
 $buildInfoPath = Join-Path $PackageDir 'build-info.json'
 if (Test-Path -LiteralPath $buildInfoPath) {
@@ -51,35 +55,63 @@ foreach ($pair in @(@($PublishDir, 'HeePOS'), @($RestoreDir, 'PosRestoreTool')))
     $files = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
     Check ("Tidak ada data toko/kunci privat di $name") (@($files | Where-Object { $_.Name -match '(?i)\.private\.pem$|^pos\.db(?:-|$)' }).Count -eq 0)
 }
-$manifestPath = Join-Path $PackageDir 'update.json'
-$payload = [IO.File]::ReadAllBytes($manifestPath)
-$signature = [Convert]::FromBase64String([IO.File]::ReadAllText((Join-Path $PackageDir 'update.json.sig')).Trim())
-$rsa = [Security.Cryptography.RSA]::Create()
-try {
-    $rsa.ImportFromPem([HeePosReleaseMetadata]::Resource($app, 'HeePOS.UpdatePublicKey'))
-    Check 'Signature manifest dengan public key embedded aplikasi' ($rsa.VerifyData($payload, $signature, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pss))
-} finally { $rsa.Dispose() }
-$manifest = [Text.Encoding]::UTF8.GetString($payload) | ConvertFrom-Json
 $file = "HeePOS-Setup-$version.exe"
-Check 'Versi dan nama paket manifest' ($manifest.version -eq $version -and $manifest.file -ceq $file)
 $installer = Join-Path $PackageDir $file
+Check 'File installer tersedia' (Test-Path -LiteralPath $installer -PathType Leaf)
 $installerVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($installer)
 $numericInstallerVersion = '{0}.{1}.{2}.{3}' -f $installerVersion.FileMajorPart, $installerVersion.FileMinorPart, $installerVersion.FileBuildPart, $installerVersion.FilePrivatePart
 Check 'Versi executable installer' ($numericInstallerVersion -eq $expectedAssemblyVersion)
 $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-Check 'SHA256 installer cocok manifest' ($hash -ceq $manifest.sha256)
 $checksum = Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt') -Raw
 Check 'SHA256SUMS.txt cocok paket' ($checksum.Trim() -ceq "$hash  installer\output\$file")
+
+$manifestPath = Join-Path $PackageDir 'update.json'
+$signaturePath = Join-Path $PackageDir 'update.json.sig'
+$hasManifest = Test-Path -LiteralPath $manifestPath -PathType Leaf
+$hasSignature = Test-Path -LiteralPath $signaturePath -PathType Leaf
+$manifestSigned = $false
+if ($hasManifest -or $hasSignature) {
+    Check 'Manifest pembaruan dan signature tersedia' ($hasManifest -and $hasSignature)
+    $payload = [IO.File]::ReadAllBytes($manifestPath)
+    $signature = [Convert]::FromBase64String([IO.File]::ReadAllText($signaturePath).Trim())
+    $rsa = [Security.Cryptography.RSA]::Create()
+    try {
+        $rsa.ImportFromPem([HeePosReleaseMetadata]::Resource($app, 'HeePOS.UpdatePublicKey'))
+        Check 'Signature manifest dengan public key embedded aplikasi' ($rsa.VerifyData($payload, $signature, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pss))
+    } finally { $rsa.Dispose() }
+    $manifest = [Text.Encoding]::UTF8.GetString($payload) | ConvertFrom-Json
+    Check 'Versi dan nama paket manifest' ($manifest.version -eq $version -and $manifest.file -ceq $file)
+    Check 'SHA256 installer cocok manifest' ($hash -ceq $manifest.sha256)
+    $manifestSigned = $true
+}
+elseif (-not $AllowUnsignedManifest) {
+    throw 'Verifikasi rilis gagal: update.json dan update.json.sig tidak ditemukan. Jalankan tools/SignUpdate.ps1 terlebih dahulu atau gunakan -AllowUnsignedManifest untuk paket uji tanpa kunci privat.'
+}
+else {
+    Write-Host 'INFO  Paket tanpa update.json/update.json.sig (mode -AllowUnsignedManifest).'
+    $checks.Add('Paket tanpa manifest pembaruan bertanda tangan (mode uji)')
+}
+
 $authenticode = Get-AuthenticodeSignature -LiteralPath $installer
+$limitations = @(
+    'Belum diuji install/upgrade/uninstall pada VM bersih.',
+    'Belum diuji perangkat toko atau pemutusan listrik fisik.',
+    'Signature manifest terpisah dari Authenticode Windows.'
+)
+if (-not $manifestSigned) {
+    $limitations += 'Paket tanpa manifest bertanda tangan tidak dapat dipakai untuk pembaruan otomatis.'
+}
 $report = [ordered]@{
     version = $version; schema = $expectedSchema; installer = [IO.Path]::GetFullPath($installer)
     sha256 = $hash; sizeBytes = (Get-Item -LiteralPath $installer).Length
     appProductVersion = $appProductVersion; helperProductVersion = $helperProductVersion
     publishDir = [IO.Path]::GetFullPath($PublishDir); restoreDir = [IO.Path]::GetFullPath($RestoreDir)
+    manifestSigned = $manifestSigned
     authenticode = [string]$authenticode.Status; checks = @($checks)
-    limitations = @('Belum diuji install/upgrade/uninstall pada VM bersih.', 'Belum diuji perangkat toko atau pemutusan listrik fisik.', 'Signature manifest terpisah dari Authenticode Windows.')
+    limitations = $limitations
 }
 if ($ReportPath) {
     [IO.File]::WriteAllText([IO.Path]::GetFullPath($ReportPath), ($report | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
 }
-Write-Host "Verifikasi paket $version / skema $expectedSchema selesai: $($checks.Count) pemeriksaan. Authenticode: $($authenticode.Status)."
+$manifestStatus = if ($manifestSigned) { 'bertanda tangan' } else { 'tidak ada (mode uji)' }
+Write-Host "Verifikasi paket $version / skema $expectedSchema selesai: $($checks.Count) pemeriksaan. Authenticode: $($authenticode.Status). Manifest: $manifestStatus."

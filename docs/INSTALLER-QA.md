@@ -106,8 +106,8 @@ upgrade interaktif dan data toko yang dibuat lewat UI (bukan fixture), pakai `te
 ```powershell
 powershell -NoProfile -File tests/ui/Start-UiSandbox.ps1 `
   -Mode Advanced `
-  -OldInstaller installer/output/HeePOS-Setup-1.5.3.exe `
-  -NewInstaller installer/output/HeePOS-Setup-1.5.4.exe `
+  -OldInstaller installer/output/HeePOS-Setup-1.5.4.exe `
+  -NewInstaller installer/output/HeePOS-Setup-1.6.0.exe `
   -OutputDirectory tests/ui/hasil
 ```
 

@@ -7,30 +7,57 @@ namespace HeePOS.Data;
 
 public sealed partial class ProductRepository
 {
-    public List<Product> GetAll(bool includeInactive = false, string query = "", int? limit = null, int offset = 0)
+    public List<Product> GetAll(bool includeInactive = false, string query = "", int? limit = null, int offset = 0,
+        CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT * FROM products
-            WHERE ($inactive = 1 OR is_active = 1)
-              AND ($q = '' OR instr(lower(name), lower($q)) > 0
-                   OR instr(lower(barcode), lower($q)) > 0 OR instr(lower(category), lower($q)) > 0
-                   OR EXISTS(SELECT 1 FROM product_units u WHERE u.product_id=products.id AND instr(lower(u.barcode),lower($q))>0))
-            ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset
-            """;
-        cmd.AddParam("$inactive", includeInactive ? 1 : 0);
-        cmd.AddParam("$q", query.Trim());
+        var q = (query ?? "").Trim();
+        if (q.Length == 0)
+        {
+            // Jalur katalog tanpa filter memakai indeks urutan nama (COLLATE NOCASE, id)
+            // sehingga LIMIT/OFFSET tidak perlu mengurutkan seluruh tabel.
+            cmd.CommandText = includeInactive
+                ? "SELECT * FROM products ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset"
+                : "SELECT * FROM products WHERE is_active = 1 ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset";
+        }
+        else
+        {
+            cmd.CommandText = includeInactive
+                ? """
+                  SELECT * FROM products
+                  WHERE instr(lower(name), lower($q)) > 0
+                     OR instr(lower(barcode), lower($q)) > 0 OR instr(lower(category), lower($q)) > 0
+                     OR EXISTS(SELECT 1 FROM product_units u WHERE u.product_id=products.id AND instr(lower(u.barcode),lower($q))>0)
+                  ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset
+                  """
+                : """
+                  SELECT * FROM products
+                  WHERE is_active = 1
+                    AND (instr(lower(name), lower($q)) > 0
+                         OR instr(lower(barcode), lower($q)) > 0 OR instr(lower(category), lower($q)) > 0
+                         OR EXISTS(SELECT 1 FROM product_units u WHERE u.product_id=products.id AND instr(lower(u.barcode),lower($q))>0))
+                  ORDER BY name COLLATE NOCASE, id LIMIT $limit OFFSET $offset
+                  """;
+            cmd.AddParam("$q", q);
+        }
         cmd.AddParam("$limit", limit.HasValue ? Math.Clamp(limit.Value, 1, 1001) : -1);
         cmd.AddParam("$offset", Math.Max(0, offset));
         using var reader = cmd.ExecuteReader();
         var list = new List<Product>();
-        while (reader.Read()) list.Add(Map(reader));
+        while (reader.Read())
+        {
+            cancellation.ThrowIfCancellationRequested();
+            list.Add(Map(reader));
+        }
+        cancellation.ThrowIfCancellationRequested();
         return list;
     }
 
-    public List<Product> Search(string query, int limit = 40)
+    public List<Product> Search(string query, int limit = 40, CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
         var q = (query ?? "").Trim();
@@ -53,7 +80,12 @@ public sealed partial class ProductRepository
 
         using var reader = cmd.ExecuteReader();
         var list = new List<Product>();
-        while (reader.Read()) list.Add(Map(reader));
+        while (reader.Read())
+        {
+            cancellation.ThrowIfCancellationRequested();
+            list.Add(Map(reader));
+        }
+        cancellation.ThrowIfCancellationRequested();
         return list;
     }
 

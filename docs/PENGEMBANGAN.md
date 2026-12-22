@@ -2,11 +2,20 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.5.4**, skema data **16**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.6.0**, skema data **17**.
 
 ## Menyiapkan
 
 .NET SDK dipatok **10.0.403** lewat `global.json`. NuGet memakai `packages.lock.json`; perubahan dependency memerlukan regenerasi lock file yang disengaja.
+
+Versi rilis bersumber tunggal dari `HeePosVersion` di `Directory.Build.props`; `AppInfo.Version` dihasilkan saat build dan skrip rilis membaca sumber yang sama. Untuk menaikkan versi, isi bagian `## Belum dirilis` di `CHANGELOG.md`, lalu jalankan:
+
+```powershell
+pwsh -NoProfile -File tools/BumpRelease.ps1 -Version 1.6.1
+pwsh -NoProfile -File tools/CheckVersionConsistency.ps1
+```
+
+`BumpRelease.ps1` memperbarui `Directory.Build.props`, `installer/HeePOS.iss`, README, dokumen pengembang/instalasi/panduan, `update.example.json`, default uji UI, dan mempromosikan heading `Belum dirilis` secara transaksional; bila pemeriksaan konsistensi gagal, semua berkas dikembalikan. Opsi `-Root <folder>` dipakai untuk menguji salinan sementara dan `-ReleaseDate` untuk menetapkan tanggal rilis.
 
 ```powershell
 dotnet restore HeePOS.slnx --locked-mode
@@ -44,11 +53,19 @@ dotnet run --project tests/SmokeTest/SmokeTest.csproj -- --perf 20000 100000
 
 # Simulasi proses mati mendadak
 pwsh -File tests/PowerLossTest.ps1
+
+# Pemeriksaan versi, skrip, dan otomatisasi bump
+pwsh -NoProfile -File tools/CheckVersionConsistency.ps1
+pwsh -NoProfile -File tools/CheckPowerShellScripts.ps1
+pwsh -NoProfile -File tests/VersioningSelfTest.ps1
+
+# Uji negatif verifikasi paket (memerlukan installer/output hasil build-installer)
+pwsh -NoProfile -File tests/PackagingVerificationSelfTest.ps1
 ```
 
 Bila Smart App Control memblokir hasil build, tambahkan `-FromMemory` pada `RunSmokeTest.ps1`.
 
-CI (`.github/workflows/ci.yml`) menjalankan restore, build, dan tes di Windows untuk push dan pull request. Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
+CI (`.github/workflows/ci.yml`) menjalankan restore, build, dan tes di Windows untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Uji negatif tersebut memastikan mode default menolak paket tanpa manifest serta manifest saja, signature saja, atau signature tidak valid tetap ditolak meski memakai `-AllowUnsignedManifest`. Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
 
 ## Membuat installer
 
@@ -57,12 +74,14 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.5.4.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.6.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+
+Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.5.4.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.6.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -72,8 +91,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.5.4",
-  "file": "HeePOS-Setup-1.5.4.exe",
+  "version": "1.6.0",
+  "file": "HeePOS-Setup-1.6.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
@@ -102,12 +121,13 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 - Satu instance per folder data (named mutex).
 - Otorisasi pemilik divalidasi di repository, bukan hanya disembunyikan di UI.
 - Total transaksi dihitung ulang di lapisan data.
-- Backup memakai AES-256-GCM dan divalidasi sebelum diterbitkan.
+- Backup memakai kontainer bertahap `HEEPOS-BACKUP-2` (AES-256-GCM per blok 1 MiB) dan divalidasi sebelum diterbitkan; backup `HEEPOS-BACKUP-1` serta plaintext lama tetap dapat dipulihkan.
+- Keluar sesi operator dan kunci otomatis karena idle dicatat di audit; kegagalan audit tidak membiarkan sesi tetap terbuka.
 - Migrasi skema otomatis dengan backup pra-migrasi; skema yang lebih baru dari aplikasi ditolak.
 
 ## Dokumen rilis dan fitur
 
-- [RELEASE-1.5.4.md](RELEASE-1.5.4.md), [RELEASE-1.5.3.md](RELEASE-1.5.3.md), [RELEASE-1.5.2.md](RELEASE-1.5.2.md), [RELEASE-1.5.1.md](RELEASE-1.5.1.md), [RELEASE-1.5.0.md](RELEASE-1.5.0.md), [RELEASE-1.4.0.md](RELEASE-1.4.0.md), [RELEASE-1.2.8.md](RELEASE-1.2.8.md), [CHANGELOG](../CHANGELOG.md)
+- [RELEASE-1.6.0.md](RELEASE-1.6.0.md), [RELEASE-1.5.4.md](RELEASE-1.5.4.md), [RELEASE-1.5.3.md](RELEASE-1.5.3.md), [RELEASE-1.5.2.md](RELEASE-1.5.2.md), [RELEASE-1.5.1.md](RELEASE-1.5.1.md), [RELEASE-1.5.0.md](RELEASE-1.5.0.md), [RELEASE-1.4.0.md](RELEASE-1.4.0.md), [RELEASE-1.2.8.md](RELEASE-1.2.8.md), [CHANGELOG](../CHANGELOG.md)
 - [Fitur perdagangan](TRADING-FEATURES.md), [akun, label, harga](RETAIL-FEATURES.md), [fitur bisnis](BUSINESS-FEATURES.md), [operasional](OPERATIONS-FEATURES.md)
 
 ## Status

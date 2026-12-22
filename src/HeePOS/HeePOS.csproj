@@ -9,10 +9,30 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
-    <Version>1.5.4</Version>
-    <FileVersion>1.5.4.0</FileVersion>
-    <AssemblyVersion>1.5.4.0</AssemblyVersion>
+    <!-- Versi/FileVersion/AssemblyVersion berasal dari Directory.Build.props (HeePosVersion). -->
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(BaseIntermediateOutputPath)Generated\AppInfo.g.cs" />
+  </ItemGroup>
+
+  <Target Name="GenerateAppInfo" BeforeTargets="BeforeCompile"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildThisFileDirectory)..\..\Directory.Build.props"
+          Outputs="$(BaseIntermediateOutputPath)Generated\AppInfo.g.cs">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)Generated" />
+    <ItemGroup>
+      <_AppInfoLines Include="// &lt;auto-generated/&gt;" />
+      <_AppInfoLines Include="namespace HeePOS.Infrastructure" />
+      <_AppInfoLines Include="{" />
+      <_AppInfoLines Include="public static partial class AppInfo" />
+      <_AppInfoLines Include="{" />
+      <_AppInfoLines Include="public const string Version = &quot;$(HeePosVersion)&quot;%3B" />
+      <_AppInfoLines Include="}" />
+      <_AppInfoLines Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)Generated\AppInfo.g.cs"
+                      Lines="@(_AppInfoLines)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />

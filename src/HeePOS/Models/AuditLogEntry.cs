@@ -48,6 +48,12 @@ public sealed class AuditLogEntry
         "backup.failed" => "Backup gagal",
         "restore.success" => "Data dipulihkan",
         "settings.saved" => "Pengaturan disimpan",
+        "operator.login" => "Operator masuk",
+        "operator.logout" => "Operator keluar",
+        "operator.idle.lock" => "Sesi dikunci otomatis",
+        "operator.failed" => "Login operator gagal",
+        "operator.approval" => "Persetujuan operator",
+        "operator.save" => "Akun operator disimpan",
         _ => Action
     };
 }
