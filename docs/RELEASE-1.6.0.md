@@ -35,14 +35,13 @@ Daftar lengkap ada di [CHANGELOG](../CHANGELOG.md).
 - Uji beban `--perf 10000 50000` lulus seluruh ambang: impor Excel 10.000 produk 3.259 ms, muat semua produk 90 ms, halaman katalog tengah 8 ms, produk terlaris 365 hari 939 ms, snapshot laporan 1.363 ms, ekspor Excel 168 ms, cari riwayat 257 ms, backup database besar 3.370 ms (batas 60.000 ms).
 - `tools/CheckVersionConsistency.ps1` lulus; `tools/CheckPowerShellScripts.ps1` lulus untuk 20 skrip di PowerShell 5.1 dan 7.7.1; `tests/VersioningSelfTest.ps1` lulus.
 - `tests/PackagingVerificationSelfTest.ps1` lulus: mode default menolak paket tanpa manifest, kontrol positif lolos dengan `-AllowUnsignedManifest`, serta manifest saja, signature saja, dan signature tidak valid tetap ditolak.
-- Uji lintas OS di WSL 2 Ubuntu 24.04 (Windows 11 Pro, WSL 2.3.24.0): `PosRestoreTool` native `linux-x64` yang dibangun dari source bersama lulus **29/29 pemeriksaan** — validasi backup terenkripsi `HEEPOS-BACKUP-2` dengan kunci eksplisit, restore ke data dir target baru, impor kunci sumber, restore ke target dengan `backup.key` berbeda (rekey ke kunci lokal target tanpa menimpa kunci target), restore ulang di atas database lama beserta cadangan `sebelum-restore-*`, database hasil restore tetap terenkripsi dan valid tanpa kunci eksplisit, serta penolakan kunci hilang/salah dan backup rusak. Ini bukan pengganti uji restore lintas mesin Windows/VM bersih, jalur installer `/RESTOREFILE`, atau jalur Pulihkan Data interaktif.
 - CI GitHub Actions run `50971948729` pada commit `f368500`: job `verify` lulus (320 xUnit, smoke, matriks restore skema 2–17) dan job `package` lulus (sintaks skrip, uji versi/bump, Inno Setup 6.7.4, build installer, verifikasi paket, uji negatif packaging).
 
 ## Belum diuji
 
 - Instalasi baru, upgrade 1.5.4 → 1.6.0, dan uninstall pada VM/PC bersih (Windows Sandbox belum aktif di mesin ini; fitur `Containers-DisposableClientVM` nonaktif dan memerlukan hak admin + reboot untuk mengaktifkannya).
 - Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata).
-- Restore lintas mesin Windows dan jalur Pulihkan Data interaktif penuh dengan file backup `.db` (restore engine sudah diuji lintas OS di WSL; lihat Verifikasi).
+- Restore lintas mesin Windows dan jalur Pulihkan Data interaktif penuh dengan file backup `.db`.
 - Authenticode produksi, `update.json.sig`, dan uji pembaruan end-to-end bertanda tangan.
 
 ## Pembaruan dari 1.5.4
