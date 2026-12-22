@@ -14,6 +14,10 @@ public sealed class LanRequest
     public List<LanShiftDto> Shifts { get; set; } = new();
     public List<LanProductDto> Products { get; set; } = new();
     public List<LanTransferDto> Transfers { get; set; } = new();
+    public List<LanMemberDto> Members { get; set; } = new();
+    public List<LanVoucherDto> Vouchers { get; set; } = new();
+    public List<LanGiftCardDto> GiftCards { get; set; } = new();
+    public List<LanPurchaseOrderDto> PurchaseOrders { get; set; } = new();
 }
 
 public sealed class LanResponse
@@ -30,6 +34,10 @@ public sealed class LanResponse
     public List<string> AcceptedShiftUuids { get; set; } = new();
     public List<string> AcceptedProductUuids { get; set; } = new();
     public List<string> AcceptedTransferUuids { get; set; } = new();
+    public List<string> AcceptedMemberUuids { get; set; } = new();
+    public List<string> AcceptedVoucherUuids { get; set; } = new();
+    public List<string> AcceptedGiftCardUuids { get; set; } = new();
+    public List<string> AcceptedPurchaseOrderUuids { get; set; } = new();
 }
 
 public sealed class LanChangeDto
@@ -50,6 +58,17 @@ public sealed class LanCatalogDto
     public List<LanVoucherDto> Vouchers { get; set; } = new();
     public List<LanGiftCardDto> GiftCards { get; set; } = new();
     public List<LanLocationDto> Locations { get; set; } = new();
+    public List<LanOutletDto> Outlets { get; set; } = new();
+}
+
+public sealed class LanOutletDto
+{
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public bool IsDefault { get; set; }
+    public bool Active { get; set; } = true;
 }
 
 public sealed class LanProductDto
@@ -94,6 +113,8 @@ public sealed class LanMemberDto
     public long CreditLimit { get; set; }
     public long CreditBalance { get; set; }
     public bool IsActive { get; set; } = true;
+    public string UpdatedAt { get; set; } = "";
+    public string SyncUuid { get; set; } = "";
 }
 
 public sealed class LanVoucherDto
@@ -110,14 +131,19 @@ public sealed class LanVoucherDto
     public long UsageLimit { get; set; }
     public long UsedCount { get; set; }
     public bool MemberOnly { get; set; }
+    public string UpdatedAt { get; set; } = "";
+    public string SyncUuid { get; set; } = "";
 }
 
 public sealed class LanGiftCardDto
 {
     public string Code { get; set; } = "";
     public long Balance { get; set; }
+    public long InitialBalance { get; set; }
     public bool Active { get; set; }
     public string? ExpiresAt { get; set; }
+    public string UpdatedAt { get; set; } = "";
+    public string SyncUuid { get; set; } = "";
 }
 
 public sealed class LanLocationDto
@@ -141,6 +167,7 @@ public sealed class LanSaleDto
     public long PromoDiscount { get; set; }
     public string PromoLabel { get; set; } = "";
     public string ShiftSyncUuid { get; set; } = "";
+    public string OutletCode { get; set; } = "";
     public string VoucherCode { get; set; } = "";
     public long VoucherDiscount { get; set; }
     public string GiftCardCode { get; set; } = "";
@@ -253,6 +280,35 @@ public sealed class LanShiftCountDto
     public bool Blind { get; set; }
     public string CountedBy { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+}
+
+public sealed class LanPurchaseOrderDto
+{
+    public string SyncUuid { get; set; } = "";
+    public string Number { get; set; } = "";
+    public string SupplierName { get; set; } = "";
+    public string SupplierPhone { get; set; } = "";
+    public string SupplierAddress { get; set; } = "";
+    public string Status { get; set; } = "Draft";
+    public DateTime OrderDate { get; set; }
+    public DateTime? ExpectedDate { get; set; }
+    public DateTime? ReceivedAt { get; set; }
+    public string Note { get; set; } = "";
+    public long Total { get; set; }
+    public string OutletCode { get; set; } = "";
+    public List<LanPurchaseOrderItemDto> Items { get; set; } = new();
+}
+
+public sealed class LanPurchaseOrderItemDto
+{
+    public string Barcode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public long Qty { get; set; }
+    public long UnitCost { get; set; }
+    public long ReceivedQty { get; set; }
+    public long LineTotal { get; set; }
+    public string UnitName { get; set; } = "";
+    public long UnitFactor { get; set; } = 1;
 }
 
 public sealed class LanTransferDto

@@ -1,6 +1,16 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 22 Desember 2026. Versi 1.7.0 / skema 18 sudah diterbitkan ([catatan rilis](docs/RELEASE-1.7.0.md), tag `v1.7.0`); versi 1.8.0 / skema 19 dalam pengembangan di branch `feature/1.8.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 23 Desember 2026. Versi 1.7.0 dan 1.8.0 sudah diterbitkan ([catatan rilis 1.7.0](docs/RELEASE-1.7.0.md), [catatan rilis 1.8.0](docs/RELEASE-1.8.0.md)); versi 1.9.0 / skema 20 dalam pengembangan di branch `feature/1.9.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.9.0 (master sync, TLS, multi-outlet, jurnal)
+
+- [x] Sinkronisasi terminal → host untuk member, voucher, gift card, dan pembelian/PO (termasuk penerimaan stok idempoten dan kasbon penjualan sinkron).
+- [x] TLS opsional LAN (`sync.tls`, pin fingerprint sertifikat self-signed) dan HTTPS opsional dasbor web (`dashboard.tls`).
+- [x] Multi-outlet: outlet aktif, atribusi penjualan/kas/biaya/PO, sinkronisasi daftar outlet, laporan konsolidasi per outlet.
+- [x] Ekspor jurnal umum CSV seimbang (debit = kredit).
+- [x] Skema 20, build Release 0 warning, 356 tes xUnit, 670 smoke, dan 158 matriks restore skema 2-20 lulus; dokumentasi diperbarui.
+- [ ] Belum diuji lapangan: multi-PC LAN nyata, TLS dari perangkat lain, dasbor dari ponsel fisik, perangkat toko nyata.
+- [ ] Batasan: faktur/pembayaran utang pemasok dari terminal belum disinkronkan; multi-outlet berbagi database lokal yang sama.
 
 ## Rilis 1.8.0 (sinkronisasi lanjutan + fitur lokal lanjutan)
 

@@ -207,13 +207,15 @@ public sealed partial class SaleRepository
                     member_discount, discount_label, tax_rate, tax_included, tax_amount, total,
                     paid_amount, change_amount, payment_method, payment_detail, cost_total, status,
                     note, member_id, member_name, points_earned, points_redeemed, shift_id, operator_id, operator_name, rounding,
-                    voucher_code, voucher_discount, gift_card_amount, gift_card_code, tier_discount, promo_discount, promo_label, sync_uuid)
+                    voucher_code, voucher_discount, gift_card_amount, gift_card_code, tier_discount, promo_discount, promo_label, sync_uuid, outlet_id)
                 VALUES($number, $created, $subtotal, $itemDiscount, $trxDiscount, $memberDiscount,
                     $discountLabel, $taxRate, $taxIncluded, $taxAmount, $total, $paid, $change,
                     $method, $detail, $cost, 'Completed', $note, $member, $memberName,
                     $pointsEarned, $pointsRedeemed, $shift, $operatorId, $operatorName, $rounding,
-                    $voucherCode, $voucherDiscount, $giftCardAmount, $giftCardCode, $tierDiscount, $promoDiscount, $promoLabel, $syncUuid)
+                    $voucherCode, $voucherDiscount, $giftCardAmount, $giftCardCode, $tierDiscount, $promoDiscount, $promoLabel, $syncUuid, $outletId)
                 """;
+            sale.OutletId = sale.OutletId is > 0 ? sale.OutletId : OutletRepository.GetCurrentId(conn, tx);
+            cmd.AddParam("$outletId", sale.OutletId);
             cmd.AddParam("$promoDiscount", sale.PromoDiscount);
             cmd.AddParam("$promoLabel", sale.PromoLabel ?? "");
             cmd.AddParam("$voucherCode", sale.VoucherCode.Trim());

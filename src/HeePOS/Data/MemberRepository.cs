@@ -150,6 +150,7 @@ public sealed class MemberRepository
         if (isNew) WritePoints(conn, tx, pendingId, member.Points, 0, member.Points, "Saldo awal member", pendingCode, now);
         SyncRepository.LogChange(conn, tx, "member", syncUuid, "upsert",
             new { code = pendingCode, name = member.Name.Trim(), phone = member.Phone.Trim(), member.TotalSpend });
+        SyncRepository.EnqueueOutbox(conn, tx, "member", syncUuid, pendingId.ToString());
         AuditLog.Write(conn, tx, isNew ? "member.add" : "member.update", $"{pendingCode} · {member.Name.Trim()}");
         tx.Commit();
         member.Id = pendingId; member.Code = pendingCode;
@@ -168,6 +169,13 @@ public sealed class MemberRepository
         cmd.AddParam("$u", Db.Iso(DateTime.Now));
         cmd.AddParam("$id", id);
         if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Data tidak ditemukan.");
+        using (var uuid = conn.CreateCommand())
+        {
+            uuid.Transaction = tx;
+            uuid.CommandText = "SELECT sync_uuid FROM members WHERE id=$id";
+            uuid.AddParam("$id", id);
+            SyncRepository.EnqueueOutbox(conn, tx, "member", uuid.ExecuteScalar() as string ?? "", id.ToString());
+        }
         AuditLog.Write(conn, tx, "member.active", $"#member {id}, aktif={active}");
         tx.Commit();
     }

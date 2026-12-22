@@ -35,6 +35,10 @@ Menu **Lokasi Stok** menyediakan:
 
 Batch kedaluwarsa saat ini dikelola pada lokasi utama. Stok non-utama dicatat per lokasi pada tabel stok lokasi.
 
+## Outlet / toko dan laporan konsolidasi
+
+Di **Lokasi Stok → Kelola Outlet & Outlet Aktif**, tambah outlet/cabang, ubah identitasnya, dan pilih **Jadikan Outlet Aktif**. Penjualan, shift kas, biaya operasional, dan pembelian baru otomatis ditandai outlet aktif; data lama masuk ke outlet pusat (`PUSAT`). **Laporan per Outlet** menampilkan transaksi, omzet, laba kotor, penjualan tunai, biaya, dan kas shift terbuka per outlet untuk 30 hari terakhir. Daftar outlet ikut ditarik terminal dari host saat sinkronisasi katalog.
+
 ## Kedaluwarsa dan markdown otomatis
 
 Menu **Kedaluwarsa** menampilkan batch yang kedaluwarsa dalam 60 hari beserta saran harga markdown. Atur aturan H- (misalnya H-3 diskon 10%, H-1 diskon 25%) lewat **Aturan Markdown**. Bila beberapa aturan cocok, diskon terbesar yang dipakai.
@@ -63,6 +67,7 @@ Menu **Data & Ekspor** menyediakan:
 - **Template & Impor Katalog (Excel)** — template multi-sheet **Produk** + **Satuan**; impor katalog memproses sheet Produk terlebih dahulu lalu Satuan sekaligus.
 - **Ekspor Riwayat Penjualan (Excel)** — workbook berisi sheet **Penjualan**, **Item**, dan **Pembayaran** untuk 30 hari terakhir.
 - **Ekspor CSV Akuntansi** — lima file CSV (penjualan, pembayaran, pembelian, biaya, kas) untuk 30 hari terakhir ke folder pilihan.
+- **Ekspor Jurnal Umum (CSV)** — file `jurnal_umum.csv` berisi akun Kas/Bank/QRIS/Kasbon/Gift Card, Diskon Penjualan, HPP, Persediaan, Penjualan, Retur Penjualan, Biaya per kategori, Pembelian/Persediaan, Utang Pemasok, dan pembayaran pemasok. Total debit selalu sama dengan total kredit; ekspor dibatalkan bila tidak seimbang.
 
 ## Sinkronisasi LAN (local-first)
 
@@ -72,7 +77,9 @@ Buka menu **Sinkronisasi**. Ada tiga mode:
 2. **Host LAN** — komputer ini menjadi pusat data lokal. Klik **Mulai / Ulangi Host** (port bawaan `47777`). Aplikasi menampilkan kode pasangan dan alamat IP LAN. Izinkan port tersebut di Windows Firewall untuk jaringan **privat**.
 3. **Terminal LAN** — masukkan alamat host (mis. `192.168.1.10:47777`) dan kode pasangan yang sama. Terminal tetap dapat menjual saat host/jaringan tidak tersedia: transaksi, shift kas, perubahan produk, dan transfer stok tersimpan di database lokal dan antre di outbox. Saat terhubung, antrean dikirim otomatis dan katalog produk, satuan, member, voucher, gift card, serta lokasi ditarik dari host setiap 3 detik. Tombol **Sinkronkan Sekarang** dan **Tes Koneksi Host** tersedia untuk pemeriksaan manual. Status singkat sinkronisasi tampil di bawah versi aplikasi pada sidebar.
 
-**Dasbor web pemilik:** di host, centang **Aktifkan dasbor web pemilik** (port bawaan `47778`, harus berbeda dari port host). Buka `http://<IP-host>:<port-dasbor>/?code=<kode-pasangan>` dari ponsel di Wi-Fi yang sama untuk melihat ringkasan penjualan hari ini, stok menipis, batch kedaluwarsa, shift terbuka, dan transaksi terbaru. Dasbor hanya-baca dan memerlukan kode pasangan (tanpa TLS; gunakan jaringan toko tepercaya).
+**Dasbor web pemilik:** di host, centang **Aktifkan dasbor web pemilik** (port bawaan `47778`, harus berbeda dari port host). Buka `http://<IP-host>:<port-dasbor>/?code=<kode-pasangan>` dari ponsel di Wi-Fi yang sama untuk melihat ringkasan penjualan hari ini, stok menipis, batch kedaluwarsa, shift terbuka, dan transaksi terbaru. Dasbor hanya-baca dan memerlukan kode pasangan. Centang **Gunakan HTTPS/TLS untuk dasbor web** untuk mengaktifkan HTTPS dengan sertifikat self-signed (browser akan memberi peringatan sertifikat sampai dipercaya).
+
+**TLS LAN:** centang **Gunakan TLS bersertifikat untuk koneksi LAN** di host dan terminal. Aplikasi membuat sertifikat self-signed per pengguna Windows (`CN=HeePOS LAN`) di certificate store `CurrentUser\My`. Terminal mem-pin fingerprint sertifikat host pada pairing pertama dan menolak host dengan fingerprint berbeda; fingerprint host tampil di halaman Sinkronisasi. Jika sertifikat host dibuat ulang, kosongkan pengaturan pin terminal (atau pasangkan ulang) agar terminal mempelajari fingerprint baru.
 
 Komunikasi memakai TCP dengan bingkai JSON terenkripsi **AES-256-GCM**; kunci diturunkan dari kode pasangan host memakai PBKDF2-SHA256. Perangkat terminal dipasangkan sekali dan mendapat token acak yang disimpan hash-nya di host. Pengiriman bersifat idempoten berdasarkan `sync_uuid`, sehingga pengiriman ulang tidak menggandakan transaksi/shift/transfer.
 
@@ -81,12 +88,16 @@ Yang disinkronkan:
 - **Penjualan terminal → host**, tertaut ke shift kas asal.
 - **Shift kas terminal → host**: buka/tutup/serah terima, mutasi kas, dan hitung pecahan; laporan kas host dapat menampilkan shift terminal.
 - **Perubahan master produk terminal → host**: nama, kategori, satuan, harga, atribut aktif/favorit. Konflik memakai *last-write-wins* berdasarkan `updated_at`; stok host tetap otoritatif dan tidak ditimpa.
+- **Member, voucher, gift card terminal → host**: profil member dan batas kasbon, metadata/kuota voucher (pemakaian voucher dihitung host dari penjualan sinkron), saldo/status gift card (kartu baru yang dipakai offline dibuat otomatis di host), dan konflik memakai *last-write-wins*.
+- **Pembelian/PO terminal → host**: pemasok, item, status, dan jumlah diterima; penerimaan barang dari terminal menambah stok dan memperbarui harga rata-rata host secara idempoten (penerimaan ulang tidak menggandakan stok).
 - **Transfer stok terminal → host**: mengurangi stok lokasi asal dan menambah lokasi tujuan di host (gagal/tertahan di outbox bila stok host tidak cukup).
-- **Katalog host → terminal**: produk, satuan, member, voucher, gift card, lokasi.
+- **Katalog host → terminal**: produk, satuan, member, voucher, gift card, lokasi, dan outlet.
 
 ### Batasan tahap ini
 
-- Pembelian/PO dan perubahan member/voucher/gift card yang dibuat di terminal belum disinkronkan ke host; kelola data tersebut di host atau lewat paket sync.
-- Tidak ada enkripsi transport TLS berbasis sertifikat; keamanan berasal dari kode pasangan dan AES-GCM. Dasbor web juga HTTP biasa. Gunakan jaringan toko yang tepercaya dan jaga kerahasiaan kode pasangan.
+- Faktur/pembayaran utang pemasok yang dibuat dari terminal belum disinkronkan; pembelian sinkron mencakup PO dan penerimaan barangnya.
+- Sinkronisasi konflik master memakai *last-write-wins* berbasis `updated_at`; pastikan jam komputer host/terminal relatif sinkron.
+- Multi-outlet berbagi satu database lokal (atribusi dan laporan per outlet), bukan pemisahan database fisik per toko; konsolidasi antar-PC memakai host LAN.
+- TLS memakai sertifikat self-signed (bukan sertifikat CA publik) dan bukan enkripsi ganda dengan TLS untuk frame LAN—frame LAN tetap memakai AES-256-GCM di atas TLS. Dasbor HTTPS juga self-signed. Gunakan jaringan toko tepercaya dan jaga kerahasiaan kode pasangan.
 - Bila kuota voucher, saldo gift card, atau aturan tier berubah di host sebelum terminal sempat sinkron, penjualan terminal dapat tertahan di outbox dengan pesan kesalahan. Periksa status sinkronisasi dan selesaikan transaksi tersebut (void/ulang) atau samakan data sebelum melanjutkan.
 - Uji lapangan multi-PC dengan firewall dan perangkat toko nyata tetap perlu dilakukan sebelum operasional penuh.

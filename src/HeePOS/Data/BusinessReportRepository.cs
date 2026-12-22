@@ -18,7 +18,8 @@ public sealed class BusinessReportRepository
             CashDrawerRepository.AddMovement(c,tx,shift.Value,"operating-expense",-amount,category+" · "+note,now);
         }
         using var q=c.CreateCommand(); q.Transaction=tx;
-        q.CommandText="INSERT INTO operating_expenses(category,amount,method,reference,note,created_at,shift_id) VALUES($c,$a,$m,$r,$n,$t,$s)";
+        q.CommandText="INSERT INTO operating_expenses(category,amount,method,reference,note,created_at,shift_id,outlet_id) VALUES($c,$a,$m,$r,$n,$t,$s,$outlet)";
+        q.AddParam("$outlet", OutletRepository.GetCurrentId(c, tx));
         q.AddParam("$c",category.Trim());q.AddParam("$a",amount);q.AddParam("$m",method);q.AddParam("$r",reference.Trim());q.AddParam("$n",note.Trim());q.AddParam("$t",now);q.AddParam("$s",shift);q.ExecuteNonQuery();
         AuditLog.Write(c,tx,"expense.create",$"{category} · {amount:N0} · {method} · {note}");tx.Commit();
         AppLog.Info("expense", $"create category={category.Trim()} amount={amount} method={method} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");

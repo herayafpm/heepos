@@ -118,7 +118,8 @@ public sealed partial class SaleRepository
         TierDiscount = r.GetInt64(r.GetOrdinal("tier_discount")),
         PromoDiscount = r.GetInt64(r.GetOrdinal("promo_discount")),
         PromoLabel = r.GetString(r.GetOrdinal("promo_label")),
-        SyncUuid = r.GetString(r.GetOrdinal("sync_uuid"))
+        SyncUuid = r.GetString(r.GetOrdinal("sync_uuid")),
+        OutletId = r.IsDBNull(r.GetOrdinal("outlet_id")) ? null : r.GetInt64(r.GetOrdinal("outlet_id"))
     };
 
     private static SaleItem MapItem(SqliteDataReader r) => new()

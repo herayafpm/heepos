@@ -55,14 +55,15 @@ public sealed class CashDrawerRepository
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO cash_shifts(opened_at, opened_by, opening_cash, status, note, sync_uuid)
-            VALUES($now, $by, $cash, 'Open', $note, $uuid)
+            INSERT INTO cash_shifts(opened_at, opened_by, opening_cash, status, note, sync_uuid, outlet_id)
+            VALUES($now, $by, $cash, 'Open', $note, $uuid, $outlet)
             """;
         cmd.AddParam("$now", now);
         cmd.AddParam("$by", HeePOS.Services.OperatorSession.Current?.Name ?? (string.IsNullOrWhiteSpace(openedBy) ? "Pemilik" : openedBy.Trim()));
         cmd.AddParam("$cash", openingCash);
         cmd.AddParam("$note", note.Trim());
         cmd.AddParam("$uuid", SyncIds.NewUuid());
+        cmd.AddParam("$outlet", OutletRepository.GetCurrentId(conn, tx));
         cmd.ExecuteNonQuery();
         var id = LastId(conn, tx);
         AuditLog.Write(conn, tx, "cash.open", $"Kas awal {openingCash:N0}");

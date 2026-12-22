@@ -1,6 +1,9 @@
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
@@ -20,9 +23,12 @@ public sealed class LanDashboardServer : IDisposable
     private Task? _loop;
     private string _pairCode = "";
     private string _storeName = "";
+    private bool _useTls;
+    private X509Certificate2? _certificate;
 
     public int Port { get; private set; }
     public bool IsRunning => _listener is not null;
+    public bool IsTls => _useTls;
     public string LastError { get; private set; } = "";
 
     public void Start(SettingsRepository settings, int? port = null)
@@ -32,6 +38,8 @@ public sealed class LanDashboardServer : IDisposable
         _pairCode = settings.SyncPairCode.Trim();
         if (_pairCode.Length < 4) throw new InvalidOperationException("Kode pasangan host minimal 4 karakter sebelum dasbor web diaktifkan.");
         _storeName = settings.StoreName;
+        _useTls = settings.DashboardTls;
+        _certificate = _useTls ? LanCertificate.GetOrCreate() : null;
         try
         {
             _cts = new CancellationTokenSource();
@@ -91,18 +99,33 @@ public sealed class LanDashboardServer : IDisposable
             try
             {
                 client.NoDelay = true;
-                using var stream = client.GetStream();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                var request = await ReadRequestAsync(stream, timeout.Token);
-                if (request is null) return;
-                var (status, contentType, body) = Route(request);
-                var bytes = Encoding.UTF8.GetBytes(body);
-                var head = $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
-                var headBytes = Encoding.ASCII.GetBytes(head);
-                await stream.WriteAsync(headBytes, timeout.Token);
-                await stream.WriteAsync(bytes, timeout.Token);
-                await stream.FlushAsync(timeout.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                Stream stream = client.GetStream();
+                SslStream? ssl = null;
+                if (_useTls && _certificate is not null)
+                {
+                    ssl = new SslStream(stream, false);
+                    await ssl.AuthenticateAsServerAsync(_certificate, false,
+                        SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                    stream = ssl;
+                }
+                try
+                {
+                    var request = await ReadRequestAsync(stream, timeout.Token);
+                    if (request is null) return;
+                    var (status, contentType, body) = Route(request);
+                    var bytes = Encoding.UTF8.GetBytes(body);
+                    var head = $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
+                    var headBytes = Encoding.ASCII.GetBytes(head);
+                    await stream.WriteAsync(headBytes, timeout.Token);
+                    await stream.WriteAsync(bytes, timeout.Token);
+                    await stream.FlushAsync(timeout.Token);
+                }
+                finally
+                {
+                    if (ssl is not null) await ssl.DisposeAsync();
+                }
             }
             catch (OperationCanceledException) { }
             catch (IOException) { }

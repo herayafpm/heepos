@@ -231,6 +231,33 @@ public sealed class OperatorCashSummary
     public int OverShifts { get; set; }
 }
 
+public sealed class Outlet
+{
+    public long Id { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public bool IsDefault { get; set; }
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+    public string Label => $"{Name} ({Code})" + (IsDefault ? " - pusat" : "") + (Active ? "" : " - nonaktif");
+}
+
+public sealed class OutletReportRow
+{
+    public long OutletId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Transactions { get; set; }
+    public long NetSales { get; set; }
+    public long Profit { get; set; }
+    public long CashSales { get; set; }
+    public long Expenses { get; set; }
+    public long OpenShiftCash { get; set; }
+    public string Label => $"{Name} ({Code}): {Transactions} transaksi, omzet {Services.Money.Format(NetSales)}, laba kotor {Services.Money.Format(Profit)}, tunai {Services.Money.Format(CashSales)}, biaya {Services.Money.Format(Expenses)}, kas shift terbuka {Services.Money.Format(OpenShiftCash)}";
+}
+
 public sealed class SyncOutboxEntry
 {
     public long Seq { get; set; }
