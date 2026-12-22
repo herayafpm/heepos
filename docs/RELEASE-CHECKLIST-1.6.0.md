@@ -1,0 +1,23 @@
+# Checklist HeePOS 1.6.0 / skema 17
+
+Status: kandidat lokal 22 Desember 2026; validasi kode, uji beban, build installer, verifikasi paket, dan uji negatif packaging lulus. Job CI `package`, uji VM bersih, perangkat fisik, signing produksi, dan rilis GitHub belum dijalankan.
+
+## Sudah lulus
+
+- [x] Build Release `-warnaserror`: 0 warning/0 error.
+- [x] 320 tes xUnit lulus di Windows (`tests/RunUnitTests.ps1`, 22 Desember 2026).
+- [x] Smoke lulus di Windows (`tests/RunSmokeTest.ps1`, 637 pemeriksaan).
+- [x] Matriks restore skema 2–17 lulus (137 pemeriksaan).
+- [x] Uji beban `--perf 10000 50000` lulus seluruh ambang.
+- [x] `tools/CheckVersionConsistency.ps1`, `tools/CheckPowerShellScripts.ps1` (20 skrip, PowerShell 5.1 dan 7.7.1), dan `tests/VersioningSelfTest.ps1` lulus.
+- [x] Build installer 1.6.0 tanpa kunci privat dengan Inno Setup 6.7.4 lulus 19 pemeriksaan `tools/VerifyRelease.ps1 -AllowUnsignedManifest` (Authenticode `NotSigned`).
+- [x] `tests/PackagingVerificationSelfTest.ps1` lulus 5 pemeriksaan negatif pada salinan sementara; manifest/signature parsial atau tidak valid ditolak dan `installer/output` tidak berubah.
+
+## Belum dijalankan
+
+- [ ] Job CI `verify` dan `package` di GitHub Actions (termasuk build installer dan uji negatif packaging di runner).
+- [ ] Instalasi baru, upgrade 1.5.4 → 1.6.0, Data Bersih, dan uninstall pada VM/PC bersih.
+- [ ] Restore lintas mesin dan jalur Pulihkan Data interaktif penuh dengan file backup `.db`.
+- [ ] Perangkat fisik (printer struk 58/80 mm, printer A4, scanner USB, timbangan, laci kas, layar pelanggan, QRIS nyata).
+- [ ] Authenticode produksi, `update.json.sig`, dan uji pembaruan end-to-end bertanda tangan.
+- [ ] Tag `v1.6.0` dan publikasi rilis GitHub beserta `HeePOS-Setup-1.6.0.exe` serta `SHA256SUMS.txt`.

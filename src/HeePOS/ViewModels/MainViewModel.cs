@@ -294,6 +294,7 @@ public sealed class MainViewModel : ObservableObject
     public bool HasStartupMessage => !string.IsNullOrWhiteSpace(_startupMessage);
 
     public string AppVersion => AppInfo.Version;
+    public TimeSpan IdleLockTimeout => IdleLockPolicy.Timeout(_settings);
     public string TodayLabel { get => _todayLabel; private set => Set(ref _todayLabel, value); }
 
     private static string FormatToday()

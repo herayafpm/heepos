@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
+using HeePOS.Services;
 using HeePOS.ViewModels;
 
 namespace HeePOS;
@@ -65,6 +66,7 @@ public partial class App : Application
 
         try
         {
+            BackupCrypto.HardenExistingKey();
             Db.Initialize();
             var viewModel = new MainViewModel();
             var window = new MainWindow { DataContext = viewModel };

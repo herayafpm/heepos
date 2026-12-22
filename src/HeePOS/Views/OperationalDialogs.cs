@@ -59,11 +59,21 @@ public sealed class TextReportWindow : Window
                 FileName = string.Concat(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)) + ".xlsx"
             };
             if (dialog.ShowDialog(this) != true) return;
+            var path = dialog.FileName;
             try
             {
-                TextReportExcel.Write(dialog.FileName, title, body);
-                AppMessageBox.Show(this, "Excel disimpan:\n" + dialog.FileName, "Simpan Excel",
+                BackgroundOperationWindow.Run(this, "Ekspor Excel", (progress, cancellation) =>
+                {
+                    TextReportExcel.Write(path, title, body, cancellation, progress);
+                    return true;
+                });
+                AppMessageBox.Show(this, "Excel disimpan:\n" + path, "Simpan Excel",
                     MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException)
+            {
+                AppMessageBox.Show(this, "Ekspor dibatalkan; file tujuan dan laporan sebelumnya tetap disimpan.",
+                    "Simpan Excel", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {

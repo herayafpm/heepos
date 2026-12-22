@@ -459,6 +459,24 @@
                                 </TextBlock>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0"
+                                Visibility="{Binding OwnerOnlyVisible, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="KUNCI OTOMATIS" Style="{StaticResource SectionTitleText}" />
+                                <TextBlock Text="Kunci sesi operator setelah tidak ada aktivitas agar kasir yang ditinggal tidak tetap masuk. Keranjang tersimpan tidak dihapus. 0 = nonaktif."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                                <TextBlock Text="Batas tidak aktif (menit, 0–480)" Style="{StaticResource FieldLabelText}" Margin="0,12,0,4" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding IdleLockMinutes, UpdateSourceTrigger=PropertyChanged}" MaxLength="3" />
+                                    <Button Grid.Column="1" Content="Simpan Kunci Otomatis" Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding SaveIdleLockCommand}" Margin="8,0,0,0" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

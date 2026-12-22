@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -8,9 +10,13 @@ using HeePOS.Infrastructure;
 namespace HeePOS.Services;
 
 /// <summary>
-/// Minimal authenticated encryption for backup snapshots. The container starts
-/// with a magic marker so older plaintext .db backups remain readable, while new
-/// snapshots are protected with AES-256-GCM.
+/// Authenticated encryption for backup snapshots. New snapshots use the chunked
+/// HEEPOS-BACKUP-2 container: each 1 MiB chunk is encrypted and authenticated
+/// independently with AES-256-GCM, so large databases can be processed with a
+/// fixed memory budget. The chunk index, length, final flag, header, and magic
+/// are bound to the authentication tag, which rejects reordering, truncation,
+/// and trailing data. Containers created by older versions (HEEPOS-BACKUP-1)
+/// remain readable. Plaintext .db backups are still accepted by restore.
 ///
 /// The 256-bit key lives next to the application data in backup.key. Copy that
 /// file together with the backups when restoring on another computer; without it
@@ -18,14 +24,32 @@ namespace HeePOS.Services;
 /// </summary>
 public static class BackupCrypto
 {
-    private static readonly byte[] Magic = Encoding.ASCII.GetBytes("HEEPOS-BACKUP-1");
+    private const string LegacyMagicText = "HEEPOS-BACKUP-1";
+    private const string MagicText = "HEEPOS-BACKUP-2";
+    private const int MagicLength = 15;
+    private static readonly byte[] LegacyMagic = Encoding.ASCII.GetBytes(LegacyMagicText);
+    private static readonly byte[] Magic = Encoding.ASCII.GetBytes(MagicText);
+
+    public const int ChunkSize = 1024 * 1024;
+    private const int MinChunkSize = 4 * 1024;
+    private const int MaxChunkSize = 16 * 1024 * 1024;
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private const int KeySize = 32;
+    private const int HeaderSize = MagicLength + NonceSize + 4;
+    private const int FrameHeaderSize = 4 + 1;
+    private const int AadSize = HeaderSize + 8 + 4 + 1;
 
     public static string KeyPath => Path.Combine(AppPaths.DataDirectory, "backup.key");
 
     public static bool HasKey => File.Exists(KeyPath);
+
+    /// <summary>
+    /// Terapkan ulang ACL ketat pada backup.key yang sudah ada, misalnya kunci yang dibuat
+    /// versi lama sebelum perlindungan izin ditambahkan. Mengembalikan true bila berhasil.
+    /// </summary>
+    public static bool HardenExistingKey()
+        => HasKey && ProtectKeyFile(KeyPath);
 
     public static string GetRawKeySql(string? keyPath = null)
         => "x'" + Convert.ToHexString(ReadKey(ResolveKeyPath(keyPath))).ToLowerInvariant() + "'";
@@ -68,10 +92,10 @@ public static class BackupCrypto
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (stream.Length < Magic.Length) return false;
-            Span<byte> header = stackalloc byte[Magic.Length];
+            if (stream.Length < MagicLength) return false;
+            Span<byte> header = stackalloc byte[MagicLength];
             stream.ReadExactly(header);
-            return header.SequenceEqual(Magic);
+            return header.SequenceEqual(Magic) || header.SequenceEqual(LegacyMagic);
         }
         catch (IOException)
         {
@@ -86,18 +110,24 @@ public static class BackupCrypto
     public static void EncryptFile(string sourcePath, string destinationPath)
     {
         var key = LoadOrCreateKey();
-        var plaintext = File.ReadAllBytes(sourcePath);
-        var ciphertext = new byte[plaintext.Length];
-        var nonce = RandomNumberGenerator.GetBytes(NonceSize);
-        var tag = new byte[TagSize];
-        using (var gcm = new AesGcm(key, TagSize))
-            gcm.Encrypt(nonce, plaintext, ciphertext, tag);
-
-        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        output.Write(Magic);
-        output.Write(nonce);
-        output.Write(tag);
-        output.Write(ciphertext);
+        var destination = Path.GetFullPath(destinationPath);
+        var directory = Path.GetDirectoryName(destination);
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+        var temporary = destination + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                EncryptChunked(input, output, key);
+            }
+            File.Move(temporary, destination);
+        }
+        catch
+        {
+            TryDelete(temporary);
+            throw;
+        }
     }
 
     public static void DecryptToFile(string sourcePath, string destinationPath)
@@ -105,27 +135,265 @@ public static class BackupCrypto
 
     public static void DecryptToFile(string sourcePath, string destinationPath, string? keyPath)
     {
-        var keyFile = string.IsNullOrWhiteSpace(keyPath) ? KeyPath : keyPath;
+        var keyFile = ResolveKeyPath(keyPath);
         if (!File.Exists(keyFile))
+        {
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(keyPath)
                 ? "Kunci backup tidak ditemukan. Salin file backup.key dari komputer asal ke folder data HeePOS."
-                : "File kunci backup tidak ditemukan: " + keyFile);
-        var payload = File.ReadAllBytes(sourcePath);
-        if (payload.Length < Magic.Length + NonceSize + TagSize || !payload.AsSpan(0, Magic.Length).SequenceEqual(Magic))
+                : "File kunci backup tidak ditemukan: " + keyPath);
+        }
+
+        var key = ReadKey(keyFile);
+        var destination = Path.GetFullPath(destinationPath);
+        var directory = Path.GetDirectoryName(destination);
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+        var temporary = destination + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var prefix = new byte[MagicLength];
+                ReadExactlyOrThrow(input, prefix, "Backup terenkripsi terpotong.");
+
+                if (prefix.AsSpan().SequenceEqual(LegacyMagic))
+                {
+                    using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    DecryptLegacy(input, output, key);
+                }
+                else if (prefix.AsSpan().SequenceEqual(Magic))
+                {
+                    var header = new byte[HeaderSize];
+                    prefix.CopyTo(header, 0);
+                    ReadExactlyOrThrow(input, header.AsSpan(MagicLength), "Backup terenkripsi terpotong.");
+                    using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    DecryptChunked(input, output, key, header);
+                }
+                else
+                {
+                    throw new InvalidDataException("File bukan backup terenkripsi HeePOS.");
+                }
+            }
+            File.Move(temporary, destination, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporary);
+            throw;
+        }
+    }
+
+    private static void EncryptChunked(Stream input, Stream output, byte[] key)
+    {
+        var baseNonce = RandomNumberGenerator.GetBytes(NonceSize);
+        var header = new byte[HeaderSize];
+        Magic.CopyTo(header, 0);
+        baseNonce.CopyTo(header, MagicLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            header.AsSpan(MagicLength + NonceSize, sizeof(uint)), (uint)ChunkSize);
+        output.Write(header);
+
+        var readA = ArrayPool<byte>.Shared.Rent(ChunkSize);
+        var readB = ArrayPool<byte>.Shared.Rent(ChunkSize);
+        var cipher = ArrayPool<byte>.Shared.Rent(ChunkSize);
+        try
+        {
+            using var gcm = new AesGcm(key, TagSize);
+            var current = readA;
+            var next = readB;
+            var count = ReadAtMost(input, current, ChunkSize);
+            if (count == 0)
+            {
+                WriteChunk(output, gcm, header, baseNonce, current.AsSpan(0, 0), 0, true, cipher);
+                return;
+            }
+
+            long index = 0;
+            while (true)
+            {
+                var nextCount = ReadAtMost(input, next, ChunkSize);
+                var final = nextCount == 0;
+                WriteChunk(output, gcm, header, baseNonce, current.AsSpan(0, count), index, final, cipher);
+                if (final) break;
+                (current, next) = (next, current);
+                count = nextCount;
+                index++;
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(readA);
+            CryptographicOperations.ZeroMemory(readB);
+            CryptographicOperations.ZeroMemory(cipher);
+            ArrayPool<byte>.Shared.Return(readA);
+            ArrayPool<byte>.Shared.Return(readB);
+            ArrayPool<byte>.Shared.Return(cipher);
+        }
+    }
+
+    private static void WriteChunk(
+        Stream output,
+        AesGcm gcm,
+        byte[] header,
+        ReadOnlySpan<byte> baseNonce,
+        ReadOnlySpan<byte> plaintext,
+        long index,
+        bool final,
+        byte[] cipherBuffer)
+    {
+        var length = plaintext.Length;
+        var flags = final ? (byte)0x01 : (byte)0x00;
+        Span<byte> frameHeader = stackalloc byte[FrameHeaderSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(frameHeader, (uint)length);
+        frameHeader[4] = flags;
+
+        Span<byte> nonce = stackalloc byte[NonceSize];
+        DeriveNonce(baseNonce, index, nonce);
+        Span<byte> tag = stackalloc byte[TagSize];
+        Span<byte> aad = stackalloc byte[AadSize];
+        BuildAad(header, index, length, flags, aad);
+
+        var ciphertext = cipherBuffer.AsSpan(0, length);
+        gcm.Encrypt(nonce, plaintext, ciphertext, tag, aad);
+        output.Write(frameHeader);
+        output.Write(ciphertext);
+        output.Write(tag);
+    }
+
+    private static void DecryptChunked(Stream input, Stream output, byte[] key, byte[] header)
+    {
+        var baseNonce = header.AsSpan(MagicLength, NonceSize);
+        var chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(
+            header.AsSpan(MagicLength + NonceSize, sizeof(uint)));
+        if (chunkSize < MinChunkSize || chunkSize > MaxChunkSize)
+            throw new InvalidDataException("Ukuran blok backup terenkripsi tidak didukung.");
+
+        var size = (int)chunkSize;
+        var cipherBuffer = ArrayPool<byte>.Shared.Rent(size);
+        var plainBuffer = ArrayPool<byte>.Shared.Rent(size);
+        var frameHeader = new byte[FrameHeaderSize];
+        var tag = new byte[TagSize];
+        var nonce = new byte[NonceSize];
+        var aad = new byte[AadSize];
+        try
+        {
+            using var gcm = new AesGcm(key, TagSize);
+            long index = 0;
+            while (true)
+            {
+                var first = input.ReadByte();
+                if (first < 0) throw new InvalidDataException("Backup terenkripsi terpotong.");
+                frameHeader[0] = (byte)first;
+                ReadExactlyOrThrow(input, frameHeader.AsSpan(1), "Backup terenkripsi terpotong.");
+
+                var length = BinaryPrimitives.ReadUInt32LittleEndian(frameHeader.AsSpan(0, sizeof(uint)));
+                var flags = frameHeader[4];
+                if ((flags & ~0x01) != 0 || length > (uint)size)
+                    throw new InvalidDataException("Struktur blok backup terenkripsi tidak valid.");
+                if (length == 0 && (flags & 0x01) == 0)
+                    throw new InvalidDataException("Struktur blok backup terenkripsi tidak valid.");
+
+                var count = (int)length;
+                var ciphertext = cipherBuffer.AsSpan(0, count);
+                var plaintext = plainBuffer.AsSpan(0, count);
+                ReadExactlyOrThrow(input, ciphertext, "Backup terenkripsi terpotong.");
+                ReadExactlyOrThrow(input, tag, "Backup terenkripsi terpotong.");
+
+                DeriveNonce(baseNonce, index, nonce);
+                BuildAad(header, index, count, flags, aad);
+                gcm.Decrypt(nonce, ciphertext, tag, plaintext, aad);
+                output.Write(plaintext);
+                CryptographicOperations.ZeroMemory(plaintext);
+
+                if ((flags & 0x01) != 0)
+                {
+                    if (input.ReadByte() != -1)
+                        throw new InvalidDataException("Backup terenkripsi memiliki data berlebih.");
+                    return;
+                }
+                index++;
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(cipherBuffer);
+            CryptographicOperations.ZeroMemory(plainBuffer);
+            ArrayPool<byte>.Shared.Return(cipherBuffer);
+            ArrayPool<byte>.Shared.Return(plainBuffer);
+        }
+    }
+
+    private static void DecryptLegacy(Stream input, Stream output, byte[] key)
+    {
+        var remaining = input.Length - input.Position;
+        if (remaining < NonceSize + TagSize || remaining > int.MaxValue)
             throw new InvalidDataException("File bukan backup terenkripsi HeePOS.");
+        var payload = new byte[(int)remaining];
+        ReadExactlyOrThrow(input, payload, "Backup terenkripsi terpotong.");
 
-        var offset = Magic.Length;
-        var nonce = payload.AsSpan(offset, NonceSize);
-        offset += NonceSize;
-        var tag = payload.AsSpan(offset, TagSize);
-        offset += TagSize;
-        var ciphertext = payload.AsSpan(offset);
+        var nonce = payload.AsSpan(0, NonceSize);
+        var tag = payload.AsSpan(NonceSize, TagSize);
+        var ciphertext = payload.AsSpan(NonceSize + TagSize);
         var plaintext = new byte[ciphertext.Length];
+        try
+        {
+            using (var gcm = new AesGcm(key, TagSize))
+                gcm.Decrypt(nonce, ciphertext, tag, plaintext);
+            output.Write(plaintext);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
 
-        using (var gcm = new AesGcm(ReadKey(keyFile), TagSize))
-            gcm.Decrypt(nonce, ciphertext, tag, plaintext);
+    private static void DeriveNonce(ReadOnlySpan<byte> baseNonce, long index, Span<byte> destination)
+    {
+        baseNonce.CopyTo(destination);
+        var value = (ulong)index;
+        for (var i = 0; i < sizeof(ulong); i++)
+            destination[NonceSize - sizeof(ulong) + i] ^= (byte)(value >> (8 * i));
+    }
 
-        File.WriteAllBytes(destinationPath, plaintext);
+    private static void BuildAad(byte[] header, long index, int length, byte flags, Span<byte> destination)
+    {
+        header.CopyTo(destination);
+        BinaryPrimitives.WriteInt64LittleEndian(destination[HeaderSize..], index);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[(HeaderSize + sizeof(long))..], (uint)length);
+        destination[AadSize - 1] = flags;
+    }
+
+    private static int ReadAtMost(Stream stream, byte[] buffer, int count)
+    {
+        var total = 0;
+        while (total < count)
+        {
+            var read = stream.Read(buffer, total, count - total);
+            if (read == 0) break;
+            total += read;
+        }
+        return total;
+    }
+
+    private static void ReadExactlyOrThrow(Stream stream, Span<byte> buffer, string message)
+    {
+        try
+        {
+            stream.ReadExactly(buffer);
+        }
+        catch (EndOfStreamException)
+        {
+            throw new InvalidDataException(message);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static byte[] LoadOrCreateKey(string? keyPath = null)
@@ -143,6 +411,7 @@ public static class BackupCrypto
                     stream.Write(key);
                 try { File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden); }
                 catch (Exception) { /* hidden is cosmetic; encryption does not depend on it */ }
+                ProtectKeyFile(path);
                 return key;
             }
             catch (IOException) when (File.Exists(path))
@@ -153,9 +422,9 @@ public static class BackupCrypto
         return ReadKey(path);
     }
 
-    private static void ProtectKeyFile(string path)
+    private static bool ProtectKeyFile(string path)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) return false;
         try
         {
             var user = $"{Environment.UserDomainName}\\{Environment.UserName}";
@@ -171,12 +440,22 @@ public static class BackupCrypto
             start.ArgumentList.Add("/grant:r");
             start.ArgumentList.Add($"{user}:(R,W)");
             using var process = Process.Start(start);
-            if (process is null || !process.WaitForExit(3000) || process.ExitCode != 0)
+            if (process is null || !process.WaitForExit(3000))
+            {
                 AppLog.Warning("security", "Izin ACL backup.key tidak dapat diperketat secara otomatis.");
+                return false;
+            }
+            if (process.ExitCode != 0)
+            {
+                AppLog.Warning("security", "Izin ACL backup.key tidak dapat diperketat secara otomatis.");
+                return false;
+            }
+            return true;
         }
         catch (Exception ex)
         {
             AppLog.Warning("security", "Pemeriksaan ACL backup.key gagal: " + ex.Message);
+            return false;
         }
     }
 

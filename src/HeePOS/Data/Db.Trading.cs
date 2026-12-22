@@ -2,6 +2,13 @@ namespace HeePOS.Data;
 
 public static partial class Db
 {
+    // Percepat katalog berhalaman dan daftar produk lengkap: urutan nama tanpa
+    // membedakan huruf besar/kecil kini dapat dipenuhi langsung oleh indeks.
+    private const string Migration17 = """
+        CREATE INDEX IF NOT EXISTS ix_products_catalog ON products(name COLLATE NOCASE, id);
+        CREATE INDEX IF NOT EXISTS ix_products_active_catalog ON products(is_active, name COLLATE NOCASE, id);
+        """;
+
     private const string Migration16 = """
         CREATE TABLE cart_draft(
             id INTEGER PRIMARY KEY CHECK(id=1),

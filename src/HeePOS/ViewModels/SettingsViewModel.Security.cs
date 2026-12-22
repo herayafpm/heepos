@@ -25,6 +25,29 @@ public sealed partial class SettingsViewModel
         }
     }
 
+    private void SaveIdleLock()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        if (!IdleLockPolicy.TryParse(IdleLockMinutes, out var minutes))
+        {
+            _dialogs.Error($"Isi batas 0 (nonaktif) sampai {IdleLockPolicy.MaximumMinutes} menit.", "Kunci Otomatis");
+            return;
+        }
+        try
+        {
+            _settings.Set(IdleLockPolicy.SettingKey, (long)minutes);
+            IdleLockMinutes = minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Status = minutes == 0
+                ? "Kunci otomatis dinonaktifkan."
+                : $"Sesi operator dikunci otomatis setelah {minutes} menit tanpa aktivitas.";
+            _dialogs.Info(Status, "Kunci Otomatis");
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error(ex.Message, "Kunci Otomatis");
+        }
+    }
+
     private void DisablePin()
     {
         if (!_dialogs.RequireOwner()) return;

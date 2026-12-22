@@ -38,6 +38,9 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: '**/packages.lock.json'
+      - name: Check version consistency
+        shell: pwsh
+        run: ./tools/CheckVersionConsistency.ps1
       - name: Restore locked dependencies
         run: dotnet restore HeePOS.slnx --locked-mode --nologo
       - name: Build Release
@@ -63,3 +66,70 @@ jobs:
       - name: Run optional load test
         if: github.event_name == 'workflow_dispatch' && inputs.run_load_test
         run: dotnet tests/SmokeTest/bin/Release/net10.0-windows/SmokeTest.dll --perf 10000 50000
+
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Check PowerShell script syntax
+        shell: pwsh
+        run: ./tools/CheckPowerShellScripts.ps1
+      - name: Test version checks and bump helper
+        shell: pwsh
+        run: ./tests/VersioningSelfTest.ps1
+      - name: Check version consistency
+        shell: pwsh
+        run: ./tools/CheckVersionConsistency.ps1
+      - name: Ensure update private key is absent
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath 'tools/UpdateKey/update-key.private.pem') {
+            throw 'Kunci privat pembaruan tidak boleh tersedia di CI.'
+          }
+      - name: Install Inno Setup 6.7.4
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $expected) { throw "SHA256 Inno Setup tidak cocok: $hash" }
+          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Pemasangan Inno Setup gagal (exit $($process.ExitCode))." }
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe tidak ditemukan di $iscc." }
+      - name: Restore locked dependencies
+        run: dotnet restore HeePOS.slnx --locked-mode --nologo
+      - name: Build installer without private update key
+        shell: pwsh
+        run: ./build-installer.ps1
+      - name: Verify package without signed update manifest
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $version = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
+          foreach ($name in @('update.json', 'update.json.sig')) {
+            if (Test-Path -LiteralPath (Join-Path 'installer/output' $name)) {
+              throw "$name tidak boleh dibuat tanpa kunci privat pembaruan."
+            }
+          }
+          $private = @(Get-ChildItem -LiteralPath 'installer/output' -Recurse -File -Filter '*.private.pem')
+          if ($private.Count -gt 0) { throw 'Berkas kunci privat tidak boleh masuk folder paket.' }
+          ./tools/VerifyRelease.ps1 -AllowUnsignedManifest -ReportPath "installer/output/verification-$version.json"
+      - name: Test package verification negative cases
+        shell: pwsh
+        run: ./tests/PackagingVerificationSelfTest.ps1

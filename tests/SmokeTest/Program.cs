@@ -1310,6 +1310,28 @@ internal static partial class Program
         Check("Scanner Enter langsung bekerja sebelum debounce", cashier.Items.Single().Product.Id == scan.Id && cashier.ScanText == "", "immediate scanner");
         cashier.ScanText = other.Name; cashier.SubmitScan();
         Check("Pencarian Enter memakai query terkini", cashier.Items.Last().Product.Id == other.Id, "no stale results");
+        var catalogTag = "CATALOG-FILTER-" + Guid.NewGuid().ToString("N")[..8];
+        var activeLower = new Product { Barcode = catalogTag + "-A", Name = catalogTag + " alpha", Category = catalogTag, SellPrice = 1 };
+        var activeUpper = new Product { Barcode = catalogTag + "-B", Name = catalogTag + " Bravo", Category = catalogTag, SellPrice = 1 };
+        var inactive = new Product { Barcode = catalogTag + "-C", Name = catalogTag + " charlie", Category = catalogTag, SellPrice = 1 };
+        products.Save(activeLower); products.Save(activeUpper); products.Save(inactive);
+        using (var conn = Db.Open()) using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE products SET is_active=0 WHERE id=$id"; cmd.AddParam("$id", inactive.Id); cmd.ExecuteNonQuery();
+        }
+        var activeCatalog = products.GetAll(query: catalogTag.ToLowerInvariant());
+        Check("Katalog aktif menyaring nonaktif dan urut nama", activeCatalog.Select(p => p.Id).SequenceEqual(new[] { activeLower.Id, activeUpper.Id }),
+            "catalog active query");
+        var fullCatalog = products.GetAll(includeInactive: true, query: catalogTag);
+        Check("Katalog dengan nonaktif mempertahankan urutan", fullCatalog.Select(p => p.Id).SequenceEqual(new[] { activeLower.Id, activeUpper.Id, inactive.Id }),
+            "catalog all query");
+        Check("Katalog filter memakai limit dan offset", products.GetAll(includeInactive: true, query: catalogTag, limit: 1, offset: 1).Single().Id == activeUpper.Id,
+            "catalog filtered page");
+        using var productCancellation = new CancellationTokenSource(); productCancellation.Cancel();
+        var canceledProducts = 0;
+        try { products.GetAll(cancellation: productCancellation.Token); } catch (OperationCanceledException) { canceledProducts++; }
+        try { products.Search(catalogTag, cancellation: productCancellation.Token); } catch (OperationCanceledException) { canceledProducts++; }
+        Check("Query produk dapat dibatalkan", canceledProducts == 2, "product query cancellation");
     }
 
     private static void TestSupportToken(SettingsRepository settings)
@@ -1664,6 +1686,18 @@ internal static partial class Program
         using var workbook = new XLWorkbook(path);
         Check("Ekspor laporan mengganti tujuan sesudah workbook selesai", workbook.Worksheets.Count == 4 &&
             workbook.Worksheet("Ringkasan").Cell(6, 2).GetValue<long>() == snapshot.Summary.Transactions, "export replacement");
+        var textPath = Path.Combine(AppPaths.DataDirectory, "cancel-text-report.xlsx");
+        File.WriteAllText(textPath, "original text report");
+        using var textCancellation = new CancellationTokenSource(); canceled = false;
+        try { TextReportExcel.Write(textPath, "Laporan teks", "A1 \u00B7 Budi", textCancellation.Token,
+            new InlineProgress<OperationProgress>(p => { if (p.Percent == 99) textCancellation.Cancel(); })); }
+        catch (OperationCanceledException) { canceled = true; }
+        Check("Ekspor laporan teks dibatalkan menjaga file lama", canceled && File.ReadAllText(textPath) == "original text report" &&
+            Directory.GetFiles(AppPaths.DataDirectory, ".heepos-text-*.xlsx").Length == 0, "text export cancellation");
+        TextReportExcel.Write(textPath, "Laporan teks", "Header\nA1 \u00B7 Budi");
+        using var textWorkbook = new XLWorkbook(textPath);
+        Check("Ekspor laporan teks mengganti tujuan sesudah workbook selesai",
+            textWorkbook.Worksheet(1).Cell(4, 2).GetString() == "Budi", "text export replacement");
     }
 
 

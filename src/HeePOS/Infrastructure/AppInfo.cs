@@ -2,9 +2,9 @@ using System.IO;
 
 namespace HeePOS.Infrastructure;
 
-public static class AppInfo
+public static partial class AppInfo
 {
-    public const string Version = "1.5.4";
+    // Version dihasilkan saat build dari HeePosVersion di Directory.Build.props (AppInfo.g.cs).
     public const string ReleaseDate = "22 Desember 2026";
     public const string ProductName = "HeePOS";
 
