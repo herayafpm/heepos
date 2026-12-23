@@ -72,12 +72,15 @@ public sealed class SupplierFinanceRepository
         if (Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new InvalidOperationException("Pemasok tidak ditemukan atau nonaktif.");
         var number=DocumentNumbers.Next(conn,tx,"BILL",DateTime.Now);
         cmd.CommandText="""
-            INSERT INTO supplier_invoices(number,supplier_id,purchase_order_id,supplier_reference,invoice_date,due_date,total,note)
-            VALUES($number,$supplier,$po,$ref,$date,$due,$total,$note) RETURNING id
+            INSERT INTO supplier_invoices(number,supplier_id,purchase_order_id,supplier_reference,invoice_date,due_date,total,note,sync_uuid)
+            VALUES($number,$supplier,$po,$ref,$date,$due,$total,$note,$uuid) RETURNING id
             """;
+        var invoiceUuid = SyncIds.NewUuid();
         cmd.AddParam("$number",number); cmd.AddParam("$po",poId); cmd.AddParam("$ref",reference.Trim());
         cmd.AddParam("$date",Db.Iso(date.Date)); cmd.AddParam("$due",Db.Iso(due.Date)); cmd.AddParam("$total",amount); cmd.AddParam("$note",note.Trim());
+        cmd.AddParam("$uuid", invoiceUuid);
         var id=Convert.ToInt64(cmd.ExecuteScalar());
+        SyncRepository.EnqueueOutbox(conn, tx, "supplier_invoice", invoiceUuid, id.ToString());
         AuditLog.Write(conn,tx,"supplier.invoice",$"{number} · {amount:N0} · pemasok #{supplierId}"); return id;
     }
 
@@ -93,9 +96,12 @@ public sealed class SupplierFinanceRepository
         if (amount>invoice.Balance) throw new InvalidOperationException($"Pembayaran melebihi sisa utang {Money.Format(invoice.Balance)}. Muat ulang tagihan.");
         var shift=CashMovement(conn,tx,method,-amount,"Bayar pemasok · "+invoice.Number);
         using var cmd=conn.CreateCommand(); cmd.Transaction=tx;
-        cmd.CommandText="INSERT INTO supplier_payments(invoice_id,amount,method,reference,created_at,shift_id) VALUES($id,$amount,$method,$ref,$now,$shift)";
+        cmd.CommandText="INSERT INTO supplier_payments(invoice_id,amount,method,reference,created_at,shift_id,sync_uuid) VALUES($id,$amount,$method,$ref,$now,$shift,$uuid) RETURNING id";
+        var paymentUuid = SyncIds.NewUuid();
         cmd.AddParam("$id",invoiceId); cmd.AddParam("$amount",amount); cmd.AddParam("$method",method); cmd.AddParam("$ref",reference.Trim());
-        cmd.AddParam("$now",Db.Iso(DateTime.Now)); cmd.AddParam("$shift",shift); cmd.ExecuteNonQuery();
+        cmd.AddParam("$now",Db.Iso(DateTime.Now)); cmd.AddParam("$shift",shift); cmd.AddParam("$uuid", paymentUuid);
+        var paymentId = Convert.ToInt64(cmd.ExecuteScalar());
+        SyncRepository.EnqueueOutbox(conn, tx, "supplier_payment", paymentUuid, paymentId.ToString());
         AuditLog.Write(conn,tx,"supplier.payment",$"{invoice.Number} · {amount:N0} · {method}"); tx.Commit();
         AppLog.Info("supplier", $"payment invoice={invoice.Number} amount={amount} method={method}");
     }

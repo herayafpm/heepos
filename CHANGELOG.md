@@ -1,5 +1,12 @@
 # Riwayat Perubahan
 
+## [1.10.0] - 23 Desember 2026
+
+- Sinkronisasi faktur dan pembayaran utang pemasok dari terminal → host (outbox otomatis dari `SupplierFinanceRepository`, penerapan idempoten berdasarkan `sync_uuid`; pembayaran tercatat pada faktur host tanpa mengubah laci host).
+- Log konflik sinkronisasi: ketika perubahan master terminal kalah karena versi host lebih baru, host mencatat entitas, perangkat, resolusi, dan detail ke tabel `sync_conflicts`; riwayatnya dapat dilihat di halaman Sinkronisasi.
+- Format ekspor akuntansi tambahan: `jurnal_import_akuntansi.csv` berkode akun (Kas 1-1100, Bank, Piutang, Persediaan, Utang Pemasok, Penjualan, Diskon, Retur, HPP, Biaya) untuk diimpor ke software pembukuan lain.
+- Skema database 21 (kolom `sync_uuid` faktur/pembayaran pemasok, tabel `sync_conflicts`), tes xUnit dan smoke baru, dokumentasi diperbarui.
+
 ## [1.9.0] - 23 Desember 2026
 
 - Sinkronisasi master lanjutan dari terminal → host: member (profil & batas kasbon, LWW), voucher (metadata/kuota; `used_count` host tetap otoritatif), gift card (saldo/status, dengan pembuatan kartu placeholder saat penjualan offline memakai kartu baru), dan purchase order/pembelian (pemasok, item, status, penerimaan bertahap menambah stok/biaya rata-rata host secara idempoten). Pembayaran kasbon pada penjualan sinkronisasi kini mencatat utang member di host.

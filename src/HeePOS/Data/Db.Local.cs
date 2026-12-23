@@ -362,4 +362,24 @@ public static partial class Db
         CREATE INDEX ix_cash_shifts_outlet ON cash_shifts(outlet_id, opened_at);
         CREATE INDEX ix_expenses_outlet ON operating_expenses(outlet_id, created_at);
         """;
+
+    // Skema 21: sinkronisasi faktur & pembayaran pemasok dan log konflik resolusi master.
+    private const string Migration21 = """
+        ALTER TABLE supplier_invoices ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT '';
+        ALTER TABLE supplier_payments ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT '';
+        UPDATE supplier_invoices SET sync_uuid=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE sync_uuid='';
+        UPDATE supplier_payments SET sync_uuid=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE sync_uuid='';
+        CREATE UNIQUE INDEX ux_supplier_invoices_sync_uuid ON supplier_invoices(sync_uuid) WHERE sync_uuid<>'';
+        CREATE UNIQUE INDEX ux_supplier_payments_sync_uuid ON supplier_payments(sync_uuid) WHERE sync_uuid<>'';
+        CREATE TABLE sync_conflicts(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity TEXT NOT NULL,
+            entity_uuid TEXT NOT NULL,
+            device_id TEXT NOT NULL DEFAULT '',
+            resolution TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX ix_sync_conflicts_created ON sync_conflicts(id DESC);
+        """;
 }

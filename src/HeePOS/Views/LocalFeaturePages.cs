@@ -587,6 +587,13 @@ internal static class LocalFeaturePages
             var path = new LocalDataExchangeService().ExportGeneralLedgerCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
             status.Text = "Jurnal umum (debit=kredit) disimpan: " + path;
         });
+        page.Action("Ekspor Jurnal Format Import Akuntansi", () =>
+        {
+            var folder = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder ekspor jurnal berkode akun (30 hari terakhir)" };
+            if (folder.ShowDialog() != true) return;
+            var path = new LocalDataExchangeService().ExportCodedJournalCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
+            status.Text = "Jurnal format import akuntansi (KodeAkun) disimpan: " + path;
+        });
         page.Action("Muat Ulang", () => destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings)));
         page.Reload = () => destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings));
         return page;
@@ -759,9 +766,17 @@ internal static class LocalFeaturePages
             SyncRuntime.Stop();
             Load();
         });
+        page.Action("Riwayat Konflik Sinkronisasi", () => ShowSyncConflicts());
         page.Action("Muat Ulang", Load);
         page.Reload = Load;
         Load();
         return page;
+    }
+
+    private static void ShowSyncConflicts()
+    {
+        var rows = new SyncRepository().GetConflicts(300);
+        var body = string.Join("\n", rows.Select(r => r.Label).DefaultIfEmpty("Belum ada konflik sinkronisasi tercatat."));
+        new TextReportWindow("Riwayat Konflik Sinkronisasi", body, () => { }) { Owner = Owner }.ShowDialog();
     }
 }

@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.9.0**, skema data **20**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.10.0**, skema data **21**.
 
 ## Menyiapkan
 
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.9.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.10.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -85,7 +85,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.9.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.10.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -118,14 +118,22 @@ Restore senyap:
 - `OutletRepository` mengatur outlet aktif, atribusi transaksi/PO/kas/biaya, dan laporan konsolidasi per outlet; katalog LAN membawa daftar outlet ke terminal.
 - `LocalDataExchangeService.ExportGeneralLedgerCsv` menghasilkan `jurnal_umum.csv` yang seimbang (debit = kredit) dari penjualan, retur, biaya, faktur, dan pembayaran pemasok.
 
+## Faktur pemasok, log konflik, format akuntansi 1.10.0 (skema 21)
+
+- Migrasi 21 menambah `sync_uuid` pada `supplier_invoices` dan `supplier_payments` (backfill + unique index) serta tabel `sync_conflicts`.
+- `SupplierFinanceRepository` memasukkan faktur/pembayaran ke outbox terminal; `LanSyncService`/`LanHostServer` menerapkan faktur/pembayaran secara idempoten. Pembayaran tunai terminal tidak mengubah laci host.
+- Penolakan perubahan master karena versi host lebih baru kini dicatat di `sync_conflicts` dan dapat dilihat lewat **Sinkronisasi → Riwayat Konflik Sinkronisasi**.
+- `LocalDataExchangeService.ExportCodedJournalCsv` menulis `jurnal_import_akuntansi.csv` dengan kolom KodeAkun untuk impor ke software pembukuan lain.
+- Batasan yang masih tersisa: multi-outlet tetap berbagi satu database lokal (belum database fisik terpisah per toko).
+
 ## Paket pembaruan
 
 Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.9.0",
-  "file": "HeePOS-Setup-1.9.0.exe",
+  "version": "1.10.0",
+  "file": "HeePOS-Setup-1.10.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
