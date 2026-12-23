@@ -3,7 +3,7 @@
 **Aplikasi kasir (POS) lokal untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan tanpa internet dan tanpa biaya server. Satu komputer dapat langsung dipakai, dan beberapa PC kasir bisa disinkronkan lewat jaringan lokal (LAN) dengan mode host + terminal yang tetap bisa berjualan saat offline.
 
 [![Build and smoke tests](https://github.com/herayafpm/heepos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herayafpm/heepos/actions/workflows/ci.yml)
-![Versi 1.8.0](https://img.shields.io/badge/versi-1.8.0-7c3aed)
+![Versi 1.9.0](https://img.shields.io/badge/versi-1.9.0-7c3aed)
 ![Windows 10 dan 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078d4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
@@ -33,8 +33,8 @@
 | [Kas](docs/panduan/08-kas.md) | Shift, kas masuk/keluar, hitung pecahan, tutup kas buta, serah terima shift, selisih per operator |
 | [Riwayat](docs/panduan/09-riwayat-retur.md) | Cetak ulang, retur, pembatalan |
 | [Laporan](docs/panduan/10-laporan.md) | Penjualan, laba per produk, stok lambat, piutang, biaya; ekspor Excel dan PDF |
-| [Sinkronisasi](docs/panduan/15-fitur-lokal-lan.md) | Host LAN + terminal local-first, sinkron penjualan/shift kas/produk/transfer stok, dasbor web pemilik, AES-256-GCM |
-| [Data & Ekspor](docs/panduan/15-fitur-lokal-lan.md) | Backup multi-tujuan, paket sync penuh/delta, impor katalog Excel, riwayat penjualan Excel, CSV akuntansi |
+| [Sinkronisasi](docs/panduan/15-fitur-lokal-lan.md) | Host LAN + terminal local-first, sinkron penjualan/shift kas/produk/member/voucher/gift card/transfer stok/PO, TLS opsional, dasbor web pemilik, AES-256-GCM |
+| [Data & Ekspor](docs/panduan/15-fitur-lokal-lan.md) | Backup multi-tujuan, paket sync penuh/delta, impor katalog Excel, riwayat penjualan Excel, CSV akuntansi, jurnal umum |
 
 QRIS ditampilkan dari kode toko Anda; pembayaran dicek sendiri oleh kasir (belum ada payment gateway).
 
@@ -52,7 +52,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 **Persyaratan:** Windows 10/11 64-bit dan printer yang sudah terpasang di Windows. Scanner barcode USB (mode keyboard) disarankan.
 
-1. Unduh `HeePOS-Setup-1.8.0.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
+1. Unduh `HeePOS-Setup-1.9.0.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
 2. Buat akun **Pemilik**.
 3. Ikuti [langkah menyiapkan toko](docs/panduan/01-instalasi.md#menyiapkan-toko).
 
@@ -63,11 +63,11 @@ Semua gambar memakai data contoh (toko fiktif).
 > Installer belum ditandatangani secara digital. Bila muncul "Windows melindungi PC Anda", ikuti [panduan SmartScreen](docs/panduan/14-peringatan-smartscreen.md). Smart App Control yang aktif dapat memblokirnya sepenuhnya.
 
 > [!IMPORTANT]
-> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.8.0.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
+> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.9.0.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
 
 ## Status
 
-Rilis 1.7.0 (22 Desember 2026) diterbitkan dan memakai skema database 18. Versi **1.8.0** (skema database 19) melanjutkan fitur lokal/LAN: sinkronisasi shift kas & laporan kas, perubahan master produk dan transfer stok dari terminal, paket sync delta, promo bundle / buy X get Y, dasbor web pemilik di host LAN, jenis lokasi outlet/gudang dengan laporan nilai & selisih, impor katalog Excel (produk+satuan), dan ekspor riwayat penjualan Excel. Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
+Rilis 1.7.0 dan 1.8.0 sudah diterbitkan; rilis 1.8.0 memakai skema database 19. Versi **1.9.0** (skema database 20) menambahkan sinkronisasi master member/voucher/gift card dan pembelian/PO dari terminal, TLS bersertifikat opsional untuk LAN dan HTTPS dasbor web, multi-outlet dengan atribusi transaksi serta laporan per outlet, dan ekspor jurnal umum CSV (debit = kredit). Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
 
 ## Untuk pengembang
 

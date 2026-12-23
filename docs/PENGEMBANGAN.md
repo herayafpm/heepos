@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.8.0**, skema data **19**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.9.0**, skema data **20**.
 
 ## Menyiapkan
 
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.8.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.9.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -85,7 +85,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.8.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.9.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -110,14 +110,22 @@ Restore senyap:
 - `StockLocationRepository.GetValuationReport` melaporkan nilai stok, transfer bersih, dan selisih per lokasi/gudang.
 - `LocalDataExchangeService` menambah impor katalog multi-sheet Produk+Satuan dan ekspor riwayat penjualan Excel (Penjualan, Item, Pembayaran).
 
+## Sinkronisasi master, TLS, multi-outlet 1.9.0 (skema 20)
+
+- Migrasi 20 menambah tabel `outlets` (seed outlet pusat dari identitas toko) dan kolom `outlet_id` pada `sales`, `cash_shifts`, `operating_expenses`, `purchase_orders`.
+- `LanSyncService`/`LanHostServer` menambah sinkronisasi member, voucher, gift card, dan purchase order terminal → host (outbox dari repository terkait; penerapan idempoten/LWW sesuai jenis data), plus `MemberCreditRepository.Charge` untuk kasbon penjualan sinkronisasi.
+- `LanCertificate` membuat/membaca sertifikat self-signed di certificate store `CurrentUser\My`; `LanHostServer`/`LanSyncService` mendukung TLS opsional (`sync.tls`) dengan pin fingerprint (`sync.host_cert`), dan `LanDashboardServer` mendukung HTTPS (`dashboard.tls`).
+- `OutletRepository` mengatur outlet aktif, atribusi transaksi/PO/kas/biaya, dan laporan konsolidasi per outlet; katalog LAN membawa daftar outlet ke terminal.
+- `LocalDataExchangeService.ExportGeneralLedgerCsv` menghasilkan `jurnal_umum.csv` yang seimbang (debit = kredit) dari penjualan, retur, biaya, faktur, dan pembayaran pemasok.
+
 ## Paket pembaruan
 
 Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.8.0",
-  "file": "HeePOS-Setup-1.8.0.exe",
+  "version": "1.9.0",
+  "file": "HeePOS-Setup-1.9.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }

@@ -114,10 +114,11 @@ public sealed class PurchaseOrderRepository
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO purchase_orders(number, supplier_id, status, order_date, expected_date,
-                    received_at, note, total, created_at, updated_at, sync_uuid)
-                VALUES($number, $supplier, $status, $order, $expected, NULL, $note, $total, $now, $now, $uuid)
+                    received_at, note, total, created_at, updated_at, sync_uuid, outlet_id)
+                VALUES($number, $supplier, $status, $order, $expected, NULL, $note, $total, $now, $now, $uuid, $outlet)
                 """;
             cmd.AddParam("$uuid", SyncIds.NewUuid());
+            cmd.AddParam("$outlet", OutletRepository.GetCurrentId(conn, tx));
             cmd.AddParam("$number", number);
             cmd.AddParam("$supplier", po.SupplierId);
             cmd.AddParam("$status", string.IsNullOrWhiteSpace(po.Status) ? "Draft" : po.Status);
@@ -195,14 +196,17 @@ public sealed class PurchaseOrderRepository
         }
 
         AuditLog.Write(conn, tx, isNew ? "po.add" : "po.update", $"{number} · {total:N0}");
-        if (isNew)
+        using (var sync = conn.CreateCommand())
         {
-            using var sync = conn.CreateCommand();
             sync.Transaction = tx;
             sync.CommandText = "SELECT sync_uuid FROM purchase_orders WHERE id=$id";
             sync.AddParam("$id", orderId);
             var uuid = sync.ExecuteScalar() as string ?? "";
-            if (uuid.Length > 0) SyncRepository.LogChange(conn, tx, "purchase_order", uuid, "upsert", new { number, total });
+            if (uuid.Length > 0)
+            {
+                SyncRepository.LogChange(conn, tx, "purchase_order", uuid, "upsert", new { number, total });
+                SyncRepository.EnqueueOutbox(conn, tx, "purchase_order", uuid, orderId.ToString());
+            }
         }
         tx.Commit();
         po.Id = orderId; po.Number = number; po.Total = total; po.Status = "Draft";
@@ -227,6 +231,13 @@ public sealed class PurchaseOrderRepository
         cmd.AddParam("$id", id);
         if (cmd.ExecuteNonQuery() == 0)
             throw new InvalidOperationException("Hanya PO draf yang dapat diubah statusnya.");
+        using (var sync = conn.CreateCommand())
+        {
+            sync.Transaction = tx;
+            sync.CommandText = "SELECT sync_uuid FROM purchase_orders WHERE id=$id";
+            sync.AddParam("$id", id);
+            SyncRepository.EnqueueOutbox(conn, tx, "purchase_order", sync.ExecuteScalar() as string ?? "", id.ToString());
+        }
         AuditLog.Write(conn, tx, "po.status", $"PO #{id} → {status}");
         tx.Commit();
     }
@@ -324,6 +335,13 @@ public sealed class PurchaseOrderRepository
         }
 
         AuditLog.Write(conn, tx, "po.receive", $"{po.Number} · {deliveries.Sum(i => i.Qty):N0} barang · {(complete ? "lengkap" : "parsial")}");
+        using (var sync = conn.CreateCommand())
+        {
+            sync.Transaction = tx;
+            sync.CommandText = "SELECT sync_uuid FROM purchase_orders WHERE id=$id";
+            sync.AddParam("$id", id);
+            SyncRepository.EnqueueOutbox(conn, tx, "purchase_order", sync.ExecuteScalar() as string ?? "", id.ToString());
+        }
         tx.Commit();
         AppLog.Info("purchase", $"receive po={po.Number} lines={deliveries.Count} qty={deliveries.Sum(i => i.Qty)} complete={complete}");
 

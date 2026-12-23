@@ -81,6 +81,8 @@ public sealed class Sale
     public string GiftCardCode { get; set; } = "";
     public long GiftCardAmount { get; set; }
     public string SyncUuid { get; set; } = "";
+    public long? OutletId { get; set; }
+    public string OutletName { get; set; } = "";
     /// <summary>Transaksi hasil sinkronisasi LAN: nomor dan waktu asal dipertahankan.</summary>
     public bool FromSync { get; set; }
     /// <summary>Potongan pembulatan tunai; Total sudah dikurangi nilai ini.</summary>

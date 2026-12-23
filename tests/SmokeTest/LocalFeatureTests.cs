@@ -242,6 +242,60 @@ internal static partial class Program
                 history.Worksheets.Contains("Item") && history.Worksheets.Contains("Pembayaran") &&
                 history.Worksheet("Penjualan").LastRowUsed()!.RowNumber() >= 2);
 
+        // Multi-outlet, jurnal umum, dan outbox master/PO terminal.
+        var outletRepo = new OutletRepository();
+        var defaultOutlet = outletRepo.GetAll().Single(o => o.IsDefault);
+        var branch = outletRepo.Save(new Outlet { Code = "CB" + unique[..6], Name = "Cabang " + unique });
+        var oldOutletMode = settings.SyncMode;
+        try
+        {
+            outletRepo.SetCurrent(branch.Id);
+            var outletProduct = new Product { Barcode = "OUT-" + unique, Name = "Produk Outlet " + unique, SellPrice = 10_000, CostPrice = 4_000, Stock = 5 };
+            products.Save(outletProduct);
+            var outletSale = new Sale
+            {
+                Subtotal = 10_000, Total = 10_000, PaidAmount = 10_000, PaymentMethod = "QRIS",
+                Items = [new SaleItem { ProductId = outletProduct.Id, Barcode = outletProduct.Barcode, Name = outletProduct.Name, Qty = 1, UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 10_000, UnitName = outletProduct.Unit }]
+            };
+            sales.CreateSale(outletSale);
+            var outletRow = outletRepo.GetReport(DateTime.Today, DateTime.Today).Single(r => r.OutletId == branch.Id);
+            Check("Penjualan dan laporan teratribusi ke outlet aktif", outletSale.OutletId == branch.Id &&
+                outletRow.Transactions == 1 && outletRow.NetSales == 10_000, outletRow.Label);
+            var journalPath = new LocalDataExchangeService().ExportGeneralLedgerCsv(Path.Combine(dataDir, "jurnal"), DateTime.Today, DateTime.Today);
+            long debitTotal = 0, creditTotal = 0;
+            foreach (var line in File.ReadLines(journalPath).Skip(1))
+            {
+                var parts = line.Split(',');
+                debitTotal += long.Parse(parts[3]); creditTotal += long.Parse(parts[4]);
+            }
+            Check("Jurnal umum CSV seimbang (debit = kredit)", File.Exists(journalPath) && debitTotal > 0 && debitTotal == creditTotal,
+                $"debit={debitTotal} kredit={creditTotal}");
+
+            settings.SetMany([("sync.mode", "terminal")]);
+            var outMember = new Member { Name = "Member Outbox " + unique };
+            new MemberRepository().Save(outMember);
+            var outVoucher = "OV" + unique;
+            voucherRepo.Save(new Voucher { Code = outVoucher, Name = "Voucher outbox", Kind = "nominal", Value = 1000, EndsAt = DateTime.Today.AddDays(1) });
+            giftRepo.Create("OG" + unique, 25_000);
+            var outSupplier = new Supplier { Name = "Pemasok Outbox " + unique };
+            new SupplierRepository().Save(outSupplier);
+            var outPo = new PurchaseOrder
+            {
+                SupplierId = outSupplier.Id, OrderDate = DateTime.Now,
+                Items = [new PurchaseOrderItem { ProductId = outletProduct.Id, Barcode = outletProduct.Barcode, Name = outletProduct.Name, Qty = 1, UnitCost = 4_000, UnitName = outletProduct.Unit, UnitFactor = 1 }]
+            };
+            new PurchaseOrderRepository().Save(outPo);
+            var outPending = new SyncRepository().GetPendingOutbox(1000);
+            Check("Outbox terminal memuat member, voucher, gift card, dan PO",
+                outPending.Any(p => p.Entity == "member") && outPending.Any(p => p.Entity == "voucher") &&
+                outPending.Any(p => p.Entity == "gift_card") && outPending.Any(p => p.Entity == "purchase_order"));
+        }
+        finally
+        {
+            settings.SetMany([("sync.mode", oldOutletMode)]);
+            outletRepo.SetCurrent(defaultOutlet.Id);
+        }
+
         // Halaman fitur lokal dapat dibangun tanpa error.
         Check("Halaman fitur lokal tersedia",
             LocalFeaturePages.PromoPage() is not null &&

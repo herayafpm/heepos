@@ -1,5 +1,13 @@
 # Riwayat Perubahan
 
+## [1.9.0] - 23 Desember 2026
+
+- Sinkronisasi master lanjutan dari terminal → host: member (profil & batas kasbon, LWW), voucher (metadata/kuota; `used_count` host tetap otoritatif), gift card (saldo/status, dengan pembuatan kartu placeholder saat penjualan offline memakai kartu baru), dan purchase order/pembelian (pemasok, item, status, penerimaan bertahap menambah stok/biaya rata-rata host secara idempoten). Pembayaran kasbon pada penjualan sinkronisasi kini mencatat utang member di host.
+- TLS bersertifikat self-signed (certificate store CurrentUser, dipin terminal pada pairing pertama) opsional untuk LAN (`sync.tls`) dan HTTPS opsional untuk dasbor web (`dashboard.tls`), dengan fingerprint sertifikat host tampil di halaman Sinkronisasi.
+- Multi-outlet sesungguhnya: tabel outlet, outlet aktif, atribusi penjualan/shift kas/biaya/pembelian per outlet, sinkronisasi daftar outlet di katalog LAN, serta laporan konsolidasi per outlet.
+- Ekspor jurnal umum CSV (debit = kredit) untuk penjualan, retur, biaya, faktur pemasok, dan pembayaran pemasok.
+- Skema database 20, tes xUnit dan smoke baru, serta dokumentasi diperbarui.
+
 ## [1.8.0] - 22 Desember 2026
 
 - Sinkronisasi lanjutan: shift kas (buka/tutup/serah terima, mutasi, hitung pecahan) dari terminal kini dikirim ke host dan muncul di laporan kas; penjualan terminal terhubung ke shift asalnya. Perubahan master produk (nama/harga/atribut) dan transfer stok dari terminal ikut disinkronkan; konflik produk diselesaikan last-write-wins dengan host tetap otoritatif untuk stok. Shift lokal host tidak terblokir oleh shift terminal terbuka.

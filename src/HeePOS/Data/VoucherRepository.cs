@@ -99,6 +99,7 @@ public sealed class VoucherRepository
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Voucher tidak ditemukan.");
         }
         SyncRepository.LogChange(conn, tx, "voucher", voucher.SyncUuid, "upsert", new { voucher.Code, voucher.Name, voucher.Active });
+        SyncRepository.EnqueueOutbox(conn, tx, "voucher", voucher.SyncUuid, voucher.Id.ToString());
         AuditLog.Write(conn, tx, "voucher.save", $"{voucher.Code} — {voucher.Name}");
         tx.Commit();
     }
@@ -131,7 +132,11 @@ public sealed class VoucherRepository
         cmd.AddParam("$id", id);
         if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Voucher tidak ditemukan.");
         var voucher = GetByCode(conn, tx, ScalarString(conn, tx, "SELECT code FROM vouchers WHERE id=$id", id));
-        if (voucher is not null) SyncRepository.LogChange(conn, tx, "voucher", voucher.SyncUuid, "upsert", new { voucher.Code, voucher.Active });
+        if (voucher is not null)
+        {
+            SyncRepository.LogChange(conn, tx, "voucher", voucher.SyncUuid, "upsert", new { voucher.Code, voucher.Active });
+            SyncRepository.EnqueueOutbox(conn, tx, "voucher", voucher.SyncUuid, id.ToString());
+        }
         tx.Commit();
     }
 
@@ -404,6 +409,7 @@ public sealed class GiftCardRepository
         if (initialBalance > 0)
             AddTransaction(conn, tx, id, null, initialBalance, "topup", "Saldo awal");
         SyncRepository.LogChange(conn, tx, "gift_card", uuid, "upsert", new { code, balance = initialBalance });
+        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", uuid, id.ToString());
         AuditLog.Write(conn, tx, "giftcard.create", $"{code} saldo awal {initialBalance:N0}");
         tx.Commit();
         return GetByCode(code)!;
@@ -428,6 +434,7 @@ public sealed class GiftCardRepository
         }
         AddTransaction(conn, tx, card.Id, null, amount, "topup", note);
         SyncRepository.LogChange(conn, tx, "gift_card", card.SyncUuid, "upsert", new { card.Code, balance });
+        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", card.SyncUuid, card.Id.ToString());
         AuditLog.Write(conn, tx, "giftcard.topup", $"{card.Code} +{amount:N0} {note}".Trim());
         tx.Commit();
     }
@@ -436,10 +443,18 @@ public sealed class GiftCardRepository
     {
         OperatorSession.RequireManager();
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE gift_cards SET active=$a, updated_at=$now WHERE id=$id";
         cmd.AddParam("$a", active ? 1 : 0); cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.AddParam("$id", id);
         if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Gift card tidak ditemukan.");
+        using var uuid = conn.CreateCommand();
+        uuid.Transaction = tx;
+        uuid.CommandText = "SELECT sync_uuid FROM gift_cards WHERE id=$id";
+        uuid.AddParam("$id", id);
+        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", uuid.ExecuteScalar() as string ?? "", id.ToString());
+        tx.Commit();
     }
 
     public void Adjust(string code, long delta, string note)
@@ -460,6 +475,7 @@ public sealed class GiftCardRepository
         }
         AddTransaction(conn, tx, card.Id, null, delta, "adjust", note);
         SyncRepository.LogChange(conn, tx, "gift_card", card.SyncUuid, "upsert", new { card.Code, balance });
+        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", card.SyncUuid, card.Id.ToString());
         AuditLog.Write(conn, tx, "giftcard.adjust", $"{card.Code} {delta:+0;-0} {note}".Trim());
         tx.Commit();
     }

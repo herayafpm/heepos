@@ -1,7 +1,10 @@
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using HeePOS.Data;
@@ -22,9 +25,13 @@ public sealed class LanHostServer : IDisposable
     private string _pairCode = "";
     private string _hostDeviceId = "";
     private string _hostName = "";
+    private bool _useTls;
+    private X509Certificate2? _certificate;
 
     public int Port { get; private set; }
     public bool IsRunning => _listener is not null;
+    public bool IsTls => _useTls;
+    public string CertificateFingerprint { get; private set; } = "";
     public string LastError { get; private set; } = "";
     public event Action<string>? StatusChanged;
 
@@ -35,6 +42,13 @@ public sealed class LanHostServer : IDisposable
         _pairCode = LanSyncService.EnsurePairCode(settings);
         _hostName = string.IsNullOrWhiteSpace(settings.SyncDeviceName) ? Environment.MachineName : settings.SyncDeviceName;
         _hostDeviceId = new SyncRepository().EnsureDevice("host", _hostName).Id;
+        _useTls = settings.SyncTls;
+        if (_useTls)
+        {
+            _certificate = LanCertificate.GetOrCreate();
+            CertificateFingerprint = LanCertificate.Fingerprint(_certificate);
+        }
+        else CertificateFingerprint = "";
         try
         {
             _cts = new CancellationTokenSource();
@@ -97,20 +111,35 @@ public sealed class LanHostServer : IDisposable
             try
             {
                 client.NoDelay = true;
-                using var stream = client.GetStream();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                var key = LanCrypto.DeriveKey(_pairCode);
-                while (!timeout.IsCancellationRequested)
+                timeout.CancelAfter(TimeSpan.FromSeconds(60));
+                Stream stream = client.GetStream();
+                SslStream? ssl = null;
+                if (_useTls && _certificate is not null)
                 {
-                    string json;
-                    try { json = await LanCrypto.ReceiveAsync(stream, key, timeout.Token); }
-                    catch (EndOfStreamException) { break; }
-                    var request = JsonSerializer.Deserialize<LanRequest>(json, JsonOptions);
-                    if (request is null) break;
-                    var response = Process(request);
-                    var reply = JsonSerializer.Serialize(response);
-                    await LanCrypto.SendAsync(stream, reply, key, timeout.Token);
+                    ssl = new SslStream(stream, false);
+                    await ssl.AuthenticateAsServerAsync(_certificate, false,
+                        SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                    stream = ssl;
+                }
+                try
+                {
+                    var key = LanCrypto.DeriveKey(_pairCode);
+                    while (!timeout.IsCancellationRequested)
+                    {
+                        string json;
+                        try { json = await LanCrypto.ReceiveAsync(stream, key, timeout.Token); }
+                        catch (EndOfStreamException) { break; }
+                        var request = JsonSerializer.Deserialize<LanRequest>(json, JsonOptions);
+                        if (request is null) break;
+                        var response = Process(request);
+                        var reply = JsonSerializer.Serialize(response);
+                        await LanCrypto.SendAsync(stream, reply, key, timeout.Token);
+                    }
+                }
+                finally
+                {
+                    if (ssl is not null) await ssl.DisposeAsync();
                 }
             }
             catch (OperationCanceledException) { }
@@ -154,6 +183,10 @@ public sealed class LanHostServer : IDisposable
             var acceptedShifts = new List<string>();
             var acceptedProducts = new List<string>();
             var acceptedTransfers = new List<string>();
+            var acceptedMembers = new List<string>();
+            var acceptedVouchers = new List<string>();
+            var acceptedGiftCards = new List<string>();
+            var acceptedPurchaseOrders = new List<string>();
             foreach (var shift in request.Shifts)
             {
                 try
@@ -185,6 +218,56 @@ public sealed class LanHostServer : IDisposable
                 {
                     AppLog.Warning("lan", $"Produk {product.Barcode} gagal diterapkan: {ex.Message}");
                     errors.Add($"Produk {product.Name}: {ex.Message}");
+                }
+            }
+            foreach (var member in request.Members)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var applied = LanSyncService.ApplyRemoteMember(conn, tx, member);
+                    tx.Commit();
+                    acceptedMembers.Add(member.SyncUuid);
+                    if (!applied) errors.Add($"Member {member.Name}: versi host lebih baru, perubahan terminal dilewati.");
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Member {member.Code} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Member {member.Name}: {ex.Message}");
+                }
+            }
+            foreach (var voucher in request.Vouchers)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var applied = LanSyncService.ApplyRemoteVoucher(conn, tx, voucher);
+                    tx.Commit();
+                    acceptedVouchers.Add(voucher.SyncUuid);
+                    if (!applied) errors.Add($"Voucher {voucher.Code}: versi host lebih baru, perubahan terminal dilewati.");
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Voucher {voucher.Code} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Voucher {voucher.Name}: {ex.Message}");
+                }
+            }
+            foreach (var po in request.PurchaseOrders)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemotePurchaseOrder(conn, tx, po);
+                    tx.Commit();
+                    acceptedPurchaseOrders.Add(po.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"PO {po.Number} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Pembelian {po.Number}: {ex.Message}");
                 }
             }
             foreach (var transfer in request.Transfers)
@@ -219,10 +302,31 @@ public sealed class LanHostServer : IDisposable
                     errors.Add($"Penjualan {sale.Number}: {ex.Message}");
                 }
             }
+            foreach (var gift in request.GiftCards)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var applied = LanSyncService.ApplyRemoteGiftCard(conn, tx, gift);
+                    tx.Commit();
+                    acceptedGiftCards.Add(gift.SyncUuid);
+                    if (!applied) errors.Add($"Gift card {gift.Code}: versi host lebih baru, saldo terminal dilewati.");
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Gift card {gift.Code} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Gift card {gift.Code}: {ex.Message}");
+                }
+            }
             response.AcceptedSaleUuids = acceptedSales;
             response.AcceptedShiftUuids = acceptedShifts;
             response.AcceptedProductUuids = acceptedProducts;
             response.AcceptedTransferUuids = acceptedTransfers;
+            response.AcceptedMemberUuids = acceptedMembers;
+            response.AcceptedVoucherUuids = acceptedVouchers;
+            response.AcceptedGiftCardUuids = acceptedGiftCards;
+            response.AcceptedPurchaseOrderUuids = acceptedPurchaseOrders;
             if (errors.Count > 0) response.Error = string.Join(" | ", errors);
             response.Catalog = LanSyncService.BuildCatalog();
             using (var conn = Db.Open())

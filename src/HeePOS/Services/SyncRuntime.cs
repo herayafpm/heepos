@@ -20,8 +20,11 @@ public static class SyncRuntime
 
     public static bool HostRunning => _host?.IsRunning == true;
     public static int HostPort => _host?.Port ?? 0;
+    public static bool HostTls => _host?.IsTls == true;
+    public static string HostCertificateFingerprint => _host?.CertificateFingerprint ?? "";
     public static bool DashboardRunning => _dashboard?.IsRunning == true;
     public static int DashboardPort => _dashboard?.Port ?? 0;
+    public static bool DashboardTls => _dashboard?.IsTls == true;
     public static string LastError { get; private set; } = "";
     public static event Action<string>? StatusChanged;
 
@@ -47,7 +50,7 @@ public static class SyncRuntime
                             var dashboard = new LanDashboardServer();
                             dashboard.Start(settings);
                             _dashboard = dashboard;
-                            dashboardNote = $", dasbor web port {dashboard.Port}";
+                            dashboardNote = $", dasbor web {(dashboard.IsTls ? "https" : "http")} port {dashboard.Port}";
                         }
                         catch (Exception ex)
                         {
@@ -56,7 +59,7 @@ public static class SyncRuntime
                             dashboardNote = ", dasbor web gagal: " + ex.Message;
                         }
                     }
-                    settings.SyncLastStatus = $"Host aktif di port {server.Port}{dashboardNote}";
+                    settings.SyncLastStatus = $"Host aktif {(server.IsTls ? "TLS " : "")}port {server.Port}{dashboardNote}";
                     StatusChanged?.Invoke(settings.SyncLastStatus);
                 }
                 catch (Exception ex)

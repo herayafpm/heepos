@@ -137,12 +137,21 @@ public sealed class CashCountService
         {
             open.Transaction = tx;
             open.CommandText = """
-                INSERT INTO cash_shifts(opened_at, opened_by, opening_cash, status, note, sync_uuid)
-                VALUES($now, $by, $cash, 'Open', $note, $uuid)
+                INSERT INTO cash_shifts(opened_at, opened_by, opening_cash, status, note, sync_uuid, outlet_id)
+                VALUES($now, $by, $cash, 'Open', $note, $uuid, $outlet)
                 """;
             open.AddParam("$now", now); open.AddParam("$by", toOperator.Trim()); open.AddParam("$cash", total);
             open.AddParam("$note", $"Serah terima dari {fromOperator}" + (string.IsNullOrWhiteSpace(note) ? "" : ": " + note.Trim()));
             open.AddParam("$uuid", newUuid);
+            long shiftOutlet;
+            using (var readOutlet = conn.CreateCommand())
+            {
+                readOutlet.Transaction = tx;
+                readOutlet.CommandText = "SELECT COALESCE(outlet_id,(SELECT id FROM outlets WHERE is_default=1)) FROM cash_shifts WHERE id=$id";
+                readOutlet.AddParam("$id", shiftId);
+                shiftOutlet = Convert.ToInt64(readOutlet.ExecuteScalar() ?? 1L);
+            }
+            open.AddParam("$outlet", shiftOutlet);
             open.ExecuteNonQuery();
         }
         long newId;

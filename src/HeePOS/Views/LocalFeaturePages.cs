@@ -231,8 +231,67 @@ internal static class LocalFeaturePages
         page.Action("Riwayat Transfer", () => ShowTransfers());
         page.Action("Pemasok per Produk", () => ManageSupplierProducts());
         page.Action("Laporan Nilai & Selisih Lokasi", () => ShowLocationValuation());
+        page.Action("Kelola Outlet & Outlet Aktif", () => ManageOutlets());
+        page.Action("Laporan per Outlet", () => ShowOutletReport());
         page.Action("Muat Ulang", () => { });
         return page;
+    }
+
+    private static void ManageOutlets()
+    {
+        var repo = new OutletRepository();
+        var d = new TradingDialog("Outlet / Toko", 780, 600) { Owner = Owner };
+        d.Hint("Outlet aktif dipakai untuk menandai penjualan, shift kas, biaya, dan pembelian baru. Data lama otomatis masuk ke outlet pusat.");
+        var list = d.Field("Daftar outlet", new ListBox { Height = 280, DisplayMemberPath = "Label" });
+        void Load()
+        {
+            list.ItemsSource = repo.GetAll(includeInactive: true);
+            using var conn = Db.Open();
+            var current = repo.GetById(OutletRepository.GetCurrentId(conn))?.Label ?? "-";
+            d.Hint("Outlet aktif saat ini: " + current + ". Outlet aktif dipakai untuk atribusi transaksi baru dan laporan per outlet.");
+        }
+        void Edit(Outlet? existing)
+        {
+            var e = new TradingDialog(existing is null ? "Tambah Outlet" : "Ubah Outlet", 480, 520) { Owner = d };
+            var code = e.Field("Kode outlet", new HintBox { Hint = "Contoh: CABANG2", Text = existing?.Code ?? "", MaxLength = 20 });
+            var name = e.Field("Nama outlet", new HintBox { Hint = "Contoh: Toko Cabang 2", Text = existing?.Name ?? "", MaxLength = 80 });
+            var address = e.Field("Alamat", new HintBox { Hint = "Opsional", Text = existing?.Address ?? "", MaxLength = 200 });
+            var phone = e.Field("Telepon", new HintBox { Hint = "Opsional", Text = existing?.Phone ?? "", MaxLength = 40 });
+            var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
+            e.Action("Simpan", () =>
+            {
+                repo.Save(new Outlet
+                {
+                    Id = existing?.Id ?? 0, Code = code.Text, Name = name.Text, Address = address.Text, Phone = phone.Text,
+                    Active = active.IsChecked == true
+                });
+                e.DialogResult = true;
+            });
+            if (e.ShowDialog() == true) Load();
+        }
+        d.Action("Tambah", () => Edit(null));
+        d.Action("Ubah", () => { if (list.SelectedItem is Outlet o) Edit(o); });
+        d.Action("Jadikan Outlet Aktif", () =>
+        {
+            if (list.SelectedItem is not Outlet o) throw new InvalidOperationException("Pilih outlet terlebih dahulu.");
+            repo.SetCurrent(o.Id);
+            Load();
+        });
+        d.Action("Tutup", () => d.Close());
+        Load(); d.ShowDialog();
+    }
+
+    private static void ShowOutletReport()
+    {
+        var from = DateTime.Today.AddDays(-30);
+        var to = DateTime.Today;
+        var rows = new OutletRepository().GetReport(from, to);
+        var lines = new List<string> { $"Laporan per outlet {from:dd/MM/yyyy} s/d {to:dd/MM/yyyy}", "" };
+        foreach (var row in rows) lines.Add(row.Label);
+        lines.Add("");
+        lines.Add($"Total omzet: {Money.Format(rows.Sum(r => r.NetSales))} | Total laba kotor: {Money.Format(rows.Sum(r => r.Profit))} | Total biaya: {Money.Format(rows.Sum(r => r.Expenses))}");
+        var body = string.Join("\n", lines);
+        new TextReportWindow("Laporan per Outlet", body, () => { }) { Owner = Owner }.ShowDialog();
     }
 
     private static void ShowLocationValuation()
@@ -521,6 +580,13 @@ internal static class LocalFeaturePages
             var files = new LocalDataExchangeService().ExportAccountingCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
             status.Text = $"{files.Count} file CSV disimpan:\n" + string.Join("\n", files);
         });
+        page.Action("Ekspor Jurnal Umum (CSV)", () =>
+        {
+            var folder = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder ekspor jurnal umum 30 hari terakhir" };
+            if (folder.ShowDialog() != true) return;
+            var path = new LocalDataExchangeService().ExportGeneralLedgerCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
+            status.Text = "Jurnal umum (debit=kredit) disimpan: " + path;
+        });
         page.Action("Muat Ulang", () => destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings)));
         page.Reload = () => destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings));
         return page;
@@ -569,8 +635,10 @@ internal static class LocalFeaturePages
         var pairCode = new HintBox { Hint = "Kode pasangan host / terminal", MaxLength = 20 };
         var address = new HintBox { Hint = "Contoh: 192.168.1.10:47777", MaxLength = 120 };
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
+        var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
         var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)" };
         var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
+        var dashboardTls = new CheckBox { Content = "Gunakan HTTPS/TLS untuk dasbor web" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, Margin = new Thickness(0, 10, 0, 0) };
         var hostInfo = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
         void Load()
@@ -583,6 +651,8 @@ internal static class LocalFeaturePages
             auto.IsChecked = settings.SyncAuto;
             dashboardEnabled.IsChecked = settings.DashboardEnabled;
             dashboardPort.Text = settings.DashboardPort.ToString();
+            syncTls.IsChecked = settings.SyncTls;
+            dashboardTls.IsChecked = settings.DashboardTls;
             status.Text = string.IsNullOrWhiteSpace(settings.SyncLastStatus) ? "Belum ada sinkronisasi." : "Status: " + settings.SyncLastStatus;
             UpdateHostInfo();
         }
@@ -601,12 +671,16 @@ internal static class LocalFeaturePages
             {
                 var dport = SyncRuntime.DashboardRunning ? SyncRuntime.DashboardPort : settings.DashboardPort;
                 var ip = addresses.FirstOrDefault() ?? "127.0.0.1";
+                var scheme = SyncRuntime.DashboardRunning ? (SyncRuntime.DashboardTls ? "https" : "http") : (settings.DashboardTls ? "https" : "http");
                 dashboardText = SyncRuntime.DashboardRunning
-                    ? $" Dasbor web AKTIF: http://{ip}:{dport}/?code={settings.SyncPairCode} (buka dari ponsel di Wi-Fi yang sama)."
+                    ? $" Dasbor web AKTIF: {scheme}://{ip}:{dport}/?code={settings.SyncPairCode} (buka dari ponsel di Wi-Fi yang sama)."
                     : " Dasbor web belum aktif.";
             }
+            var tlsText = SyncRuntime.HostRunning && SyncRuntime.HostTls
+                ? $" TLS aktif; fingerprint sertifikat host: {SyncRuntime.HostCertificateFingerprint}. "
+                : "";
             hostInfo.Text = (SyncRuntime.HostRunning ? $"Host AKTIF di port {SyncRuntime.HostPort}. " : "Host belum aktif. ") +
-                $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " +
+                $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " + tlsText +
                 "Izinkan port ini (dan port dasbor) di Windows Firewall jaringan privat." + dashboardText;
         }
         page.Field("Mode perangkat", mode);
@@ -615,8 +689,10 @@ internal static class LocalFeaturePages
         page.Field("Kode pasangan", pairCode);
         page.Field("Alamat host (khusus terminal)", address);
         page.Body.Children.Add(auto);
+        page.Body.Children.Add(syncTls);
         page.Field("Port dasbor web pemilik", dashboardPort);
         page.Body.Children.Add(dashboardEnabled);
+        page.Body.Children.Add(dashboardTls);
         page.Body.Children.Add(hostInfo);
         page.Body.Children.Add(status);
         void Save()
@@ -636,7 +712,9 @@ internal static class LocalFeaturePages
             settings.SetMany([
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
-                ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp)
+                ("sync.tls", syncTls.IsChecked == true),
+                ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp),
+                ("dashboard.tls", dashboardTls.IsChecked == true)
             ], "Pengaturan sinkronisasi LAN diperbarui");
             SyncRuntime.Restart(settings);
             page.Hint("Pengaturan sinkronisasi disimpan dan diterapkan.");
@@ -653,8 +731,10 @@ internal static class LocalFeaturePages
             if (dp == p) throw new InvalidOperationException("Port dasbor web harus berbeda dari port host LAN.");
             settings.SyncHostPort = p;
             settings.SyncDeviceName = device.Text.Trim();
+            settings.SyncTls = syncTls.IsChecked == true;
             settings.DashboardEnabled = dashboardEnabled.IsChecked == true;
             settings.DashboardPort = dp;
+            settings.DashboardTls = dashboardTls.IsChecked == true;
             SyncRuntime.Restart(settings);
             Load();
         });

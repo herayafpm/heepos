@@ -329,4 +329,37 @@ public static partial class Db
             FROM cash_shifts s WHERE s.id=NEW.shift_id AND s.sync_uuid<>'';
         END;
         """;
+
+    // Skema 20: multi-outlet (atribusi penjualan/kas/biaya/PO per outlet) dan
+    // dukungan sinkronisasi master (member/voucher/gift card) serta pembelian dari terminal.
+    private const string Migration20 = """
+        CREATE TABLE outlets(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            name TEXT NOT NULL,
+            address TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            is_default INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX ux_outlets_default ON outlets(is_default) WHERE is_default=1;
+        INSERT INTO outlets(code,name,address,phone,is_default,active,created_at)
+        SELECT 'PUSAT',
+               COALESCE(NULLIF((SELECT value FROM settings WHERE key='store.name'),''),'Toko Utama'),
+               COALESCE((SELECT value FROM settings WHERE key='store.address'),''),
+               COALESCE((SELECT value FROM settings WHERE key='store.phone'),''),
+               1,1,strftime('%Y-%m-%dT%H:%M:%f','now','localtime');
+        ALTER TABLE sales ADD COLUMN outlet_id INTEGER NULL REFERENCES outlets(id);
+        ALTER TABLE cash_shifts ADD COLUMN outlet_id INTEGER NULL REFERENCES outlets(id);
+        ALTER TABLE operating_expenses ADD COLUMN outlet_id INTEGER NULL REFERENCES outlets(id);
+        ALTER TABLE purchase_orders ADD COLUMN outlet_id INTEGER NULL REFERENCES outlets(id);
+        UPDATE sales SET outlet_id=(SELECT id FROM outlets WHERE is_default=1) WHERE outlet_id IS NULL;
+        UPDATE cash_shifts SET outlet_id=(SELECT id FROM outlets WHERE is_default=1) WHERE outlet_id IS NULL;
+        UPDATE operating_expenses SET outlet_id=(SELECT id FROM outlets WHERE is_default=1) WHERE outlet_id IS NULL;
+        UPDATE purchase_orders SET outlet_id=(SELECT id FROM outlets WHERE is_default=1) WHERE outlet_id IS NULL;
+        CREATE INDEX ix_sales_outlet ON sales(outlet_id, created_at);
+        CREATE INDEX ix_cash_shifts_outlet ON cash_shifts(outlet_id, opened_at);
+        CREATE INDEX ix_expenses_outlet ON operating_expenses(outlet_id, created_at);
+        """;
 }

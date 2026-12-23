@@ -439,6 +439,149 @@ public sealed class LocalDataExchangeService
         wb.SaveAs(path);
     }
 
+    public string ExportGeneralLedgerCsv(string folder, DateTime from, DateTime to)
+    {
+        OperatorSession.RequireManager();
+        if (to.Date < from.Date) throw new InvalidOperationException("Periode tidak valid.");
+        Directory.CreateDirectory(folder);
+        var fromIso = Db.Iso(from.Date);
+        var toIso = Db.Iso(to.Date.AddDays(1));
+        var rows = new List<(string Date, string Number, string Account, long Debit, long Credit, string Note)>();
+        using var conn = Db.Open();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT s.id,s.number,s.created_at,s.total,s.paid_amount,s.change_amount,s.payment_method,
+                       s.item_discount_total+s.transaction_discount+s.member_discount+s.tier_discount+s.promo_discount+s.voucher_discount+s.rounding,
+                       s.cost_total
+                FROM sales s WHERE s.status='Completed' AND s.created_at>=$from AND s.created_at<$to ORDER BY s.id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            var sales = new List<(long Id, string Number, string Date, long Total, long Paid, long Change, string Method, long Discounts, long Cost)>();
+            using (var r = cmd.ExecuteReader())
+                while (r.Read())
+                    sales.Add((r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetInt64(4), r.GetInt64(5), r.GetString(6), r.GetInt64(7), r.GetInt64(8)));
+            foreach (var sale in sales)
+            {
+                var payments = new List<(string Method, long Amount)>();
+                using (var pay = conn.CreateCommand())
+                {
+                    pay.CommandText = "SELECT method,SUM(amount) FROM sale_payments WHERE sale_id=$id GROUP BY method";
+                    pay.AddParam("$id", sale.Id);
+                    using var pr = pay.ExecuteReader();
+                    while (pr.Read()) payments.Add((pr.GetString(0), pr.GetInt64(1)));
+                }
+                if (payments.Count == 0) payments.Add((sale.Method, sale.Paid));
+                foreach (var payment in payments)
+                {
+                    var amount = payment.Method == "Tunai" ? Math.Max(0, payment.Amount - sale.Change) : payment.Amount;
+                    if (amount <= 0) continue;
+                    var account = payment.Method switch
+                    {
+                        "Tunai" => "Kas",
+                        "QRIS" => "Bank QRIS",
+                        "Transfer" => "Bank Transfer",
+                        "Kasbon" => "Piutang Kasbon",
+                        "Gift Card" => "Gift Card",
+                        _ => "Pembayaran Lain"
+                    };
+                    rows.Add((sale.Date, sale.Number, account, amount, 0, $"Pembayaran {payment.Method}"));
+                }
+                if (sale.Discounts > 0)
+                    rows.Add((sale.Date, sale.Number, "Diskon Penjualan", sale.Discounts, 0, "Diskon/pembulatan penjualan"));
+                if (sale.Cost > 0)
+                {
+                    rows.Add((sale.Date, sale.Number, "Harga Pokok Penjualan", sale.Cost, 0, "HPP penjualan"));
+                    rows.Add((sale.Date, sale.Number, "Persediaan", 0, sale.Cost, "Pengurangan persediaan"));
+                }
+                rows.Add((sale.Date, sale.Number, "Penjualan", 0, sale.Total + sale.Discounts, "Penjualan bruto"));
+            }
+        }
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT s.number,r.created_at,r.refund_amount
+                FROM sale_returns r JOIN sales s ON s.id=r.sale_id
+                WHERE s.status='Completed' AND r.created_at>=$from AND r.created_at<$to ORDER BY r.id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var number = r.GetString(0); var date = r.GetString(1); var amount = r.GetInt64(2);
+                rows.Add((date, number, "Retur Penjualan", amount, 0, "Retur penjualan"));
+                rows.Add((date, number, "Kas", 0, amount, "Refund retur penjualan"));
+            }
+        }
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT e.created_at,e.category,e.method,e.amount,e.id
+                FROM operating_expenses e LEFT JOIN expense_cancellations x ON x.expense_id=e.id
+                WHERE x.id IS NULL AND e.created_at>=$from AND e.created_at<$to ORDER BY e.id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var date = r.GetString(0); var category = r.GetString(1); var method = r.GetString(2);
+                var amount = r.GetInt64(3); var id = r.GetInt64(4);
+                rows.Add((date, "EXP-" + id, "Biaya - " + category, amount, 0, "Biaya operasional"));
+                rows.Add((date, "EXP-" + id, method == "Tunai" ? "Kas" : "Bank Transfer", 0, amount, "Pembayaran biaya " + method));
+            }
+        }
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT number,invoice_date,total,supplier_reference FROM supplier_invoices
+                WHERE invoice_date>=$from AND invoice_date<$to ORDER BY id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var number = r.GetString(0); var date = r.GetString(1); var total = r.GetInt64(2);
+                rows.Add((date, number, "Pembelian/Persediaan", total, 0, "Faktur pemasok " + r.GetString(3)));
+                rows.Add((date, number, "Utang Pemasok", 0, total, "Utang faktur pemasok"));
+            }
+        }
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT p.created_at,p.method,p.amount,p.invoice_id FROM supplier_payments p
+                WHERE p.created_at>=$from AND p.created_at<$to ORDER BY p.id
+                """;
+            cmd.AddParam("$from", fromIso); cmd.AddParam("$to", toIso);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var date = r.GetString(0); var method = r.GetString(1); var amount = r.GetInt64(2); var invoiceId = r.GetInt64(3);
+                var number = "PAY-" + invoiceId;
+                rows.Add((date, number, "Utang Pemasok", amount, 0, "Pembayaran pemasok"));
+                rows.Add((date, number, method == "Tunai" ? "Kas" : "Bank Transfer", 0, amount, "Pembayaran pemasok " + method));
+            }
+        }
+        var path = Path.Combine(folder, "jurnal_umum.csv");
+        var sb = new StringBuilder();
+        sb.AppendLine("Tanggal,Nomor,Akun,Debit,Kredit,Keterangan");
+        long totalDebit = 0, totalCredit = 0;
+        foreach (var row in rows.OrderBy(r => r.Date).ThenBy(r => r.Number))
+        {
+            sb.AppendLine(string.Join(",", new[]
+            {
+                Escape(row.Date), Escape(row.Number), Escape(row.Account),
+                row.Debit.ToString(CultureInfo.InvariantCulture), row.Credit.ToString(CultureInfo.InvariantCulture),
+                Escape(row.Note)
+            }));
+            totalDebit += row.Debit; totalCredit += row.Credit;
+        }
+        if (totalDebit != totalCredit)
+            throw new InvalidOperationException($"Jurnal umum tidak seimbang: debit {totalDebit:N0}, kredit {totalCredit:N0}.");
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        new SettingsRepository().AddAudit("export.journal", $"Jurnal umum {from:yyyy-MM-dd} s/d {to:yyyy-MM-dd}: {rows.Count} baris, debit=kredit {totalDebit:N0}");
+        return path;
+    }
+
     private static string WriteCsv(string path, string[] headers, SqliteConnection conn, string sql,
         string fromIso, string toIso)
     {
