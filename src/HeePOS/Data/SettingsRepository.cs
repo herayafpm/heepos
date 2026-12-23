@@ -21,7 +21,7 @@ public sealed class SettingsRepository
         "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
         "security.idle_lock_minutes", "backup.destinations",
         "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync",
-        "sync.tls", "dashboard.enabled", "dashboard.port", "dashboard.tls"
+        "sync.tls", "sync.outlet_code", "dashboard.enabled", "dashboard.port", "dashboard.tls"
     };
 
     public SettingsRepository()
@@ -245,6 +245,7 @@ public sealed class SettingsRepository
     public int SyncHostPort { get => (int)Math.Clamp(GetLong("sync.host_port", 47777), 1024, 65535); set => Set("sync.host_port", (long)value); }
     public string SyncPairCode { get => Get("sync.pair_code"); set => Set("sync.pair_code", value); }
     public string SyncHostAddress { get => Get("sync.host_address"); set => Set("sync.host_address", value); }
+    public string SyncOutletCode { get => Get("sync.outlet_code"); set => Set("sync.outlet_code", value); }
     public string SyncToken { get => Get("sync.token"); set => Set("sync.token", value); }
     public bool SyncAuto { get => GetBool("sync.auto_sync", true); set => Set("sync.auto_sync", value); }
     public bool DashboardEnabled { get => GetBool("dashboard.enabled", false); set => Set("dashboard.enabled", value); }

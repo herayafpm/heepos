@@ -1,6 +1,14 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 23 Desember 2026. Versi 1.7.0, 1.8.0, dan 1.9.0 sudah diterbitkan ([catatan rilis 1.7.0](docs/RELEASE-1.7.0.md), [1.8.0](docs/RELEASE-1.8.0.md), [1.9.0](docs/RELEASE-1.9.0.md)); versi 1.10.0 / skema 21 dalam pengembangan di branch `feature/1.10.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 23 Desember 2026. Versi 1.7.0, 1.8.0, dan 1.9.0 sudah diterbitkan; 1.10.0 di-merge ke `main`; versi 1.11.0 / skema 22 dalam pengembangan di branch `feature/1.11.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.11.0 (host multi-outlet, retur pemasok, resolusi konflik)
+
+- [x] Host multi-outlet satu PC: database SQLCipher terpisah per outlet (`outlets/<KODE>/pos.db`), salin master awal, routing request LAN berdasarkan `OutletCode`, pairing per outlet, dasbor `?outlet=KODE`, pengaturan kode outlet di terminal.
+- [x] Sinkronisasi retur dan refund pemasok terminal → host secara idempoten.
+- [x] Antrean resolusi konflik manual: simpan payload terminal, terapkan paksa atau pertahankan host, tandai selesai.
+- [x] Skema 22, build Release 0 warning, 358 tes xUnit, 672 smoke, dan 172 matriks restore skema 2-22 lulus; dokumentasi diperbarui.
+- [ ] Belum: laporan konsolidasi otomatis lintas database outlet; uji lapangan multi-PC/multi-outlet nyata.
 
 ## Rilis 1.10.0 (faktur pemasok, log konflik, format akuntansi)
 

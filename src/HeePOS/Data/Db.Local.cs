@@ -382,4 +382,17 @@ public static partial class Db
         );
         CREATE INDEX ix_sync_conflicts_created ON sync_conflicts(id DESC);
         """;
+
+    // Skema 22: host multi-database per outlet, antrean resolusi konflik, dan sinkronisasi retur/refund pemasok.
+    private const string Migration22 = """
+        ALTER TABLE outlets ADD COLUMN db_path TEXT NOT NULL DEFAULT '';
+        ALTER TABLE sync_conflicts ADD COLUMN payload TEXT NOT NULL DEFAULT '';
+        ALTER TABLE sync_conflicts ADD COLUMN resolved_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE supplier_returns ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT '';
+        ALTER TABLE supplier_refund_receipts ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT '';
+        UPDATE supplier_returns SET sync_uuid=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE sync_uuid='';
+        UPDATE supplier_refund_receipts SET sync_uuid=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',abs(random())%4+1,1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE sync_uuid='';
+        CREATE UNIQUE INDEX ux_supplier_returns_sync_uuid ON supplier_returns(sync_uuid) WHERE sync_uuid<>'';
+        CREATE UNIQUE INDEX ux_supplier_refunds_sync_uuid ON supplier_refund_receipts(sync_uuid) WHERE sync_uuid<>'';
+        """;
 }

@@ -12,7 +12,7 @@ public sealed class OutletRepository
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at FROM outlets" +
+        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at,db_path FROM outlets" +
                           (includeInactive ? "" : " WHERE active=1") + " ORDER BY is_default DESC, name COLLATE NOCASE";
         using var reader = cmd.ExecuteReader();
         var list = new List<Outlet>();
@@ -22,7 +22,7 @@ public sealed class OutletRepository
             {
                 Id = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
                 Address = reader.GetString(3), Phone = reader.GetString(4), IsDefault = reader.GetInt64(5) != 0,
-                Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7))
+                Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7)), DbPath = reader.GetString(8)
             });
         }
         return list;
@@ -57,11 +57,41 @@ public sealed class OutletRepository
         return GetDefaultId(conn, tx);
     }
 
+    public Outlet? GetByCode(string code)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at,db_path FROM outlets WHERE code=$c COLLATE NOCASE LIMIT 1";
+        cmd.AddParam("$c", (code ?? "").Trim());
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read()) return null;
+        return new Outlet
+        {
+            Id = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
+            Address = reader.GetString(3), Phone = reader.GetString(4), IsDefault = reader.GetInt64(5) != 0,
+            Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7)), DbPath = reader.GetString(8)
+        };
+    }
+
+    public void UpdateDbPath(long id, string dbPath)
+    {
+        OperatorSession.RequireManager();
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE outlets SET db_path=$p WHERE id=$id";
+        cmd.AddParam("$p", dbPath ?? ""); cmd.AddParam("$id", id);
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Outlet tidak ditemukan.");
+        AuditLog.Write(conn, tx, "outlet.db", $"Outlet #{id} database terpisah: {dbPath}");
+        tx.Commit();
+    }
+
     public Outlet? GetById(long id)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at FROM outlets WHERE id=$id";
+        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at,db_path FROM outlets WHERE id=$id";
         cmd.AddParam("$id", id);
         using var reader = cmd.ExecuteReader();
         if (!reader.Read()) return null;
@@ -69,7 +99,7 @@ public sealed class OutletRepository
         {
             Id = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
             Address = reader.GetString(3), Phone = reader.GetString(4), IsDefault = reader.GetInt64(5) != 0,
-            Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7))
+            Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7)), DbPath = reader.GetString(8)
         };
     }
 
@@ -186,7 +216,7 @@ public sealed class OutletRepository
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at FROM outlets WHERE id=$id";
+        cmd.CommandText = "SELECT id,code,name,address,phone,is_default,active,created_at,db_path FROM outlets WHERE id=$id";
         cmd.AddParam("$id", id);
         using var reader = cmd.ExecuteReader();
         if (!reader.Read()) return null;
@@ -194,7 +224,7 @@ public sealed class OutletRepository
         {
             Id = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
             Address = reader.GetString(3), Phone = reader.GetString(4), IsDefault = reader.GetInt64(5) != 0,
-            Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7))
+            Active = reader.GetInt64(6) != 0, CreatedAt = Db.ParseDate(reader.GetString(7)), DbPath = reader.GetString(8)
         };
     }
 }

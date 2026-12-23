@@ -39,6 +39,15 @@ Batch kedaluwarsa saat ini dikelola pada lokasi utama. Stok non-utama dicatat pe
 
 Di **Lokasi Stok → Kelola Outlet & Outlet Aktif**, tambah outlet/cabang, ubah identitasnya, dan pilih **Jadikan Outlet Aktif**. Penjualan, shift kas, biaya operasional, dan pembelian baru otomatis ditandai outlet aktif; data lama masuk ke outlet pusat (`PUSAT`). **Laporan per Outlet** menampilkan transaksi, omzet, laba kotor, penjualan tunai, biaya, dan kas shift terbuka per outlet untuk 30 hari terakhir. Daftar outlet ikut ditarik terminal dari host saat sinkronisasi katalog.
 
+### Host multi-outlet: database terpisah per toko
+
+Satu PC host dapat melayani banyak outlet dengan **database SQLCipher masing-masing**:
+
+1. Di host, buka **Lokasi Stok → Kelola Outlet & Outlet Aktif**, tambah outlet, lalu pilih outlet dan klik **Buat Database Terpisah**. Database dibuat di folder data host `outlets/<KODE>/pos.db` dan disalin master awalnya (produk, satuan, batch, member, pemasok, voucher, gift card, aturan harga) dari database pusat; identitas toko mengikuti outlet.
+2. Di terminal, isi **Kode outlet di host** (mis. `CABANG2`; kosong = outlet aktif perangkat) di halaman **Sinkronisasi**. Host merutekan sinkronisasi terminal ke database outlet tersebut; pairing/token dan data penjualan/shift/master/pemasok tersimpan di database outlet itu, terpisah dari outlet pusat.
+3. Dasbor web host dapat membuka outlet tertentu dengan `http://<IP-host>:<port>/?code=<kode>&outlet=<KODE>` (HTTPS jika diaktifkan).
+4. Outlet baru mulai dengan database sendiri; backup/restore dan laporan dilakukan pada database outlet terkait (belum ada konsolidasi otomatis lintas database di UI laporan pusat).
+
 ## Kedaluwarsa dan markdown otomatis
 
 Menu **Kedaluwarsa** menampilkan batch yang kedaluwarsa dalam 60 hari beserta saran harga markdown. Atur aturan H- (misalnya H-3 diskon 10%, H-1 diskon 25%) lewat **Aturan Markdown**. Bila beberapa aturan cocok, diskon terbesar yang dipakai.
@@ -91,15 +100,15 @@ Yang disinkronkan:
 - **Perubahan master produk terminal → host**: nama, kategori, satuan, harga, atribut aktif/favorit. Konflik memakai *last-write-wins* berdasarkan `updated_at`; stok host tetap otoritatif dan tidak ditimpa.
 - **Member, voucher, gift card terminal → host**: profil member dan batas kasbon, metadata/kuota voucher (pemakaian voucher dihitung host dari penjualan sinkron), saldo/status gift card (kartu baru yang dipakai offline dibuat otomatis di host), dan konflik memakai *last-write-wins*.
 - **Pembelian/PO terminal → host**: pemasok, item, status, dan jumlah diterima; penerimaan barang dari terminal menambah stok dan memperbarui harga rata-rata host secara idempoten (penerimaan ulang tidak menggandakan stok).
-- **Faktur & pembayaran utang pemasok terminal → host**: faktur (termasuk saldo awal) dan pembayaran tunai/transfer tercatat di host secara idempoten; pembayaran tidak mengubah laci kas host. Retur/refund pemasok dari terminal belum disinkronkan.
+- **Faktur, pembayaran, retur & refund utang pemasok terminal → host**: faktur (termasuk saldo awal), pembayaran tunai/transfer, retur barang, dan refund pemasok tercatat di host secara idempoten; transaksi terminal ini tidak mengubah laci kas host.
 - **Transfer stok terminal → host**: mengurangi stok lokasi asal dan menambah lokasi tujuan di host (gagal/tertahan di outbox bila stok host tidak cukup).
 - **Katalog host → terminal**: produk, satuan, member, voucher, gift card, lokasi, dan outlet.
 
 ### Batasan tahap ini
 
-- Retur/refund pemasok dan pembayaran yang terkait retur belum disinkronkan dari terminal.
-- Sinkronisasi konflik master memakai *last-write-wins* berbasis `updated_at`; perubahan yang kalah dicatat di **Sinkronisasi → Riwayat Konflik Sinkronisasi**. Pastikan jam komputer host/terminal relatif sinkron.
-- Multi-outlet berbagi satu database lokal (atribusi dan laporan per outlet), bukan pemisahan database fisik per toko; konsolidasi antar-PC memakai host LAN.
+- Konflik master tetap dideteksi dengan *last-write-wins* berbasis `updated_at`; perubahan yang kalah masuk antrean **Sinkronisasi → Riwayat Konflik Sinkronisasi** dan dapat diselesaikan manual: **Terapkan Data Terminal** (paksa) atau **Pertahankan Data Host**. Pastikan jam komputer host/terminal relatif sinkron.
+- Retur barang dari terminal disinkronkan sebagai nilai finansial (tanpa merinci item batch di host).
+- Multi-outlet database terpisah per outlet belum memiliki laporan konsolidasi otomatis lintas database; laporan per outlet diakses pada database masing-masing atau lewat dasbor `?outlet=<KODE>`.
 - TLS memakai sertifikat self-signed (bukan sertifikat CA publik) dan bukan enkripsi ganda dengan TLS untuk frame LAN—frame LAN tetap memakai AES-256-GCM di atas TLS. Dasbor HTTPS juga self-signed. Gunakan jaringan toko tepercaya dan jaga kerahasiaan kode pasangan.
 - Bila kuota voucher, saldo gift card, atau aturan tier berubah di host sebelum terminal sempat sinkron, penjualan terminal dapat tertahan di outbox dengan pesan kesalahan. Periksa status sinkronisasi dan selesaikan transaksi tersebut (void/ulang) atau samakan data sebelum melanjutkan.
 - Uji lapangan multi-PC dengan firewall dan perangkat toko nyata tetap perlu dilakukan sebelum operasional penuh.

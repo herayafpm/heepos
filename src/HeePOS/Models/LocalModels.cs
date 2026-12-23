@@ -241,7 +241,10 @@ public sealed class Outlet
     public bool IsDefault { get; set; }
     public bool Active { get; set; } = true;
     public DateTime CreatedAt { get; set; }
-    public string Label => $"{Name} ({Code})" + (IsDefault ? " - pusat" : "") + (Active ? "" : " - nonaktif");
+    public string DbPath { get; set; } = "";
+    public bool HasSeparateDatabase => !string.IsNullOrWhiteSpace(DbPath);
+    public string Label => $"{Name} ({Code})" + (IsDefault ? " - pusat" : "") +
+        (HasSeparateDatabase ? " - DB terpisah" : "") + (Active ? "" : " - nonaktif");
 }
 
 public sealed class OutletReportRow
@@ -266,8 +269,12 @@ public sealed class SyncConflict
     public string DeviceId { get; set; } = "";
     public string Resolution { get; set; } = "";
     public string Detail { get; set; } = "";
+    public string Payload { get; set; } = "";
+    public DateTime? ResolvedAt { get; set; }
     public DateTime CreatedAt { get; set; }
-    public string Label => $"{CreatedAt:dd/MM/yyyy HH:mm} | {Entity} {EntityUuid} | perangkat {DeviceId} | {Resolution} | {Detail}";
+    public bool IsResolved => ResolvedAt.HasValue;
+    public string Label => $"{CreatedAt:dd/MM/yyyy HH:mm} | {Entity} {EntityUuid} | perangkat {DeviceId} | {Resolution} | {Detail}" +
+        (IsResolved ? $" | selesai {ResolvedAt:dd/MM HH:mm}" : " | BELUM SELESAI");
 }
 
 public sealed class SyncOutboxEntry

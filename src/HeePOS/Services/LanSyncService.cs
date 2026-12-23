@@ -62,7 +62,7 @@ public sealed class LanSyncService
             }
             var dto = LanSaleDto.FromSale(sale, MemberCode(sale.MemberId));
             dto.ShiftSyncUuid = ShiftSyncUuid(sale.ShiftId);
-            dto.OutletCode = OutletCode(sale.OutletId);
+            dto.OutletCode = string.IsNullOrWhiteSpace(_settings.SyncOutletCode) ? OutletCode(sale.OutletId) : _settings.SyncOutletCode.Trim();
             sales.Add(dto);
             pendingSales.Add(entry);
         }
@@ -168,13 +168,38 @@ public sealed class LanSyncService
             if (payment is null) { _sync.MarkOutboxSent([entry.Seq]); continue; }
             supplierPayments.Add(payment); pendingSupplierPayments.Add(entry);
         }
+        var supplierReturns = new List<LanSupplierReturnDto>();
+        var pendingSupplierReturns = new List<SyncOutboxEntry>();
+        var sentReturnUuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in pending.Where(e => e.Entity == "supplier_return"))
+        {
+            if (!sentReturnUuids.Add(entry.EntityUuid)) { pendingSupplierReturns.Add(entry); continue; }
+            if (!long.TryParse(entry.Payload, out var returnId)) continue;
+            var item = LoadSupplierReturnDto(returnId);
+            if (item is null) { _sync.MarkOutboxSent([entry.Seq]); continue; }
+            supplierReturns.Add(item); pendingSupplierReturns.Add(entry);
+        }
+        var supplierRefunds = new List<LanSupplierRefundDto>();
+        var pendingSupplierRefunds = new List<SyncOutboxEntry>();
+        var sentRefundUuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in pending.Where(e => e.Entity == "supplier_refund"))
+        {
+            if (!sentRefundUuids.Add(entry.EntityUuid)) { pendingSupplierRefunds.Add(entry); continue; }
+            if (!long.TryParse(entry.Payload, out var refundId)) continue;
+            var item = LoadSupplierRefundDto(refundId);
+            if (item is null) { _sync.MarkOutboxSent([entry.Seq]); continue; }
+            supplierRefunds.Add(item); pendingSupplierRefunds.Add(entry);
+        }
+        var outletCode = string.IsNullOrWhiteSpace(_settings.SyncOutletCode) ? OutletCode(null) : _settings.SyncOutletCode.Trim();
         var request = new LanRequest
         {
             Type = "sync", DeviceId = device.Id, DeviceName = _settings.SyncDeviceName,
+            OutletCode = outletCode,
             Token = _settings.SyncToken, SinceSeq = _settings.SyncLastHostSeq,
             Sales = sales, Shifts = shifts, Products = products, Transfers = transfers,
             Members = members, Vouchers = vouchers, GiftCards = giftCards, PurchaseOrders = purchaseOrders,
-            SupplierInvoices = supplierInvoices, SupplierPayments = supplierPayments
+            SupplierInvoices = supplierInvoices, SupplierPayments = supplierPayments,
+            SupplierReturns = supplierReturns, SupplierRefunds = supplierRefunds
         };
         var response = SendRequest(host, pairCode, request, timeoutMs: 20000,
             useTls: _settings.SyncTls,
@@ -201,6 +226,8 @@ public sealed class LanSyncService
         var acceptedPurchaseOrders = new HashSet<string>(response.AcceptedPurchaseOrderUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedSupplierInvoices = new HashSet<string>(response.AcceptedSupplierInvoiceUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedSupplierPayments = new HashSet<string>(response.AcceptedSupplierPaymentUuids, StringComparer.OrdinalIgnoreCase);
+        var acceptedSupplierReturns = new HashSet<string>(response.AcceptedSupplierReturnUuids, StringComparer.OrdinalIgnoreCase);
+        var acceptedSupplierRefunds = new HashSet<string>(response.AcceptedSupplierRefundUuids, StringComparer.OrdinalIgnoreCase);
         var sentSeqs = new List<long>();
         sentSeqs.AddRange(pendingSales.Where(e => acceptedSales.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingShifts.Where(e => acceptedShifts.Contains(e.EntityUuid)).Select(e => e.Seq));
@@ -212,6 +239,8 @@ public sealed class LanSyncService
         sentSeqs.AddRange(pendingPurchaseOrders.Where(e => acceptedPurchaseOrders.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingSupplierInvoices.Where(e => acceptedSupplierInvoices.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingSupplierPayments.Where(e => acceptedSupplierPayments.Contains(e.EntityUuid)).Select(e => e.Seq));
+        sentSeqs.AddRange(pendingSupplierReturns.Where(e => acceptedSupplierReturns.Contains(e.EntityUuid)).Select(e => e.Seq));
+        sentSeqs.AddRange(pendingSupplierRefunds.Where(e => acceptedSupplierRefunds.Contains(e.EntityUuid)).Select(e => e.Seq));
         if (sentSeqs.Count > 0) _sync.MarkOutboxSent(sentSeqs);
         foreach (var entry in pendingSales.Where(e => !acceptedSales.Contains(e.EntityUuid)))
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
@@ -233,6 +262,10 @@ public sealed class LanSyncService
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
         foreach (var entry in pendingSupplierPayments.Where(e => !acceptedSupplierPayments.Contains(e.EntityUuid)))
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
+        foreach (var entry in pendingSupplierReturns.Where(e => !acceptedSupplierReturns.Contains(e.EntityUuid)))
+            _sync.MarkOutboxFailed(entry.Seq, response.Error);
+        foreach (var entry in pendingSupplierRefunds.Where(e => !acceptedSupplierRefunds.Contains(e.EntityUuid)))
+            _sync.MarkOutboxFailed(entry.Seq, response.Error);
         if (response.Catalog is not null) ApplyCatalog(response.Catalog);
         _settings.SyncLastHostSeq = response.LastSeq;
         _settings.SyncLastSyncAt = DateTime.Now.ToString("O", CultureInfo.InvariantCulture);
@@ -247,6 +280,8 @@ public sealed class LanSyncService
         if (purchaseOrders.Count > 0) parts.Add($"{acceptedPurchaseOrders.Count}/{purchaseOrders.Count} pembelian");
         if (supplierInvoices.Count > 0) parts.Add($"{acceptedSupplierInvoices.Count}/{supplierInvoices.Count} faktur pemasok");
         if (supplierPayments.Count > 0) parts.Add($"{acceptedSupplierPayments.Count}/{supplierPayments.Count} pembayaran pemasok");
+        if (supplierReturns.Count > 0) parts.Add($"{acceptedSupplierReturns.Count}/{supplierReturns.Count} retur pemasok");
+        if (supplierRefunds.Count > 0) parts.Add($"{acceptedSupplierRefunds.Count}/{supplierRefunds.Count} refund pemasok");
         _settings.SyncLastStatus = $"Tersinkron {DateTime.Now:HH:mm:ss}" +
             (parts.Count > 0 ? ", " + string.Join(", ", parts) + " terkirim" : ", katalog diperbarui") +
             (string.IsNullOrEmpty(response.Error) ? "" : $", catatan: {response.Error}");
@@ -630,6 +665,47 @@ public sealed class LanSyncService
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return null;
         return new LanSupplierPaymentDto
+        {
+            SyncUuid = r.GetString(0), InvoiceSyncUuid = r.GetString(1), InvoiceNumber = r.GetString(2),
+            Amount = r.GetInt64(3), Method = r.GetString(4), Reference = r.GetString(5),
+            CreatedAt = Db.ParseDate(r.GetString(6))
+        };
+    }
+
+    private static LanSupplierReturnDto? LoadSupplierReturnDto(long returnId)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT r.sync_uuid,r.number,COALESCE(i.sync_uuid,''),COALESCE(i.number,''),r.total,r.refund_amount,
+                   r.refund_method,r.note,r.created_at
+            FROM supplier_returns r LEFT JOIN supplier_invoices i ON i.id=r.invoice_id
+            WHERE r.id=$id
+            """;
+        cmd.AddParam("$id", returnId);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        return new LanSupplierReturnDto
+        {
+            SyncUuid = r.GetString(0), Number = r.GetString(1), InvoiceSyncUuid = r.GetString(2),
+            InvoiceNumber = r.GetString(3), Total = r.GetInt64(4), RefundAmount = r.GetInt64(5),
+            RefundMethod = r.GetString(6), Note = r.GetString(7), CreatedAt = Db.ParseDate(r.GetString(8))
+        };
+    }
+
+    private static LanSupplierRefundDto? LoadSupplierRefundDto(long refundId)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT r.sync_uuid,COALESCE(i.sync_uuid,''),COALESCE(i.number,''),r.amount,r.method,r.reference,r.created_at
+            FROM supplier_refund_receipts r LEFT JOIN supplier_invoices i ON i.id=r.invoice_id
+            WHERE r.id=$id
+            """;
+        cmd.AddParam("$id", refundId);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        return new LanSupplierRefundDto
         {
             SyncUuid = r.GetString(0), InvoiceSyncUuid = r.GetString(1), InvoiceNumber = r.GetString(2),
             Amount = r.GetInt64(3), Method = r.GetString(4), Reference = r.GetString(5),
@@ -1366,7 +1442,7 @@ public sealed class LanSyncService
     }
 
     /// <summary>LWW master produk dari terminal: metadata diperbarui, stok host tetap otoritatif.</summary>
-    public static bool ApplyRemoteProduct(SqliteConnection conn, SqliteTransaction tx, LanProductDto dto, string deviceId = "")
+    public static bool ApplyRemoteProduct(SqliteConnection conn, SqliteTransaction tx, LanProductDto dto, string deviceId = "", bool force = false)
     {
         if (string.IsNullOrWhiteSpace(dto.Barcode) || string.IsNullOrWhiteSpace(dto.Name))
             throw new InvalidOperationException("Produk sinkronisasi tanpa barcode/nama.");
@@ -1382,10 +1458,11 @@ public sealed class LanSyncService
             if (r.Read()) { existing = r.GetInt64(0); hostUpdated = r.GetString(1); }
         }
         var incoming = Db.ParseDate(string.IsNullOrWhiteSpace(dto.UpdatedAt) ? now : dto.UpdatedAt);
-        if (existing is not null && incoming < Db.ParseDate(hostUpdated))
+        if (!force && existing is not null && incoming < Db.ParseDate(hostUpdated))
         {
             SyncRepository.RecordConflict(conn, tx, "product", dto.Barcode, deviceId,
-                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}");
+                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}",
+                JsonSerializer.Serialize(dto));
             return false;
         }
         var incomingUpdated = Db.Iso(incoming == DateTime.MinValue ? DateTime.Now : incoming);
@@ -1585,7 +1662,7 @@ public sealed class LanSyncService
         return true;
     }
 
-    public static bool ApplyRemoteMember(SqliteConnection conn, SqliteTransaction tx, LanMemberDto dto, string deviceId = "")
+    public static bool ApplyRemoteMember(SqliteConnection conn, SqliteTransaction tx, LanMemberDto dto, string deviceId = "", bool force = false)
     {
         if (string.IsNullOrWhiteSpace(dto.Name)) throw new InvalidOperationException("Member sinkronisasi tanpa nama.");
         var now = Db.Iso(DateTime.Now);
@@ -1608,10 +1685,11 @@ public sealed class LanSyncService
             using var r = find.ExecuteReader();
             if (r.Read()) { existing = r.GetInt64(0); hostUpdated = r.GetString(1); }
         }
-        if (existing is not null && incoming < Db.ParseDate(hostUpdated))
+        if (!force && existing is not null && incoming < Db.ParseDate(hostUpdated))
         {
             SyncRepository.RecordConflict(conn, tx, "member", dto.SyncUuid ?? dto.Code ?? "", deviceId,
-                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}");
+                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}",
+                JsonSerializer.Serialize(dto));
             return false;
         }
         var uuid = string.IsNullOrWhiteSpace(dto.SyncUuid) ? SyncIds.NewUuid() : dto.SyncUuid;
@@ -1677,7 +1755,7 @@ public sealed class LanSyncService
         return true;
     }
 
-    public static bool ApplyRemoteVoucher(SqliteConnection conn, SqliteTransaction tx, LanVoucherDto dto, string deviceId = "")
+    public static bool ApplyRemoteVoucher(SqliteConnection conn, SqliteTransaction tx, LanVoucherDto dto, string deviceId = "", bool force = false)
     {
         if (string.IsNullOrWhiteSpace(dto.Code)) throw new InvalidOperationException("Voucher sinkronisasi tanpa kode.");
         var now = Db.Iso(DateTime.Now);
@@ -1697,10 +1775,11 @@ public sealed class LanSyncService
             using var r = find.ExecuteReader();
             if (r.Read()) { existing = r.GetInt64(0); hostUpdated = r.GetString(1); }
         }
-        if (existing is not null && incoming < Db.ParseDate(hostUpdated))
+        if (!force && existing is not null && incoming < Db.ParseDate(hostUpdated))
         {
             SyncRepository.RecordConflict(conn, tx, "voucher", dto.SyncUuid ?? dto.Code, deviceId,
-                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}");
+                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}",
+                JsonSerializer.Serialize(dto));
             return false;
         }
         var uuid = string.IsNullOrWhiteSpace(dto.SyncUuid) ? SyncIds.NewUuid() : dto.SyncUuid;
@@ -1752,7 +1831,7 @@ public sealed class LanSyncService
         return true;
     }
 
-    public static bool ApplyRemoteGiftCard(SqliteConnection conn, SqliteTransaction tx, LanGiftCardDto dto, string deviceId = "")
+    public static bool ApplyRemoteGiftCard(SqliteConnection conn, SqliteTransaction tx, LanGiftCardDto dto, string deviceId = "", bool force = false)
     {
         if (string.IsNullOrWhiteSpace(dto.Code)) throw new InvalidOperationException("Gift card sinkronisasi tanpa kode.");
         var now = Db.Iso(DateTime.Now);
@@ -1772,10 +1851,11 @@ public sealed class LanSyncService
             using var r = find.ExecuteReader();
             if (r.Read()) { existing = r.GetInt64(0); hostUpdated = r.GetString(1); }
         }
-        if (existing is not null && incoming < Db.ParseDate(hostUpdated))
+        if (!force && existing is not null && incoming < Db.ParseDate(hostUpdated))
         {
             SyncRepository.RecordConflict(conn, tx, "gift_card", dto.SyncUuid ?? dto.Code, deviceId,
-                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}");
+                "host_wins_newer", $"Versi host {hostUpdated} lebih baru dari kiriman {dto.UpdatedAt}",
+                JsonSerializer.Serialize(dto));
             return false;
         }
         var uuid = string.IsNullOrWhiteSpace(dto.SyncUuid) ? SyncIds.NewUuid() : dto.SyncUuid;
@@ -2171,6 +2251,149 @@ public sealed class LanSyncService
         inbox.ExecuteNonQuery();
         SyncRepository.LogChange(conn, tx, "supplier_payment", dto.SyncUuid, "upsert", new { dto.InvoiceNumber, dto.Amount, dto.Method });
         return true;
+    }
+
+    public static bool ApplyRemoteSupplierReturn(SqliteConnection conn, SqliteTransaction tx, LanSupplierReturnDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.SyncUuid)) throw new InvalidOperationException("Retur pemasok sinkronisasi tanpa UUID.");
+        var now = Db.Iso(DateTime.Now);
+        using (var exists = conn.CreateCommand())
+        {
+            exists.Transaction = tx;
+            exists.CommandText = "SELECT COUNT(*) FROM supplier_returns WHERE sync_uuid=$u";
+            exists.AddParam("$u", dto.SyncUuid);
+            if (Convert.ToInt64(exists.ExecuteScalar()) > 0) return false;
+        }
+        long invoiceId;
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = """
+                SELECT id FROM supplier_invoices
+                WHERE ($uuid<>'' AND sync_uuid=$uuid) OR ($num<>'' AND number=$num)
+                ORDER BY CASE WHEN $uuid<>'' AND sync_uuid=$uuid THEN 0 ELSE 1 END LIMIT 1
+                """;
+            find.AddParam("$uuid", dto.InvoiceSyncUuid ?? ""); find.AddParam("$num", dto.InvoiceNumber ?? "");
+            var value = find.ExecuteScalar() ?? throw new InvalidOperationException($"Faktur pemasok {dto.InvoiceNumber} untuk retur tidak ditemukan di host.");
+            invoiceId = Convert.ToInt64(value);
+        }
+        var number = string.IsNullOrWhiteSpace(dto.Number) ? "PR-SYNC-" + dto.SyncUuid[..8].ToUpperInvariant() : dto.Number.Trim();
+        using (var check = conn.CreateCommand())
+        {
+            check.Transaction = tx;
+            check.CommandText = "SELECT COUNT(*) FROM supplier_returns WHERE number=$n";
+            check.AddParam("$n", number);
+            if (Convert.ToInt64(check.ExecuteScalar()) > 0) number += "-" + dto.SyncUuid[..4].ToUpperInvariant();
+        }
+        using var insert = conn.CreateCommand();
+        insert.Transaction = tx;
+        insert.CommandText = """
+            INSERT INTO supplier_returns(number,invoice_id,total,refund_amount,refund_method,note,created_at,shift_id,sync_uuid)
+            VALUES($number,$invoice,$total,$refund,$method,$note,$created,NULL,$uuid)
+            """;
+        insert.AddParam("$number", number); insert.AddParam("$invoice", invoiceId);
+        insert.AddParam("$total", dto.Total); insert.AddParam("$refund", dto.RefundAmount);
+        insert.AddParam("$method", dto.RefundAmount > 0 ? dto.RefundMethod ?? "" : "");
+        insert.AddParam("$note", dto.Note ?? "");
+        insert.AddParam("$created", Db.Iso(dto.CreatedAt == default ? DateTime.Now : dto.CreatedAt));
+        insert.AddParam("$uuid", dto.SyncUuid);
+        insert.ExecuteNonQuery();
+        using var inbox = conn.CreateCommand();
+        inbox.Transaction = tx;
+        inbox.CommandText = "INSERT OR IGNORE INTO sync_inbox(operation_uuid,device_id,applied_at) VALUES($u,'terminal',$now)";
+        inbox.AddParam("$u", "supplier_return:" + dto.SyncUuid); inbox.AddParam("$now", now);
+        inbox.ExecuteNonQuery();
+        SyncRepository.LogChange(conn, tx, "supplier_return", dto.SyncUuid, "upsert", new { dto.Number, dto.Total, dto.RefundAmount });
+        return true;
+    }
+
+    public static bool ApplyRemoteSupplierRefund(SqliteConnection conn, SqliteTransaction tx, LanSupplierRefundDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.SyncUuid)) throw new InvalidOperationException("Refund pemasok sinkronisasi tanpa UUID.");
+        if (dto.Amount <= 0) throw new InvalidOperationException("Nominal refund pemasok tidak valid.");
+        var now = Db.Iso(DateTime.Now);
+        using (var exists = conn.CreateCommand())
+        {
+            exists.Transaction = tx;
+            exists.CommandText = "SELECT COUNT(*) FROM supplier_refund_receipts WHERE sync_uuid=$u";
+            exists.AddParam("$u", dto.SyncUuid);
+            if (Convert.ToInt64(exists.ExecuteScalar()) > 0) return false;
+        }
+        long invoiceId;
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = """
+                SELECT id FROM supplier_invoices
+                WHERE ($uuid<>'' AND sync_uuid=$uuid) OR ($num<>'' AND number=$num)
+                ORDER BY CASE WHEN $uuid<>'' AND sync_uuid=$uuid THEN 0 ELSE 1 END LIMIT 1
+                """;
+            find.AddParam("$uuid", dto.InvoiceSyncUuid ?? ""); find.AddParam("$num", dto.InvoiceNumber ?? "");
+            var value = find.ExecuteScalar() ?? throw new InvalidOperationException($"Faktur pemasok {dto.InvoiceNumber} untuk refund tidak ditemukan di host.");
+            invoiceId = Convert.ToInt64(value);
+        }
+        using var insert = conn.CreateCommand();
+        insert.Transaction = tx;
+        insert.CommandText = """
+            INSERT INTO supplier_refund_receipts(invoice_id,amount,method,reference,created_at,shift_id,sync_uuid)
+            VALUES($id,$amount,$method,$ref,$created,NULL,$uuid)
+            """;
+        insert.AddParam("$id", invoiceId); insert.AddParam("$amount", dto.Amount);
+        insert.AddParam("$method", dto.Method is "Tunai" or "Transfer" ? dto.Method : "Transfer");
+        insert.AddParam("$ref", dto.Reference ?? "");
+        insert.AddParam("$created", Db.Iso(dto.CreatedAt == default ? DateTime.Now : dto.CreatedAt));
+        insert.AddParam("$uuid", dto.SyncUuid);
+        insert.ExecuteNonQuery();
+        using var inbox = conn.CreateCommand();
+        inbox.Transaction = tx;
+        inbox.CommandText = "INSERT OR IGNORE INTO sync_inbox(operation_uuid,device_id,applied_at) VALUES($u,'terminal',$now)";
+        inbox.AddParam("$u", "supplier_refund:" + dto.SyncUuid); inbox.AddParam("$now", now);
+        inbox.ExecuteNonQuery();
+        SyncRepository.LogChange(conn, tx, "supplier_refund", dto.SyncUuid, "upsert", new { dto.InvoiceNumber, dto.Amount, dto.Method });
+        return true;
+    }
+
+    /// <summary>Menyelesaikan konflik dengan menerapkan paksa data terminal yang tersimpan di antrean.</summary>
+    public static bool AcceptConflictPayload(SyncConflict conflict)
+    {
+        if (conflict.IsResolved) return false;
+        if (string.IsNullOrWhiteSpace(conflict.Payload)) throw new InvalidOperationException("Payload konflik tidak tersedia.");
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        var stamp = Db.Iso(DateTime.Now);
+        bool applied;
+        switch (conflict.Entity)
+        {
+            case "product":
+                var product = JsonSerializer.Deserialize<LanProductDto>(conflict.Payload, JsonOptions)
+                    ?? throw new InvalidOperationException("Payload produk tidak valid.");
+                product.UpdatedAt = stamp;
+                applied = ApplyRemoteProduct(conn, tx, product, "manual", force: true);
+                break;
+            case "member":
+                var member = JsonSerializer.Deserialize<LanMemberDto>(conflict.Payload, JsonOptions)
+                    ?? throw new InvalidOperationException("Payload member tidak valid.");
+                member.UpdatedAt = stamp;
+                applied = ApplyRemoteMember(conn, tx, member, "manual", force: true);
+                break;
+            case "voucher":
+                var voucher = JsonSerializer.Deserialize<LanVoucherDto>(conflict.Payload, JsonOptions)
+                    ?? throw new InvalidOperationException("Payload voucher tidak valid.");
+                voucher.UpdatedAt = stamp;
+                applied = ApplyRemoteVoucher(conn, tx, voucher, "manual", force: true);
+                break;
+            case "gift_card":
+                var gift = JsonSerializer.Deserialize<LanGiftCardDto>(conflict.Payload, JsonOptions)
+                    ?? throw new InvalidOperationException("Payload gift card tidak valid.");
+                gift.UpdatedAt = stamp;
+                applied = ApplyRemoteGiftCard(conn, tx, gift, "manual", force: true);
+                break;
+            default:
+                throw new InvalidOperationException("Jenis konflik tidak dapat diterapkan otomatis: " + conflict.Entity);
+        }
+        SyncRepository.MarkConflictResolved(conn, tx, conflict.Id, "manual_terminal_applied");
+        tx.Commit();
+        return applied;
     }
 
     public static long CurrentChangeSeq(SqliteConnection conn, SqliteTransaction? tx = null)

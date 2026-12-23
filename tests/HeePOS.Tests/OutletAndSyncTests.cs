@@ -227,7 +227,11 @@ public sealed class OutletAndSyncTests
             Assert.Contains(paymentUuid, response.AcceptedSupplierPaymentUuids);
             Assert.Contains("versi host lebih baru", response.Error);
             Assert.Equal("Member Host Baru", new MemberRepository().GetById(hostMember.Id)!.Name);
-            Assert.Contains(new SyncRepository().GetConflicts(100), c => c.Entity == "member" && c.Resolution == "host_wins_newer");
+            var conflict = new SyncRepository().GetConflicts(100).First(c => c.Entity == "member" && c.Resolution == "host_wins_newer");
+            Assert.False(string.IsNullOrWhiteSpace(conflict.Payload));
+            Assert.True(LanSyncService.AcceptConflictPayload(conflict));
+            Assert.Equal("Nama Lama Dari Terminal", new MemberRepository().GetById(hostMember.Id)!.Name);
+            Assert.DoesNotContain(new SyncRepository().GetConflicts(100), c => c.Id == conflict.Id);
             using (var conn = Db.Open())
             {
                 using (var cmd = conn.CreateCommand())
@@ -244,14 +248,35 @@ public sealed class OutletAndSyncTests
                 }
             }
             request.Token = response.Token;
+            var returnUuid = Guid.NewGuid().ToString("D");
+            var refundUuid = Guid.NewGuid().ToString("D");
+            request.SupplierReturns = [new LanSupplierReturnDto
+            {
+                SyncUuid = returnUuid, Number = "PR-LAN-" + Unique("1")[..8], InvoiceSyncUuid = invoiceUuid,
+                InvoiceNumber = invoiceNumber, Total = 30_000, RefundAmount = 10_000, RefundMethod = "Transfer",
+                Note = "Retur uji", CreatedAt = DateTime.Now
+            }];
+            request.SupplierRefunds = [new LanSupplierRefundDto
+            {
+                SyncUuid = refundUuid, InvoiceSyncUuid = invoiceUuid, InvoiceNumber = invoiceNumber,
+                Amount = 5_000, Method = "Transfer", Reference = "REF-RF", CreatedAt = DateTime.Now
+            }];
+            request.Members = [];
             var duplicate = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
             Assert.True(duplicate.Ok, duplicate.Error);
+            Assert.Contains(returnUuid, duplicate.AcceptedSupplierReturnUuids);
+            Assert.Contains(refundUuid, duplicate.AcceptedSupplierRefundUuids);
+            var repeat = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(repeat.Ok, repeat.Error);
             using (var conn = Db.Open())
-            using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "SELECT (SELECT COUNT(*) FROM supplier_invoices WHERE sync_uuid=$i) + (SELECT COUNT(*) FROM supplier_payments WHERE sync_uuid=$p)";
-                cmd.AddParam("$i", invoiceUuid); cmd.AddParam("$p", paymentUuid);
-                Assert.Equal(2L, Convert.ToInt64(cmd.ExecuteScalar()));
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT (SELECT COUNT(*) FROM supplier_invoices WHERE sync_uuid=$i) + (SELECT COUNT(*) FROM supplier_payments WHERE sync_uuid=$p) + (SELECT COUNT(*) FROM supplier_returns WHERE sync_uuid=$r) + (SELECT COUNT(*) FROM supplier_refund_receipts WHERE sync_uuid=$f)";
+                    cmd.AddParam("$i", invoiceUuid); cmd.AddParam("$p", paymentUuid);
+                    cmd.AddParam("$r", returnUuid); cmd.AddParam("$f", refundUuid);
+                    Assert.Equal(4L, Convert.ToInt64(cmd.ExecuteScalar()));
+                }
             }
         }
         finally
@@ -259,6 +284,92 @@ public sealed class OutletAndSyncTests
             host.Stop();
             settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
                 ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji faktur LAN");
+        }
+    }
+
+    [Fact]
+    public void Host_multi_outlet_routes_sync_to_separate_outlet_database()
+    {
+        var outlets = new OutletRepository();
+        var branch = outlets.Save(new Outlet { Code = Unique("CB"), Name = "Cabang DB " + Unique("N") });
+        var product = NewProduct("Produk multi outlet", 15_000, 6_000, 5);
+        var path = OutletDatabaseService.CreateOutletDatabase(branch);
+        Assert.True(File.Exists(path));
+        var registered = outlets.GetById(branch.Id)!;
+        Assert.True(registered.HasSeparateDatabase);
+        var branchProductBefore = 0L;
+        using (Db.UseOutletDatabase(path))
+        {
+            Assert.Contains(new ProductRepository().GetAll(), p => p.Barcode == product.Barcode);
+            branchProductBefore = new ProductRepository().GetById(product.Id)!.Stock;
+        }
+        Assert.Equal(5, branchProductBefore);
+        Assert.Equal(5, new ProductRepository().GetById(product.Id)!.Stock);
+
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Multi Outlet")], "uji host multi outlet");
+            host.Start(settings, port);
+            var saleUuid = Guid.NewGuid().ToString("D");
+            var request = new LanRequest
+            {
+                Type = "sync", DeviceId = Guid.NewGuid().ToString("D"), DeviceName = "Terminal Cabang",
+                OutletCode = branch.Code,
+                Sales = [new LanSaleDto
+                {
+                    SyncUuid = saleUuid, Number = "INV-OUTLET-" + Unique("1")[..8], CreatedAt = DateTime.Now,
+                    Subtotal = 15_000, Total = 15_000, PaidAmount = 15_000, PaymentMethod = "QRIS",
+                    OutletCode = branch.Code, OperatorName = "Kasir Cabang",
+                    Items = [new LanSaleItemDto
+                    {
+                        Barcode = product.Barcode, Name = product.Name, Qty = 1, UnitPrice = 15_000,
+                        UnitCost = 6_000, LineTotal = 15_000, UnitName = product.Unit, UnitFactor = 1
+                    }],
+                    Payments = [new LanPaymentDto { Method = "QRIS", Amount = 15_000 }]
+                }]
+            };
+            var response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(response.Ok, response.Error);
+            Assert.Contains(saleUuid, response.AcceptedSaleUuids);
+            Assert.Equal(5, new ProductRepository().GetById(product.Id)!.Stock);
+            using (var primary = Db.Open())
+            using (var cmd = primary.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM sales WHERE sync_uuid=$u";
+                cmd.AddParam("$u", saleUuid);
+                Assert.Equal(0L, Convert.ToInt64(cmd.ExecuteScalar()));
+            }
+            using (Db.UseOutletDatabase(path))
+            {
+                Assert.Equal(4, new ProductRepository().GetById(product.Id)!.Stock);
+                using var conn = Db.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM sales WHERE sync_uuid=$u";
+                cmd.AddParam("$u", saleUuid);
+                Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
+            }
+            var unknown = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode,
+                new LanRequest { Type = "sync", DeviceId = Guid.NewGuid().ToString("D"), OutletCode = "TIDAKADA" });
+            Assert.False(unknown.Ok);
+            Assert.Contains("tidak terdaftar", unknown.Error);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji host multi outlet");
         }
     }
 
