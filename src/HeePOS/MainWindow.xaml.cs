@@ -91,6 +91,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private void Sidebar_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (NavScroll is null) return;
+        NavScroll.ScrollToVerticalOffset(NavScroll.VerticalOffset - e.Delta / 3.0);
+        e.Handled = true;
+    }
+
     private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         // Keep star-sized grids bounded so their rows and virtualized lists still scroll.

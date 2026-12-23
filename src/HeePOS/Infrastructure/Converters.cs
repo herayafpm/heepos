@@ -70,6 +70,15 @@ public sealed class CountToVisibilityConverter : IValueConverter
         => Binding.DoNothing;
 }
 
+public sealed class NavChevronConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is true ? "\uE70D" : "\uE76C";
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
 public sealed class BoolToBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

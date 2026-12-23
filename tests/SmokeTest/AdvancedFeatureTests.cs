@@ -95,6 +95,15 @@ internal static partial class Program
             Check("Pemilik lokal melihat semua halaman",
                 bootstrap.VisibleNavItems.Count == bootstrap.NavItems.Count,
                 $"{bootstrap.VisibleNavItems.Count}/{bootstrap.NavItems.Count}");
+            Check("Sidebar ringkas memakai 3 grup dropdown", bootstrap.VisibleNavRoots.Count == 9 &&
+                bootstrap.NavGroups.Count == 3 && bootstrap.NavGroups.All(g => !g.IsExpanded),
+                $"roots={bootstrap.VisibleNavRoots.Count} groups={bootstrap.NavGroups.Count}");
+            bootstrap.SelectedNav = bootstrap.NavItems.First(n => n.Title == "Produk");
+            Check("Memilih menu dalam grup membuka dropdown terkait", bootstrap.NavGroups.Single(g => g.Title == "Inventaris").IsExpanded &&
+                bootstrap.NavGroups.Where(g => g.Title != "Inventaris").All(g => !g.IsExpanded) &&
+                bootstrap.NavItems.Single(n => n.Title == "Produk").IsSelected);
+            bootstrap.SelectedNav = bootstrap.NavItems.First(n => n.Title == "Beranda");
+            Check("Memilih menu utama menutup semua grup", bootstrap.NavGroups.All(g => !g.IsExpanded));
 
             OperatorSession.Save(new OperatorAccount(0, "nav.owner", "Nav Owner", "Pemilik", true), "ownerpass1");
             OperatorSession.Login("nav.owner", "ownerpass1");
@@ -106,6 +115,10 @@ internal static partial class Program
             Check("Kasir hanya melihat halaman operasional",
                 cashier.VisibleNavItems.Select(n => n.Title).SequenceEqual(new[] { "Kasir", "Label Harga", "Riwayat", "Kas" }),
                 string.Join(",", cashier.VisibleNavItems.Select(n => n.Title)));
+            Check("Sidebar kasir menyembunyikan grup tanpa akses",
+                cashier.NavGroups.Single(g => g.Title == "Penjualan").VisibleItems.Select(n => n.Title).SequenceEqual(new[] { "Label Harga" }) &&
+                cashier.NavGroups.Where(g => g.Title != "Penjualan").All(g => !g.IsVisible),
+                string.Join(",", cashier.VisibleNavRoots.Select(r => r is NavGroup g ? g.Title : ((NavItem)r).Title)));
             var current = cashier.SelectedNav;
             cashier.SelectedNav = cashier.NavItems.First(n => n.Title == "Produk");
             Check("Halaman pemilik ditolak dengan pesan",

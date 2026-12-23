@@ -6,12 +6,27 @@ using HeePOS.Services;
 
 namespace HeePOS.ViewModels;
 
-public sealed class NavItem
+public sealed class NavItem : ObservableObject
 {
     public string Title { get; init; } = "";
     public string Glyph { get; init; } = "";
     public string Subtitle { get; init; } = "";
     public object ViewModel { get; init; } = null!;
+    private bool _isSelected;
+    public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+}
+
+/// <summary>Grup menu dropdown di sidebar agar daftar menu tetap ringkas tanpa scroll.</summary>
+public sealed class NavGroup : ObservableObject
+{
+    public string Title { get; init; } = "";
+    public string Glyph { get; init; } = "";
+    public ObservableCollection<NavItem> Items { get; } = new();
+    public ObservableCollection<NavItem> VisibleItems { get; } = new();
+    private bool _isExpanded;
+    public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
+    private bool _isVisible = true;
+    public bool IsVisible { get => _isVisible; set => Set(ref _isVisible, value); }
 }
 
 public sealed class MainViewModel : ObservableObject
@@ -86,6 +101,32 @@ public sealed class MainViewModel : ObservableObject
             new() { Title = "Sinkronisasi", Glyph = "\uE895", Subtitle = "Host LAN dan terminal lokal", ViewModel = Views.LocalFeaturePages.SyncPage(_settings) },
             new() { Title = "Pengaturan", Glyph = "\uE713", Subtitle = "Toko, akun, QRIS, backup", ViewModel = Settings }
         };
+
+        SelectNavCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is NavItem item) SelectedNav = item;
+        });
+        var byTitle = NavItems.ToDictionary(n => n.Title);
+        var inventaris = new NavGroup { Title = "Inventaris", Glyph = "\uE7B8" };
+        foreach (var title in new[] { "Produk", "Stok", "Opname", "Kedaluwarsa", "Lokasi Stok" }) inventaris.Items.Add(byTitle[title]);
+        var penjualan = new NavGroup { Title = "Penjualan", Glyph = "\uE8AB" };
+        foreach (var title in new[] { "Member", "Promo & Member", "Grosir & Promo", "Label Harga" }) penjualan.Items.Add(byTitle[title]);
+        var operasional = new NavGroup { Title = "Operasional", Glyph = "\uE895" };
+        foreach (var title in new[] { "Pembelian", "Data & Ekspor", "Sinkronisasi" }) operasional.Items.Add(byTitle[title]);
+        NavGroups.Add(inventaris); NavGroups.Add(penjualan); NavGroups.Add(operasional);
+        NavRoots.Add(byTitle["Beranda"]); NavRoots.Add(byTitle["Kasir"]);
+        NavRoots.Add(byTitle["Riwayat"]); NavRoots.Add(byTitle["Laporan"]); NavRoots.Add(byTitle["Kas"]);
+        NavRoots.Add(inventaris); NavRoots.Add(penjualan); NavRoots.Add(operasional);
+        NavRoots.Add(byTitle["Pengaturan"]);
+        foreach (var group in NavGroups)
+        {
+            group.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(NavGroup.IsExpanded) || !group.IsExpanded) return;
+                foreach (var other in NavGroups)
+                    if (!ReferenceEquals(other, group)) other.IsExpanded = false;
+            };
+        }
 
         _storeName = _settings.StoreName;
         RefreshAccess();
@@ -174,6 +215,10 @@ public sealed class MainViewModel : ObservableObject
 
     public ObservableCollection<NavItem> NavItems { get; }
     public ObservableCollection<NavItem> VisibleNavItems { get; } = new();
+    public ObservableCollection<NavGroup> NavGroups { get; } = new();
+    public ObservableCollection<object> NavRoots { get; } = new();
+    public ObservableCollection<object> VisibleNavRoots { get; } = new();
+    public RelayCommand SelectNavCommand { get; }
     public RelayCommand BackupNowCommand { get; }
     public RelayCommand SwitchOperatorCommand { get; }
     public RelayCommand ManageAccountsCommand { get; }
@@ -269,18 +314,47 @@ public sealed class MainViewModel : ObservableObject
             : NavItems.Where(n => n.Title is "Kasir" or "Riwayat" or "Kas" or "Label Harga");
         VisibleNavItems.Clear();
         foreach (var item in allowed) VisibleNavItems.Add(item);
+        VisibleNavRoots.Clear();
+        foreach (var root in NavRoots)
+        {
+            if (root is NavItem item)
+            {
+                if (VisibleNavItems.Contains(item)) VisibleNavRoots.Add(item);
+            }
+            else if (root is NavGroup group)
+            {
+                group.VisibleItems.Clear();
+                foreach (var child in group.Items)
+                    if (VisibleNavItems.Contains(child)) group.VisibleItems.Add(child);
+                group.IsVisible = group.VisibleItems.Count > 0;
+                if (!group.IsVisible) group.IsExpanded = false;
+                else VisibleNavRoots.Add(group);
+            }
+        }
 
         if (current is not null && VisibleNavItems.Contains(current))
         {
             if (ReferenceEquals(_selectedNav, current))
+            {
+                SyncSelectedNavState(current);
                 OnPropertyChanged(nameof(SelectedNav));
+            }
             else
+            {
                 SelectedNav = current;
+            }
         }
         else
         {
             SelectedNav = VisibleNavItems.FirstOrDefault();
         }
+    }
+
+    private void SyncSelectedNavState(NavItem? selected)
+    {
+        foreach (var item in NavItems) item.IsSelected = ReferenceEquals(item, selected);
+        foreach (var group in NavGroups)
+            group.IsExpanded = selected is not null && group.Items.Contains(selected);
     }
 
     public NavItem? SelectedNav
@@ -294,7 +368,9 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(SelectedNav));
                 return;
             }
+            if (ReferenceEquals(_selectedNav, value)) return;
             if (!Set(ref _selectedNav, value)) return;
+            SyncSelectedNavState(value);
             if (value?.ViewModel is IRefreshable refreshable) refreshable.Refresh();
             if (value?.ViewModel == Cashier) Cashier.Refresh();
             OnPropertyChanged(nameof(Current));

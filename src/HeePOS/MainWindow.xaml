@@ -1,6 +1,7 @@
 <Window x:Class="HeePOS.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:HeePOS.ViewModels"
         Title="HeePOS" Height="760" Width="1280" MinHeight="420" MinWidth="760"
         WindowStartupLocation="CenterScreen" WindowState="Maximized">
     <Grid>
@@ -9,59 +10,97 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="14,18,14,14">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}"
+                PreviewMouseWheel="Sidebar_PreviewMouseWheel">
+            <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" PanningMode="VerticalOnly">
+                <Grid Margin="12,14,12,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="6,0,0,22">
-                    <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="12" Background="{StaticResource PrimaryGradientBrush}">
-                        <TextBlock Text="H" FontSize="21" FontWeight="Bold" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding StoreName}" Foreground="White" FontWeight="SemiBold"
-                                   FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                   MaxHeight="38" LineHeight="17"
-                                   ToolTip="{Binding StoreName}" />
-                        <TextBlock Text="POS Offline" Foreground="{StaticResource SidebarMutedBrush}"
-                                   FontSize="12" />
-                    </StackPanel>
-                </DockPanel>
+                    <DockPanel Grid.Row="0" Margin="6,0,0,12">
+                        <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10" Background="{StaticResource PrimaryGradientBrush}">
+                            <TextBlock Text="H" FontSize="18" FontWeight="Bold" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding StoreName}" Foreground="White" FontWeight="SemiBold"
+                                       FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                       MaxHeight="36" LineHeight="16"
+                                       ToolTip="{Binding StoreName}" />
+                            <TextBlock Text="POS Lokal" Foreground="{StaticResource SidebarMutedBrush}"
+                                       FontSize="11" />
+                        </StackPanel>
+                    </DockPanel>
 
-                <ListBox Grid.Row="1" Style="{StaticResource NavListBox}"
-                         ItemsSource="{Binding VisibleNavItems}" SelectedItem="{Binding SelectedNav}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel>
-                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                           Width="26" VerticalAlignment="Center" DockPanel.Dock="Left" />
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding Subtitle}" FontSize="11"
-                                               Foreground="{StaticResource SidebarMutedBrush}"
-                                               TextWrapping="Wrap" />
+                    <ItemsControl Grid.Row="1" ItemsSource="{Binding VisibleNavRoots}" Focusable="False">
+                        <ItemsControl.Resources>
+                            <DataTemplate DataType="{x:Type vm:NavItem}">
+                                <Button Style="{StaticResource NavItemButton}"
+                                        Command="{Binding DataContext.SelectNavCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}" ToolTip="{Binding Subtitle}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                                   Width="24" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:NavGroup}">
+                                <StackPanel Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
+                                    <ToggleButton Style="{StaticResource NavGroupToggle}"
+                                                  IsChecked="{Binding IsExpanded, Mode=TwoWay}" ToolTip="{Binding Title}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="24" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding IsExpanded, Converter={StaticResource NavChevron}}"
+                                                       FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </ToggleButton>
+                                    <ItemsControl ItemsSource="{Binding VisibleItems}" Margin="10,1,0,2" Focusable="False"
+                                                  Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource NavItemButton}"
+                                                        Command="{Binding DataContext.SelectNavCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}" ToolTip="{Binding Subtitle}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                                                   Width="22" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                            </DataTemplate>
+                        </ItemsControl.Resources>
+                    </ItemsControl>
 
-                <StackPanel Grid.Row="2" Margin="4,12,4,0">
-                    <TextBlock Text="{Binding OperatorLabel}" Foreground="White" TextWrapping="Wrap" Margin="8,0,0,6" />
-                    <Button Content="Ganti Operator" Style="{StaticResource SidebarButton}" Command="{Binding SwitchOperatorCommand}" />
-                    <Button Content="Backup Sekarang" Style="{StaticResource SidebarButton}"
-                            Command="{Binding BackupNowCommand}" />
-                    <TextBlock Text="{Binding AppVersion, StringFormat=Versi {0} - Data lokal}" Foreground="{StaticResource SidebarMutedBrush}"
-                               FontSize="11.5" Margin="8,8,0,0" />
-                    <TextBlock Text="{Binding SyncStatusLabel}" Foreground="{StaticResource SidebarMutedBrush}"
-                               FontSize="11" TextWrapping="Wrap" Margin="8,3,0,0" ToolTip="{Binding StatusMessage}" />
-                </StackPanel>
-            </Grid>
+                    <StackPanel Grid.Row="2" Margin="4,8,4,0">
+                        <TextBlock Text="{Binding OperatorLabel}" Foreground="White" TextWrapping="Wrap" Margin="8,0,0,4" FontSize="12" />
+                        <Button Content="Ganti Operator" Style="{StaticResource SidebarButton}" Command="{Binding SwitchOperatorCommand}" Padding="8,4" />
+                        <Button Content="Backup Sekarang" Style="{StaticResource SidebarButton}"
+                                Command="{Binding BackupNowCommand}" Padding="8,4" />
+                        <TextBlock Text="{Binding AppVersion, StringFormat=Versi {0} - Data lokal}" Foreground="{StaticResource SidebarMutedBrush}"
+                                   FontSize="11" Margin="8,6,0,0" />
+                        <TextBlock Text="{Binding SyncStatusLabel}" Foreground="{StaticResource SidebarMutedBrush}"
+                                   FontSize="10.5" TextWrapping="Wrap" Margin="8,2,0,0" ToolTip="{Binding StatusMessage}" />
+                    </StackPanel>
+                </Grid>
             </ScrollViewer>
         </Border>
 

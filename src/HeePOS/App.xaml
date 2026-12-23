@@ -17,6 +17,7 @@
             <infra:NullToVisibilityConverter x:Key="NullToVisibility" />
             <infra:StringToVisibilityConverter x:Key="StringToVisibility" />
             <infra:CountToVisibilityConverter x:Key="CountToVisibility" />
+            <infra:NavChevronConverter x:Key="NavChevron" />
 
             <DataTemplate DataType="{x:Type vm:CashierViewModel}">
                 <views:CashierView />
