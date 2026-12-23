@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.11.0**, skema data **22**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.11.1**, skema data **22**.
 
 ## Menyiapkan
 
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.11.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.11.1.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -85,7 +85,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.11.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.11.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -133,14 +133,21 @@ Restore senyap:
 - `SupplierFinanceRepository` memasukkan retur dan refund pemasok ke outbox terminal; host menerapkannya idempoten.
 - Konflik master menyimpan payload kiriman terminal. Halaman Sinkronisasi → **Riwayat Konflik Sinkronisasi** dapat **Terapkan Data Terminal** (paksa diterapkan dengan timestamp baru) atau **Pertahankan Data Host**, lalu menandai konflik selesai.
 
+## Penyempurnaan UI 1.11.1 (skema 22)
+
+- Sidebar utama memakai `MainViewModel.NavRoots`/`NavGroups`: menu utama (Beranda, Kasir, Riwayat, Laporan, Kas, Pengaturan) dan tiga grup dropdown (Inventaris, Penjualan, Operasional) dengan perilaku accordion yang terbuka otomatis saat halaman di dalamnya dipilih; akses per peran tetap difilter. `MainWindow.Sidebar_PreviewMouseWheel` menangani wheel-scroll di seluruh area sidebar.
+- Mode Kasir layar penuh: `MainViewModel.IsCashierActive`/`IsSidebarVisible` memicu `MainWindow.UpdateCashierLayout` (jendela tanpa bingkai `WindowStyle.None`, `ResizeMode.NoResize`, maximized, kolom sidebar 0). Tombol **Menu** di header Kasir membuka sidebar sementara; memilih halaman lain memulihkan bingkai dan sidebar.
+- Layar pelanggan (`CustomerDisplayWindow`) dirombak: kartu header toko dengan jam dan tanggal real-time, daftar belanja responsif dengan kolom proporsional dan scroll otomatis, ringkasan subtotal/diskon/pajak/pembulatan, jumlah item dan pcs, banner member, QRIS 240 px, tampilan kosong, serta `Viewbox` agar total panjang tetap muat.
+- Tidak ada perubahan skema database (tetap 22); tes smoke mencakup mode Kasir layar penuh dan elemen layar pelanggan.
+
 ## Paket pembaruan
 
 Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.11.0",
-  "file": "HeePOS-Setup-1.11.0.exe",
+  "version": "1.11.1",
+  "file": "HeePOS-Setup-1.11.1.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }

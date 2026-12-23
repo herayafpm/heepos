@@ -6,6 +6,8 @@
 
 ![Halaman kasir](../images/kasir-kosong.png)
 
+Saat halaman **Kasir** aktif, jendela tampil **layar penuh tanpa sidebar** agar area kerja lebih luas. Klik tombol **Menu** di header untuk membuka sidebar sementara; pilih halaman lain untuk keluar dari mode layar penuh dan mengembalikan tampilan jendela biasa.
+
 ## Memasukkan barang
 
 - **Scan barcode**: arahkan scanner, barang langsung masuk.
@@ -73,7 +75,7 @@ Bila [pembulatan tunai](11-pengaturan.md#bayar) aktif, total pembayaran **Tunai*
 
 ## Layar pelanggan
 
-Bila [diaktifkan](11-pengaturan.md#bayar) dan komputer tersambung ke monitor kedua (mode **Extend** di Windows), monitor itu menampilkan nama toko, daftar belanja, total, dan QRIS. Layar muncul saat halaman Kasir dibuka dan tetap tampil saat Anda berpindah halaman. Tanpa monitor kedua tidak ada yang tampil.
+Bila [diaktifkan](11-pengaturan.md#bayar) dan komputer tersambung ke monitor kedua (mode **Extend** di Windows), monitor itu menampilkan nama toko, jam dan tanggal, daftar belanja, jumlah item, subtotal, diskon, pajak, pembulatan, total, QRIS, serta info member. Layar muncul saat halaman Kasir dibuka dan tetap tampil saat Anda berpindah halaman. Tanpa monitor kedua tidak ada yang tampil.
 
 ![Layar pelanggan](../images/kasir-layar-pelanggan.png)
 

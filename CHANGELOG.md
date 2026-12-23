@@ -1,5 +1,12 @@
 # Riwayat Perubahan
 
+## [1.11.1] - 23 Desember 2026
+
+- Sidebar lebih ringkas: menu utama langsung terlihat, menu lain dikelompokkan dalam tiga grup dropdown (**Inventaris**, **Penjualan**, **Operasional**) dengan perilaku accordion yang otomatis terbuka saat halaman di dalamnya dipilih. Item menu dibuat satu baris, dan wheel-scroll kini bekerja di seluruh area sidebar (termasuk saat kursor berada di atas header/footer/grup).
+- Mode **Kasir layar penuh tanpa sidebar** dan tanpa bingkai jendela; tombol **Menu** di header Kasir dapat membuka sidebar sementara untuk berpindah halaman, dan tampilan jendela normal dipulihkan otomatis saat keluar dari Kasir.
+- Tampilan **layar pelanggan (monitor 2)** dirombak: header toko dengan jam dan tanggal real-time, daftar belanja responsif dengan scroll otomatis, ringkasan subtotal/diskon/pajak/pembulatan, jumlah item dan pcs, banner member, QRIS yang lebih rapi, serta tampilan kosong yang jelas. Kartu ringkasan menyesuaikan lebar layar 1280×720 maupun 1024×768.
+- Tidak ada perubahan skema database (tetap skema 22).
+
 ## [1.11.0] - 23 Desember 2026
 
 - Host multi-outlet satu PC: outlet tambahan dapat memiliki database SQLCipher terpisah (`outlets.db_path`, folder `outlets/<KODE>/pos.db`) berisi salinan master awal; host merutekan permintaan terminal berdasarkan `OutletCode` ke database outlet masing-masing (termasuk pairing/token per outlet), dan dasbor web mendukung `?outlet=<KODE>`. Terminal dapat mengatur kode outlet host di halaman Sinkronisasi.

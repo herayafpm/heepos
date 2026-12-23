@@ -1,6 +1,14 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 23 Desember 2026. Versi 1.7.0, 1.8.0, dan 1.9.0 sudah diterbitkan; 1.10.0 di-merge ke `main`; versi 1.11.0 / skema 22 dalam pengembangan di branch `feature/1.11.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 23 Desember 2026. Versi 1.7.0 sampai 1.11.1 sudah diterbitkan; rilis terbaru 1.11.1 (skema 22). Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.11.1 (penyempurnaan UI, skema 22)
+
+- [x] Sidebar ringkas: menu utama langsung tampil, tiga grup dropdown (Inventaris, Penjualan, Operasional) dengan accordion otomatis, dan perbaikan wheel-scroll di seluruh area sidebar.
+- [x] Mode Kasir layar penuh tanpa bingkai dan sidebar, tombol Menu untuk membuka sidebar sementara, serta pemulihan tampilan jendela saat keluar dari Kasir.
+- [x] Tampilan layar pelanggan (monitor 2) dirombak: jam/tanggal real-time, daftar belanja responsif, ringkasan diskon/pajak/pembulatan, jumlah item, banner member, QRIS, dan empty state.
+- [x] Tanpa perubahan skema (tetap 22); verifikasi build, tes, dan installer final dicatat di [docs/RELEASE-1.11.1.md](docs/RELEASE-1.11.1.md).
+- [ ] Belum: uji perangkat toko nyata, monitor kedua fisik, dan uji lapangan LAN/TLS.
 
 ## Rilis 1.11.0 (host multi-outlet, retur pemasok, resolusi konflik)
 
