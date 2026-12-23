@@ -7,7 +7,8 @@ Status pekerjaan: 23 Desember 2026. Versi 1.7.0 sampai 1.11.1 sudah diterbitkan;
 - [x] Sidebar ringkas: menu utama langsung tampil, tiga grup dropdown (Inventaris, Penjualan, Operasional) dengan accordion otomatis, dan perbaikan wheel-scroll di seluruh area sidebar.
 - [x] Mode Kasir layar penuh tanpa bingkai dan sidebar, tombol Menu untuk membuka sidebar sementara, serta pemulihan tampilan jendela saat keluar dari Kasir.
 - [x] Tampilan layar pelanggan (monitor 2) dirombak: jam/tanggal real-time, daftar belanja responsif, ringkasan diskon/pajak/pembulatan, jumlah item, banner member, QRIS, dan empty state.
-- [x] Tanpa perubahan skema (tetap 22); verifikasi build, tes, dan installer final dicatat di [docs/RELEASE-1.11.1.md](docs/RELEASE-1.11.1.md).
+- [x] Tanpa perubahan skema (tetap 22); build Release 0 warning, 358 tes xUnit, 681 smoke, dan 172 matriks restore skema 2-22 lulus; verifikasi build, tes, dan installer final dicatat di [docs/RELEASE-1.11.1.md](docs/RELEASE-1.11.1.md).
+- [x] Installer 1.11.1 final: 22 pemeriksaan verifikasi lulus (`Manifest: bertanda tangan`, `Authenticode: NotSigned`), ukuran 76.665.385 byte, SHA256 `f838fe8ce22af8a4255363758a54b019c1a5f93da9be8e74429f6990ddc9f906`.
 - [ ] Belum: uji perangkat toko nyata, monitor kedua fisik, dan uji lapangan LAN/TLS.
 
 ## Rilis 1.11.0 (host multi-outlet, retur pemasok, resolusi konflik)
