@@ -187,6 +187,8 @@ public sealed class LanHostServer : IDisposable
             var acceptedVouchers = new List<string>();
             var acceptedGiftCards = new List<string>();
             var acceptedPurchaseOrders = new List<string>();
+            var acceptedSupplierInvoices = new List<string>();
+            var acceptedSupplierPayments = new List<string>();
             foreach (var shift in request.Shifts)
             {
                 try
@@ -209,7 +211,7 @@ public sealed class LanHostServer : IDisposable
                 {
                     using var conn = Db.Open();
                     using var tx = conn.BeginTransaction();
-                    var applied = LanSyncService.ApplyRemoteProduct(conn, tx, product);
+                    var applied = LanSyncService.ApplyRemoteProduct(conn, tx, product, request.DeviceId);
                     tx.Commit();
                     acceptedProducts.Add(string.IsNullOrWhiteSpace(product.SyncUuid) ? product.Barcode : product.SyncUuid);
                     if (!applied) errors.Add($"Produk {product.Name}: versi host lebih baru, perubahan terminal dilewati.");
@@ -226,7 +228,7 @@ public sealed class LanHostServer : IDisposable
                 {
                     using var conn = Db.Open();
                     using var tx = conn.BeginTransaction();
-                    var applied = LanSyncService.ApplyRemoteMember(conn, tx, member);
+                    var applied = LanSyncService.ApplyRemoteMember(conn, tx, member, request.DeviceId);
                     tx.Commit();
                     acceptedMembers.Add(member.SyncUuid);
                     if (!applied) errors.Add($"Member {member.Name}: versi host lebih baru, perubahan terminal dilewati.");
@@ -243,7 +245,7 @@ public sealed class LanHostServer : IDisposable
                 {
                     using var conn = Db.Open();
                     using var tx = conn.BeginTransaction();
-                    var applied = LanSyncService.ApplyRemoteVoucher(conn, tx, voucher);
+                    var applied = LanSyncService.ApplyRemoteVoucher(conn, tx, voucher, request.DeviceId);
                     tx.Commit();
                     acceptedVouchers.Add(voucher.SyncUuid);
                     if (!applied) errors.Add($"Voucher {voucher.Code}: versi host lebih baru, perubahan terminal dilewati.");
@@ -268,6 +270,38 @@ public sealed class LanHostServer : IDisposable
                 {
                     AppLog.Warning("lan", $"PO {po.Number} gagal diterapkan: {ex.Message}");
                     errors.Add($"Pembelian {po.Number}: {ex.Message}");
+                }
+            }
+            foreach (var invoice in request.SupplierInvoices)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteSupplierInvoice(conn, tx, invoice);
+                    tx.Commit();
+                    acceptedSupplierInvoices.Add(invoice.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Faktur pemasok {invoice.Number} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Faktur pemasok {invoice.Number}: {ex.Message}");
+                }
+            }
+            foreach (var payment in request.SupplierPayments)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteSupplierPayment(conn, tx, payment);
+                    tx.Commit();
+                    acceptedSupplierPayments.Add(payment.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Pembayaran pemasok {payment.InvoiceNumber} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Pembayaran pemasok {payment.InvoiceNumber}: {ex.Message}");
                 }
             }
             foreach (var transfer in request.Transfers)
@@ -308,7 +342,7 @@ public sealed class LanHostServer : IDisposable
                 {
                     using var conn = Db.Open();
                     using var tx = conn.BeginTransaction();
-                    var applied = LanSyncService.ApplyRemoteGiftCard(conn, tx, gift);
+                    var applied = LanSyncService.ApplyRemoteGiftCard(conn, tx, gift, request.DeviceId);
                     tx.Commit();
                     acceptedGiftCards.Add(gift.SyncUuid);
                     if (!applied) errors.Add($"Gift card {gift.Code}: versi host lebih baru, saldo terminal dilewati.");
@@ -327,6 +361,8 @@ public sealed class LanHostServer : IDisposable
             response.AcceptedVoucherUuids = acceptedVouchers;
             response.AcceptedGiftCardUuids = acceptedGiftCards;
             response.AcceptedPurchaseOrderUuids = acceptedPurchaseOrders;
+            response.AcceptedSupplierInvoiceUuids = acceptedSupplierInvoices;
+            response.AcceptedSupplierPaymentUuids = acceptedSupplierPayments;
             if (errors.Count > 0) response.Error = string.Join(" | ", errors);
             response.Catalog = LanSyncService.BuildCatalog();
             using (var conn = Db.Open())

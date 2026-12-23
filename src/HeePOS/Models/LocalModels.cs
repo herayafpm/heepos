@@ -258,6 +258,18 @@ public sealed class OutletReportRow
     public string Label => $"{Name} ({Code}): {Transactions} transaksi, omzet {Services.Money.Format(NetSales)}, laba kotor {Services.Money.Format(Profit)}, tunai {Services.Money.Format(CashSales)}, biaya {Services.Money.Format(Expenses)}, kas shift terbuka {Services.Money.Format(OpenShiftCash)}";
 }
 
+public sealed class SyncConflict
+{
+    public long Id { get; set; }
+    public string Entity { get; set; } = "";
+    public string EntityUuid { get; set; } = "";
+    public string DeviceId { get; set; } = "";
+    public string Resolution { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public string Label => $"{CreatedAt:dd/MM/yyyy HH:mm} | {Entity} {EntityUuid} | perangkat {DeviceId} | {Resolution} | {Detail}";
+}
+
 public sealed class SyncOutboxEntry
 {
     public long Seq { get; set; }

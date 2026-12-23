@@ -63,6 +63,10 @@ public sealed class OutletAndSyncTests
             Assert.Equal(debit, credit);
             Assert.Contains(lines, l => l.Contains("Penjualan"));
             Assert.Contains(lines, l => l.Contains("Harga Pokok Penjualan"));
+            var coded = new LocalDataExchangeService().ExportCodedJournalCsv(temp, DateTime.Today, DateTime.Today);
+            Assert.True(File.Exists(coded));
+            Assert.Contains("KodeAkun", File.ReadLines(coded).First());
+            Assert.Contains(File.ReadLines(coded), l => l.Contains("4-1000"));
         }
         finally
         {
@@ -168,6 +172,93 @@ public sealed class OutletAndSyncTests
             host.Stop();
             settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
                 ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji master LAN");
+        }
+    }
+
+    [Fact]
+    public void Lan_host_syncs_supplier_invoice_payment_and_records_conflict()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var hostMember = new Member { Name = "Member Host Baru", Phone = "0813" + Random.Shared.Next(1000000, 9999999) };
+        new MemberRepository().Save(hostMember);
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Faktur")], "uji faktur LAN");
+            host.Start(settings, port);
+            var invoiceUuid = Guid.NewGuid().ToString("D");
+            var paymentUuid = Guid.NewGuid().ToString("D");
+            var supplierName = Unique("Pemasok Faktur");
+            var invoiceNumber = "BILL-LAN-" + Unique("1")[..8];
+            var supplierRef = "REF-" + Unique("1");
+            var request = new LanRequest
+            {
+                Type = "sync", DeviceId = Guid.NewGuid().ToString("D"), DeviceName = "Terminal Faktur",
+                SupplierInvoices = [new LanSupplierInvoiceDto
+                {
+                    SyncUuid = invoiceUuid, Number = invoiceNumber, SupplierName = supplierName,
+                    SupplierReference = supplierRef, InvoiceDate = DateTime.Today, DueDate = DateTime.Today.AddDays(14),
+                    Total = 100_000, Note = "Faktur uji", OutletCode = "PUSAT"
+                }],
+                SupplierPayments = [new LanSupplierPaymentDto
+                {
+                    SyncUuid = paymentUuid, InvoiceSyncUuid = invoiceUuid, InvoiceNumber = invoiceNumber,
+                    Amount = 40_000, Method = "Transfer", Reference = "TRF-UJI", CreatedAt = DateTime.Now
+                }],
+                Members = [new LanMemberDto
+                {
+                    SyncUuid = "", Code = hostMember.Code, Name = "Nama Lama Dari Terminal", Phone = hostMember.Phone,
+                    UpdatedAt = Db.Iso(DateTime.Now.AddMinutes(-10)), IsActive = true
+                }]
+            };
+            var response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(response.Ok, response.Error);
+            Assert.Contains(invoiceUuid, response.AcceptedSupplierInvoiceUuids);
+            Assert.Contains(paymentUuid, response.AcceptedSupplierPaymentUuids);
+            Assert.Contains("versi host lebih baru", response.Error);
+            Assert.Equal("Member Host Baru", new MemberRepository().GetById(hostMember.Id)!.Name);
+            Assert.Contains(new SyncRepository().GetConflicts(100), c => c.Entity == "member" && c.Resolution == "host_wins_newer");
+            using (var conn = Db.Open())
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT COUNT(*) FROM supplier_invoices WHERE sync_uuid=$u AND total=100000";
+                    cmd.AddParam("$u", invoiceUuid);
+                    Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
+                }
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT COUNT(*) FROM supplier_payments WHERE sync_uuid=$u AND amount=40000";
+                    cmd.AddParam("$u", paymentUuid);
+                    Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
+                }
+            }
+            request.Token = response.Token;
+            var duplicate = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(duplicate.Ok, duplicate.Error);
+            using (var conn = Db.Open())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT (SELECT COUNT(*) FROM supplier_invoices WHERE sync_uuid=$i) + (SELECT COUNT(*) FROM supplier_payments WHERE sync_uuid=$p)";
+                cmd.AddParam("$i", invoiceUuid); cmd.AddParam("$p", paymentUuid);
+                Assert.Equal(2L, Convert.ToInt64(cmd.ExecuteScalar()));
+            }
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji faktur LAN");
         }
     }
 

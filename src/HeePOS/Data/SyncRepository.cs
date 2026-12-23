@@ -228,6 +228,41 @@ public sealed class SyncRepository
         return new SyncDeviceRegistration { Id = id, Name = name, Role = role, CreatedAt = DateTime.Now };
     }
 
+    public static void RecordConflict(SqliteConnection conn, SqliteTransaction? tx, string entity,
+        string entityUuid, string deviceId, string resolution, string detail)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO sync_conflicts(entity,entity_uuid,device_id,resolution,detail,created_at)
+            VALUES($e,$u,$d,$r,$x,$now)
+            """;
+        cmd.AddParam("$e", entity); cmd.AddParam("$u", entityUuid);
+        cmd.AddParam("$d", deviceId ?? ""); cmd.AddParam("$r", resolution);
+        cmd.AddParam("$x", detail ?? ""); cmd.AddParam("$now", Db.Iso(DateTime.Now));
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<SyncConflict> GetConflicts(int limit = 200)
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id,entity,entity_uuid,device_id,resolution,detail,created_at FROM sync_conflicts ORDER BY id DESC LIMIT $limit";
+        cmd.AddParam("$limit", Math.Clamp(limit, 1, 1000));
+        using var reader = cmd.ExecuteReader();
+        var list = new List<SyncConflict>();
+        while (reader.Read())
+        {
+            list.Add(new SyncConflict
+            {
+                Id = reader.GetInt64(0), Entity = reader.GetString(1), EntityUuid = reader.GetString(2),
+                DeviceId = reader.GetString(3), Resolution = reader.GetString(4), Detail = reader.GetString(5),
+                CreatedAt = Db.ParseDate(reader.GetString(6))
+            });
+        }
+        return list;
+    }
+
     public List<SyncDevice> GetDevices()
     {
         using var conn = Db.Open();

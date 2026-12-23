@@ -68,6 +68,7 @@ Menu **Data & Ekspor** menyediakan:
 - **Ekspor Riwayat Penjualan (Excel)** — workbook berisi sheet **Penjualan**, **Item**, dan **Pembayaran** untuk 30 hari terakhir.
 - **Ekspor CSV Akuntansi** — lima file CSV (penjualan, pembayaran, pembelian, biaya, kas) untuk 30 hari terakhir ke folder pilihan.
 - **Ekspor Jurnal Umum (CSV)** — file `jurnal_umum.csv` berisi akun Kas/Bank/QRIS/Kasbon/Gift Card, Diskon Penjualan, HPP, Persediaan, Penjualan, Retur Penjualan, Biaya per kategori, Pembelian/Persediaan, Utang Pemasok, dan pembayaran pemasok. Total debit selalu sama dengan total kredit; ekspor dibatalkan bila tidak seimbang.
+- **Ekspor Jurnal Format Import Akuntansi** — file `jurnal_import_akuntansi.csv` dengan kolom `Tanggal, NoBukti, KodeAkun, NamaAkun, Debit, Kredit, Keterangan` (kode akun bawaan seperti 1-1100 Kas, 1-1300 Piutang Kasbon, 1-1400 Persediaan, 2-1100 Utang Pemasok, 4-1000 Penjualan, 4-1100 Diskon, 5-1000 HPP, 6-1000 Biaya) untuk diimpor ke software pembukuan lain.
 
 ## Sinkronisasi LAN (local-first)
 
@@ -90,13 +91,14 @@ Yang disinkronkan:
 - **Perubahan master produk terminal → host**: nama, kategori, satuan, harga, atribut aktif/favorit. Konflik memakai *last-write-wins* berdasarkan `updated_at`; stok host tetap otoritatif dan tidak ditimpa.
 - **Member, voucher, gift card terminal → host**: profil member dan batas kasbon, metadata/kuota voucher (pemakaian voucher dihitung host dari penjualan sinkron), saldo/status gift card (kartu baru yang dipakai offline dibuat otomatis di host), dan konflik memakai *last-write-wins*.
 - **Pembelian/PO terminal → host**: pemasok, item, status, dan jumlah diterima; penerimaan barang dari terminal menambah stok dan memperbarui harga rata-rata host secara idempoten (penerimaan ulang tidak menggandakan stok).
+- **Faktur & pembayaran utang pemasok terminal → host**: faktur (termasuk saldo awal) dan pembayaran tunai/transfer tercatat di host secara idempoten; pembayaran tidak mengubah laci kas host. Retur/refund pemasok dari terminal belum disinkronkan.
 - **Transfer stok terminal → host**: mengurangi stok lokasi asal dan menambah lokasi tujuan di host (gagal/tertahan di outbox bila stok host tidak cukup).
 - **Katalog host → terminal**: produk, satuan, member, voucher, gift card, lokasi, dan outlet.
 
 ### Batasan tahap ini
 
-- Faktur/pembayaran utang pemasok yang dibuat dari terminal belum disinkronkan; pembelian sinkron mencakup PO dan penerimaan barangnya.
-- Sinkronisasi konflik master memakai *last-write-wins* berbasis `updated_at`; pastikan jam komputer host/terminal relatif sinkron.
+- Retur/refund pemasok dan pembayaran yang terkait retur belum disinkronkan dari terminal.
+- Sinkronisasi konflik master memakai *last-write-wins* berbasis `updated_at`; perubahan yang kalah dicatat di **Sinkronisasi → Riwayat Konflik Sinkronisasi**. Pastikan jam komputer host/terminal relatif sinkron.
 - Multi-outlet berbagi satu database lokal (atribusi dan laporan per outlet), bukan pemisahan database fisik per toko; konsolidasi antar-PC memakai host LAN.
 - TLS memakai sertifikat self-signed (bukan sertifikat CA publik) dan bukan enkripsi ganda dengan TLS untuk frame LAN—frame LAN tetap memakai AES-256-GCM di atas TLS. Dasbor HTTPS juga self-signed. Gunakan jaringan toko tepercaya dan jaga kerahasiaan kode pasangan.
 - Bila kuota voucher, saldo gift card, atau aturan tier berubah di host sebelum terminal sempat sinkron, penjualan terminal dapat tertahan di outbox dengan pesan kesalahan. Periksa status sinkronisasi dan selesaikan transaksi tersebut (void/ulang) atau samakan data sebelum melanjutkan.

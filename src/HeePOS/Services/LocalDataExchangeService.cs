@@ -582,6 +582,68 @@ public sealed class LocalDataExchangeService
         return path;
     }
 
+    /// <summary>Format jurnal import akuntansi (kolom KodeAkun) untuk software pembukuan lain.</summary>
+    public string ExportCodedJournalCsv(string folder, DateTime from, DateTime to)
+    {
+        var source = ExportGeneralLedgerCsv(folder, from, to);
+        var target = Path.Combine(folder, "jurnal_import_akuntansi.csv");
+        var sb = new StringBuilder();
+        sb.AppendLine("Tanggal,NoBukti,KodeAkun,NamaAkun,Debit,Kredit,Keterangan");
+        foreach (var line in File.ReadLines(source).Skip(1))
+        {
+            var fields = ParseCsvLine(line);
+            if (fields.Count < 6) continue;
+            var (code, name) = AccountCode(fields[2]);
+            sb.AppendLine(string.Join(",", new[]
+            {
+                Escape(fields[0]), Escape(fields[1]), Escape(code), Escape(name),
+                fields[3], fields[4], Escape(fields[5])
+            }));
+        }
+        File.WriteAllText(target, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        return target;
+    }
+
+    private static (string Code, string Name) AccountCode(string account) => account switch
+    {
+        "Kas" => ("1-1100", "Kas"),
+        "Bank QRIS" => ("1-1210", "Bank QRIS"),
+        "Bank Transfer" => ("1-1220", "Bank Transfer"),
+        "Piutang Kasbon" => ("1-1300", "Piutang Kasbon"),
+        "Gift Card" => ("2-1500", "Gift Card"),
+        "Diskon Penjualan" => ("4-1100", "Diskon Penjualan"),
+        "Harga Pokok Penjualan" => ("5-1000", "Harga Pokok Penjualan"),
+        "Persediaan" => ("1-1400", "Persediaan"),
+        "Penjualan" => ("4-1000", "Penjualan"),
+        "Retur Penjualan" => ("4-1200", "Retur Penjualan"),
+        "Pembelian/Persediaan" => ("1-1410", "Pembelian/Persediaan"),
+        "Utang Pemasok" => ("2-1100", "Utang Pemasok"),
+        _ when account.StartsWith("Biaya - ", StringComparison.Ordinal) => ("6-1000", account),
+        _ => ("9-9999", account)
+    };
+
+    private static List<string> ParseCsvLine(string line)
+    {
+        var fields = new List<string>();
+        var current = new StringBuilder();
+        var quoted = false;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (quoted)
+            {
+                if (ch == '"' && i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+                else if (ch == '"') quoted = false;
+                else current.Append(ch);
+            }
+            else if (ch == '"') quoted = true;
+            else if (ch == ',') { fields.Add(current.ToString()); current.Clear(); }
+            else current.Append(ch);
+        }
+        fields.Add(current.ToString());
+        return fields;
+    }
+
     private static string WriteCsv(string path, string[] headers, SqliteConnection conn, string sql,
         string fromIso, string toIso)
     {

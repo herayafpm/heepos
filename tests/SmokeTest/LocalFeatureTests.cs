@@ -270,6 +270,9 @@ internal static partial class Program
             }
             Check("Jurnal umum CSV seimbang (debit = kredit)", File.Exists(journalPath) && debitTotal > 0 && debitTotal == creditTotal,
                 $"debit={debitTotal} kredit={creditTotal}");
+            var codedJournal = new LocalDataExchangeService().ExportCodedJournalCsv(Path.Combine(dataDir, "jurnal"), DateTime.Today, DateTime.Today);
+            Check("Jurnal format import akuntansi berkode akun tersedia", File.Exists(codedJournal) &&
+                File.ReadLines(codedJournal).First().Contains("KodeAkun") && File.ReadLines(codedJournal).Any(l => l.Contains("4-1000")));
 
             settings.SetMany([("sync.mode", "terminal")]);
             var outMember = new Member { Name = "Member Outbox " + unique };
@@ -285,10 +288,15 @@ internal static partial class Program
                 Items = [new PurchaseOrderItem { ProductId = outletProduct.Id, Barcode = outletProduct.Barcode, Name = outletProduct.Name, Qty = 1, UnitCost = 4_000, UnitName = outletProduct.Unit, UnitFactor = 1 }]
             };
             new PurchaseOrderRepository().Save(outPo);
+            var supplierFinance = new SupplierFinanceRepository();
+            supplierFinance.AddOpeningInvoice(outSupplier.Id, "INV-OUT-" + unique, DateTime.Today, DateTime.Today, 100_000, "Uji outbox faktur");
+            var invoice = supplierFinance.GetInvoices().First(i => i.SupplierId == outSupplier.Id && i.SupplierReference == "INV-OUT-" + unique);
+            supplierFinance.Pay(invoice.Id, 40_000, "Transfer", "TRF-OUT-" + unique);
             var outPending = new SyncRepository().GetPendingOutbox(1000);
-            Check("Outbox terminal memuat member, voucher, gift card, dan PO",
+            Check("Outbox terminal memuat member, voucher, gift card, PO, faktur, dan pembayaran pemasok",
                 outPending.Any(p => p.Entity == "member") && outPending.Any(p => p.Entity == "voucher") &&
-                outPending.Any(p => p.Entity == "gift_card") && outPending.Any(p => p.Entity == "purchase_order"));
+                outPending.Any(p => p.Entity == "gift_card") && outPending.Any(p => p.Entity == "purchase_order") &&
+                outPending.Any(p => p.Entity == "supplier_invoice") && outPending.Any(p => p.Entity == "supplier_payment"));
         }
         finally
         {

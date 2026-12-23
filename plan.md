@@ -1,6 +1,14 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 23 Desember 2026. Versi 1.7.0 dan 1.8.0 sudah diterbitkan ([catatan rilis 1.7.0](docs/RELEASE-1.7.0.md), [catatan rilis 1.8.0](docs/RELEASE-1.8.0.md)); versi 1.9.0 / skema 20 dalam pengembangan di branch `feature/1.9.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 23 Desember 2026. Versi 1.7.0, 1.8.0, dan 1.9.0 sudah diterbitkan ([catatan rilis 1.7.0](docs/RELEASE-1.7.0.md), [1.8.0](docs/RELEASE-1.8.0.md), [1.9.0](docs/RELEASE-1.9.0.md)); versi 1.10.0 / skema 21 dalam pengembangan di branch `feature/1.10.0`. Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Rilis 1.10.0 (faktur pemasok, log konflik, format akuntansi)
+
+- [x] Sinkronisasi faktur dan pembayaran utang pemasok terminal → host (outbox otomatis, idempoten, pembayaran tidak mengubah laci host).
+- [x] Log/riwayat konflik sinkronisasi (`sync_conflicts`) saat perubahan master kalah oleh versi host lebih baru, tampil di halaman Sinkronisasi.
+- [x] Ekspor jurnal format import akuntansi berkode akun (`jurnal_import_akuntansi.csv`).
+- [x] Skema 21, build Release 0 warning, 357 tes xUnit, 671 smoke, dan 165 matriks restore skema 2-21 lulus; dokumentasi diperbarui.
+- [ ] Belum: multi-outlet dengan database fisik terpisah per toko (masih satu database lokal dengan atribusi/laporan); retur/refund pemasok dari terminal; uji lapangan perangkat dan LAN nyata.
 
 ## Rilis 1.9.0 (master sync, TLS, multi-outlet, jurnal)
 

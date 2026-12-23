@@ -18,6 +18,8 @@ public sealed class LanRequest
     public List<LanVoucherDto> Vouchers { get; set; } = new();
     public List<LanGiftCardDto> GiftCards { get; set; } = new();
     public List<LanPurchaseOrderDto> PurchaseOrders { get; set; } = new();
+    public List<LanSupplierInvoiceDto> SupplierInvoices { get; set; } = new();
+    public List<LanSupplierPaymentDto> SupplierPayments { get; set; } = new();
 }
 
 public sealed class LanResponse
@@ -38,6 +40,35 @@ public sealed class LanResponse
     public List<string> AcceptedVoucherUuids { get; set; } = new();
     public List<string> AcceptedGiftCardUuids { get; set; } = new();
     public List<string> AcceptedPurchaseOrderUuids { get; set; } = new();
+    public List<string> AcceptedSupplierInvoiceUuids { get; set; } = new();
+    public List<string> AcceptedSupplierPaymentUuids { get; set; } = new();
+}
+
+public sealed class LanSupplierInvoiceDto
+{
+    public string SyncUuid { get; set; } = "";
+    public string Number { get; set; } = "";
+    public string SupplierName { get; set; } = "";
+    public string SupplierPhone { get; set; } = "";
+    public string SupplierAddress { get; set; } = "";
+    public string PurchaseOrderNumber { get; set; } = "";
+    public string SupplierReference { get; set; } = "";
+    public DateTime InvoiceDate { get; set; }
+    public DateTime DueDate { get; set; }
+    public long Total { get; set; }
+    public string Note { get; set; } = "";
+    public string OutletCode { get; set; } = "";
+}
+
+public sealed class LanSupplierPaymentDto
+{
+    public string SyncUuid { get; set; } = "";
+    public string InvoiceSyncUuid { get; set; } = "";
+    public string InvoiceNumber { get; set; } = "";
+    public long Amount { get; set; }
+    public string Method { get; set; } = "Transfer";
+    public string Reference { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
 }
 
 public sealed class LanChangeDto
