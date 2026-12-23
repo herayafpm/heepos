@@ -303,6 +303,15 @@ internal static partial class Program
             settings.SetMany([("sync.mode", oldOutletMode)]);
             outletRepo.SetCurrent(defaultOutlet.Id);
         }
+        var separateOutlet = outletRepo.Save(new Outlet { Code = "DB" + unique[..5], Name = "Outlet DB " + unique });
+        var separatePath = OutletDatabaseService.CreateOutletDatabase(separateOutlet);
+        var registeredOutlet = outletRepo.GetById(separateOutlet.Id)!;
+        var copiedInOutletDb = 0;
+        using (Db.UseOutletDatabase(separatePath))
+            copiedInOutletDb = new ProductRepository().GetAll(includeInactive: true).Count;
+        Check("Host multi-outlet membuat database outlet terpisah dan menyalin master",
+            File.Exists(separatePath) && registeredOutlet.HasSeparateDatabase && copiedInOutletDb > 0,
+            $"path={registeredOutlet.DbPath} produk={copiedInOutletDb}");
 
         // Halaman fitur lokal dapat dibangun tanpa error.
         Check("Halaman fitur lokal tersedia",

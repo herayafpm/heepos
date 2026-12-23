@@ -241,7 +241,7 @@ internal static class LocalFeaturePages
     {
         var repo = new OutletRepository();
         var d = new TradingDialog("Outlet / Toko", 780, 600) { Owner = Owner };
-        d.Hint("Outlet aktif dipakai untuk menandai penjualan, shift kas, biaya, dan pembelian baru. Data lama otomatis masuk ke outlet pusat.");
+        d.Hint("Outlet aktif dipakai untuk menandai penjualan, shift kas, biaya, dan pembelian baru. Data lama otomatis masuk ke outlet pusat. Pada host multi-outlet, buat database terpisah per outlet agar host melayani banyak toko dengan data masing-masing.");
         var list = d.Field("Daftar outlet", new ListBox { Height = 280, DisplayMemberPath = "Label" });
         void Load()
         {
@@ -276,6 +276,16 @@ internal static class LocalFeaturePages
             if (list.SelectedItem is not Outlet o) throw new InvalidOperationException("Pilih outlet terlebih dahulu.");
             repo.SetCurrent(o.Id);
             Load();
+        });
+        d.Action("Buat Database Terpisah", () =>
+        {
+            if (list.SelectedItem is not Outlet o) throw new InvalidOperationException("Pilih outlet terlebih dahulu.");
+            if (o.IsDefault) throw new InvalidOperationException("Outlet pusat memakai database utama host.");
+            if (o.HasSeparateDatabase) throw new InvalidOperationException("Outlet ini sudah memiliki database terpisah: " + o.DbPath);
+            if (AppMessageBox.Show(d, $"Buat database terpisah untuk outlet {o.Name} ({o.Code})?\nMaster produk, member, pemasok, voucher, dan gift card akan disalin sebagai data awal.", "Database Outlet", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            var path = OutletDatabaseService.CreateOutletDatabase(o);
+            Load();
+            d.Hint("Database outlet dibuat: " + path);
         });
         d.Action("Tutup", () => d.Close());
         Load(); d.ShowDialog();
@@ -642,6 +652,7 @@ internal static class LocalFeaturePages
         var pairCode = new HintBox { Hint = "Kode pasangan host / terminal", MaxLength = 20 };
         var address = new HintBox { Hint = "Contoh: 192.168.1.10:47777", MaxLength = 120 };
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
+        var syncOutletCode = new HintBox { Hint = "Contoh: PUSAT atau CABANG2 (kosong = outlet aktif perangkat)", MaxLength = 20 };
         var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
         var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)" };
         var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
@@ -660,6 +671,7 @@ internal static class LocalFeaturePages
             dashboardPort.Text = settings.DashboardPort.ToString();
             syncTls.IsChecked = settings.SyncTls;
             dashboardTls.IsChecked = settings.DashboardTls;
+            syncOutletCode.Text = settings.SyncOutletCode;
             status.Text = string.IsNullOrWhiteSpace(settings.SyncLastStatus) ? "Belum ada sinkronisasi." : "Status: " + settings.SyncLastStatus;
             UpdateHostInfo();
         }
@@ -695,6 +707,7 @@ internal static class LocalFeaturePages
         page.Field("Port host LAN", port);
         page.Field("Kode pasangan", pairCode);
         page.Field("Alamat host (khusus terminal)", address);
+        page.Field("Kode outlet di host (khusus terminal; kosong = outlet aktif perangkat)", syncOutletCode);
         page.Body.Children.Add(auto);
         page.Body.Children.Add(syncTls);
         page.Field("Port dasbor web pemilik", dashboardPort);
@@ -719,7 +732,7 @@ internal static class LocalFeaturePages
             settings.SetMany([
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
-                ("sync.tls", syncTls.IsChecked == true),
+                ("sync.tls", syncTls.IsChecked == true), ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
                 ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp),
                 ("dashboard.tls", dashboardTls.IsChecked == true)
             ], "Pengaturan sinkronisasi LAN diperbarui");
@@ -775,8 +788,26 @@ internal static class LocalFeaturePages
 
     private static void ShowSyncConflicts()
     {
-        var rows = new SyncRepository().GetConflicts(300);
-        var body = string.Join("\n", rows.Select(r => r.Label).DefaultIfEmpty("Belum ada konflik sinkronisasi tercatat."));
-        new TextReportWindow("Riwayat Konflik Sinkronisasi", body, () => { }) { Owner = Owner }.ShowDialog();
+        var repo = new SyncRepository();
+        var d = new TradingDialog("Antrean Konflik Sinkronisasi", 920, 620) { Owner = Owner };
+        d.Hint("Konflik terjadi bila perubahan master dari terminal lebih lama daripada data host. Pilih konflik lalu terapkan data terminal secara paksa atau pertahankan data host. Konflik yang selesai hilang dari daftar.");
+        var list = d.Field("Konflik belum selesai", new ListBox { Height = 360, DisplayMemberPath = "Label" });
+        void Load() => list.ItemsSource = repo.GetConflicts(300);
+        d.Action("Terapkan Data Terminal", () =>
+        {
+            if (list.SelectedItem is not SyncConflict c) throw new InvalidOperationException("Pilih konflik terlebih dahulu.");
+            if (AppMessageBox.Show(d, $"Terapkan paksa data terminal untuk {c.Entity} {c.EntityUuid}?\nData host saat ini akan ditimpa.", "Terapkan Data Terminal", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            LanSyncService.AcceptConflictPayload(c);
+            Load();
+        });
+        d.Action("Pertahankan Data Host", () =>
+        {
+            if (list.SelectedItem is not SyncConflict c) throw new InvalidOperationException("Pilih konflik terlebih dahulu.");
+            repo.DismissConflict(c.Id);
+            Load();
+        });
+        d.Action("Muat Ulang", Load);
+        d.Action("Tutup", () => d.Close());
+        Load(); d.ShowDialog();
     }
 }

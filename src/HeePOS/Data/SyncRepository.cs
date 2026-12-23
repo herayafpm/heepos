@@ -229,25 +229,35 @@ public sealed class SyncRepository
     }
 
     public static void RecordConflict(SqliteConnection conn, SqliteTransaction? tx, string entity,
-        string entityUuid, string deviceId, string resolution, string detail)
+        string entityUuid, string deviceId, string resolution, string detail, string payload = "")
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO sync_conflicts(entity,entity_uuid,device_id,resolution,detail,created_at)
-            VALUES($e,$u,$d,$r,$x,$now)
+            INSERT INTO sync_conflicts(entity,entity_uuid,device_id,resolution,detail,payload,created_at)
+            VALUES($e,$u,$d,$r,$x,$p,$now)
             """;
         cmd.AddParam("$e", entity); cmd.AddParam("$u", entityUuid);
         cmd.AddParam("$d", deviceId ?? ""); cmd.AddParam("$r", resolution);
-        cmd.AddParam("$x", detail ?? ""); cmd.AddParam("$now", Db.Iso(DateTime.Now));
+        cmd.AddParam("$x", detail ?? ""); cmd.AddParam("$p", payload ?? ""); cmd.AddParam("$now", Db.Iso(DateTime.Now));
         cmd.ExecuteNonQuery();
     }
 
-    public List<SyncConflict> GetConflicts(int limit = 200)
+    public static void MarkConflictResolved(SqliteConnection conn, SqliteTransaction? tx, long id, string resolution)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE sync_conflicts SET resolved_at=$now, resolution=$r WHERE id=$id";
+        cmd.AddParam("$now", Db.Iso(DateTime.Now)); cmd.AddParam("$r", resolution); cmd.AddParam("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<SyncConflict> GetConflicts(int limit = 200, bool includeResolved = false)
     {
         using var conn = Db.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id,entity,entity_uuid,device_id,resolution,detail,created_at FROM sync_conflicts ORDER BY id DESC LIMIT $limit";
+        cmd.CommandText = "SELECT id,entity,entity_uuid,device_id,resolution,detail,payload,resolved_at,created_at FROM sync_conflicts" +
+                          (includeResolved ? "" : " WHERE resolved_at=''") + " ORDER BY id DESC LIMIT $limit";
         cmd.AddParam("$limit", Math.Clamp(limit, 1, 1000));
         using var reader = cmd.ExecuteReader();
         var list = new List<SyncConflict>();
@@ -257,10 +267,20 @@ public sealed class SyncRepository
             {
                 Id = reader.GetInt64(0), Entity = reader.GetString(1), EntityUuid = reader.GetString(2),
                 DeviceId = reader.GetString(3), Resolution = reader.GetString(4), Detail = reader.GetString(5),
-                CreatedAt = Db.ParseDate(reader.GetString(6))
+                Payload = reader.GetString(6),
+                ResolvedAt = string.IsNullOrWhiteSpace(reader.GetString(7)) ? null : Db.ParseDate(reader.GetString(7)),
+                CreatedAt = Db.ParseDate(reader.GetString(8))
             });
         }
         return list;
+    }
+
+    public void DismissConflict(long id)
+    {
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        MarkConflictResolved(conn, tx, id, "manual_host_kept");
+        tx.Commit();
     }
 
     public List<SyncDevice> GetDevices()

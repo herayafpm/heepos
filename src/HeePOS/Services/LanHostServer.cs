@@ -158,6 +158,7 @@ public sealed class LanHostServer : IDisposable
     private LanResponse Process(LanRequest request)
     {
         var response = new LanResponse { HostDeviceId = _hostDeviceId, HostName = _hostName };
+        IDisposable? outletScope = null;
         try
         {
             if (request.Type == "ping")
@@ -176,6 +177,8 @@ public sealed class LanHostServer : IDisposable
                 response.Error = "Identitas perangkat terminal kosong.";
                 return response;
             }
+            var outletDatabasePath = OutletDatabaseService.ResolveDatabasePath(request.OutletCode);
+            if (outletDatabasePath is not null) outletScope = Db.UseOutletDatabase(outletDatabasePath);
             if (!Authorize(request, response)) return response;
 
             var errors = new List<string>();
@@ -189,6 +192,8 @@ public sealed class LanHostServer : IDisposable
             var acceptedPurchaseOrders = new List<string>();
             var acceptedSupplierInvoices = new List<string>();
             var acceptedSupplierPayments = new List<string>();
+            var acceptedSupplierReturns = new List<string>();
+            var acceptedSupplierRefunds = new List<string>();
             foreach (var shift in request.Shifts)
             {
                 try
@@ -304,6 +309,38 @@ public sealed class LanHostServer : IDisposable
                     errors.Add($"Pembayaran pemasok {payment.InvoiceNumber}: {ex.Message}");
                 }
             }
+            foreach (var ret in request.SupplierReturns)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteSupplierReturn(conn, tx, ret);
+                    tx.Commit();
+                    acceptedSupplierReturns.Add(ret.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Retur pemasok {ret.Number} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Retur pemasok {ret.Number}: {ex.Message}");
+                }
+            }
+            foreach (var refund in request.SupplierRefunds)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteSupplierRefund(conn, tx, refund);
+                    tx.Commit();
+                    acceptedSupplierRefunds.Add(refund.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Refund pemasok {refund.InvoiceNumber} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Refund pemasok {refund.InvoiceNumber}: {ex.Message}");
+                }
+            }
             foreach (var transfer in request.Transfers)
             {
                 try
@@ -363,6 +400,8 @@ public sealed class LanHostServer : IDisposable
             response.AcceptedPurchaseOrderUuids = acceptedPurchaseOrders;
             response.AcceptedSupplierInvoiceUuids = acceptedSupplierInvoices;
             response.AcceptedSupplierPaymentUuids = acceptedSupplierPayments;
+            response.AcceptedSupplierReturnUuids = acceptedSupplierReturns;
+            response.AcceptedSupplierRefundUuids = acceptedSupplierRefunds;
             if (errors.Count > 0) response.Error = string.Join(" | ", errors);
             response.Catalog = LanSyncService.BuildCatalog();
             using (var conn = Db.Open())
@@ -385,6 +424,10 @@ public sealed class LanHostServer : IDisposable
             response.Ok = false;
             response.Error = ex.Message;
             return response;
+        }
+        finally
+        {
+            outletScope?.Dispose();
         }
     }
 

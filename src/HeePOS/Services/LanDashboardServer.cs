@@ -22,7 +22,6 @@ public sealed class LanDashboardServer : IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private string _pairCode = "";
-    private string _storeName = "";
     private bool _useTls;
     private X509Certificate2? _certificate;
 
@@ -37,7 +36,6 @@ public sealed class LanDashboardServer : IDisposable
         var listenPort = port ?? settings.DashboardPort;
         _pairCode = settings.SyncPairCode.Trim();
         if (_pairCode.Length < 4) throw new InvalidOperationException("Kode pasangan host minimal 4 karakter sebelum dasbor web diaktifkan.");
-        _storeName = settings.StoreName;
         _useTls = settings.DashboardTls;
         _certificate = _useTls ? LanCertificate.GetOrCreate() : null;
         try
@@ -167,9 +165,27 @@ public sealed class LanDashboardServer : IDisposable
         if (!parameters.TryGetValue("code", out var code) || !FixedTimeEquals(code, _pairCode))
             return ("401 Unauthorized", "text/html; charset=utf-8",
                 "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Akses ditolak</h2><p>Kode pasangan dasbor tidak sesuai.</p></body>");
-        if (path == "/api/summary")
-            return ("200 OK", "application/json; charset=utf-8", BuildJson());
-        return ("200 OK", "text/html; charset=utf-8", BuildHtml());
+        IDisposable? outletScope = null;
+        try
+        {
+            if (parameters.TryGetValue("outlet", out var outletCode) && !string.IsNullOrWhiteSpace(outletCode))
+            {
+                var outletDb = OutletDatabaseService.ResolveDatabasePath(outletCode);
+                if (outletDb is not null) outletScope = Db.UseOutletDatabase(outletDb);
+            }
+            if (path == "/api/summary")
+                return ("200 OK", "application/json; charset=utf-8", BuildJson());
+            return ("200 OK", "text/html; charset=utf-8", BuildHtml());
+        }
+        catch (Exception ex)
+        {
+            return ("404 Not Found", "text/html; charset=utf-8",
+                $"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"font-family:sans-serif;padding:24px\"><h2>Outlet tidak ditemukan</h2><p>{WebUtility.HtmlEncode(ex.Message)}</p></body>");
+        }
+        finally
+        {
+            outletScope?.Dispose();
+        }
     }
 
     private string BuildHtml()
@@ -177,6 +193,7 @@ public sealed class LanDashboardServer : IDisposable
         var today = DateTime.Today;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction(deferred: true);
+        var storeName = ScalarString(conn, tx, "SELECT COALESCE((SELECT value FROM settings WHERE key='store.name'),'Toko')");
         var summary = ReportRepository.ReadSummary(conn, tx, today, today);
         var low = Scalar(conn, tx, "SELECT COUNT(*) FROM products WHERE is_active=1 AND is_stockless=0 AND stock<=min_stock");
         var expiring = Scalar(conn, tx, $"""
@@ -187,9 +204,9 @@ public sealed class LanDashboardServer : IDisposable
         var html = new StringBuilder();
         html.Append("<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">");
         html.Append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"30\">");
-        html.Append($"<title>HeePOS - {WebUtility.HtmlEncode(_storeName)}</title>");
+        html.Append($"<title>HeePOS - {WebUtility.HtmlEncode(storeName)}</title>");
         html.Append("<style>body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f5f4fb;color:#1f2937}main{max-width:760px;margin:0 auto;padding:16px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px;margin:12px 0}.big{font-size:26px;font-weight:700;color:#7c3aed}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid #eee;text-align:left}</style></head><body><main>");
-        html.Append($"<h1 style=\"font-size:20px;margin:8px 0\">{WebUtility.HtmlEncode(_storeName)}</h1>");
+        html.Append($"<h1 style=\"font-size:20px;margin:8px 0\">{WebUtility.HtmlEncode(storeName)}</h1>");
         html.Append($"<div style=\"color:#6b7280;font-size:12px\">Dasbor pemilik LAN - {DateTime.Now:dd/MM/yyyy HH:mm:ss}</div>");
         html.Append("<div class=\"card\"><div style=\"color:#6b7280;font-size:12px\">Penjualan hari ini</div>");
         html.Append($"<div class=\"big\">{Money.Format(summary.NetSales)}</div>");
@@ -247,16 +264,25 @@ public sealed class LanDashboardServer : IDisposable
         var today = DateTime.Today;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction(deferred: true);
+        var storeName = ScalarString(conn, tx, "SELECT COALESCE((SELECT value FROM settings WHERE key='store.name'),'Toko')");
         var summary = ReportRepository.ReadSummary(conn, tx, today, today);
         var low = Scalar(conn, tx, "SELECT COUNT(*) FROM products WHERE is_active=1 AND is_stockless=0 AND stock<=min_stock");
         tx.Commit();
         return System.Text.Json.JsonSerializer.Serialize(new
         {
-            store = _storeName,
+            store = storeName,
             generated_at = DateTime.Now,
             today = new { transactions = summary.Transactions, net_sales = summary.NetSales, profit = summary.Profit, discounts = summary.Discounts },
             low_stock = low
         });
+    }
+
+    private static string ScalarString(Microsoft.Data.Sqlite.SqliteConnection conn, Microsoft.Data.Sqlite.SqliteTransaction tx, string sql)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        return cmd.ExecuteScalar()?.ToString() ?? "";
     }
 
     private static long Scalar(Microsoft.Data.Sqlite.SqliteConnection conn, Microsoft.Data.Sqlite.SqliteTransaction tx, string sql)

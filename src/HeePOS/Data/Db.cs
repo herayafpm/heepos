@@ -79,8 +79,27 @@ public static partial class Db
 {
     private static string _connectionString = "";
     private static string? _databaseKeySql;
+    private static readonly AsyncLocal<string?> _outletDatabasePath = new();
 
-    public const int CurrentSchemaVersion = 21;
+    private sealed class DatabaseScope : IDisposable
+    {
+        private readonly string? _previous;
+        private bool _disposed;
+        public DatabaseScope(string? path) { _previous = _outletDatabasePath.Value; _outletDatabasePath.Value = path; }
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _outletDatabasePath.Value = _previous;
+        }
+    }
+
+    /// <summary>Mengarahkan Db.Open() pada thread/async ini ke database outlet tertentu (host multi-outlet).</summary>
+    public static IDisposable UseOutletDatabase(string? path) => new DatabaseScope(path);
+
+    public static string? CurrentDatabasePath => _outletDatabasePath.Value ?? AppPaths.DatabasePath;
+
+    public const int CurrentSchemaVersion = 22;
 
     public static string? DatabaseKeySql => _databaseKeySql;
 
@@ -319,7 +338,7 @@ public static partial class Db
 
     // Tambahkan SQL migrasi baru di akhir array ini dan naikkan CurrentSchemaVersion.
     // Index 0 = migrasi ke versi 1, index 1 = migrasi ke versi 2, dan seterusnya.
-    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12, Migration13, Migration14, Migration15, Migration16, Migration17, Migration18, Migration19, Migration20, Migration21 };
+    private static readonly string[] Migrations = { Schema, Migration2, Migration3, Migration4, Migration5, Migration6, Migration7, Migration8, Migration9, Migration10, Migration11, Migration12, Migration13, Migration14, Migration15, Migration16, Migration17, Migration18, Migration19, Migration20, Migration21, Migration22 };
 
     // Diekspos untuk harness pengujian agar dapat membangun database skema lama dari nol.
     internal static IReadOnlyList<string> MigrationScripts => Migrations;
@@ -438,6 +457,46 @@ public static partial class Db
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Menyiapkan database outlet terpisah (enkripsi kunci utama, migrasi skema, backup pra-migrasi).
+    /// Dipakai host multi-outlet; tidak mengubah database utama proses.
+    /// </summary>
+    public static void InitializeDatabaseFile(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path database outlet kosong.", nameof(path));
+        if (string.IsNullOrWhiteSpace(_databaseKeySql))
+            throw new InvalidOperationException("Database utama belum diinisialisasi.");
+        var full = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(full);
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+        var existed = File.Exists(full);
+        if (existed && IsPlaintextSqliteFile(full))
+            EncryptDatabaseFile(full, _databaseKeySql, createBackup: false);
+        using var conn = new SqliteConnection(BuildConnectionString(full));
+        conn.Open();
+        try
+        {
+            ApplyKey(conn, _databaseKeySql);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL; PRAGMA synchronous={SynchronousMode};";
+            cmd.ExecuteNonQuery();
+            var version = GetUserVersion(conn);
+            if (version > CurrentSchemaVersion)
+                throw new InvalidOperationException(
+                    $"Database outlet dibuat oleh versi aplikasi yang lebih baru (skema {version}).");
+            if (existed && version < CurrentSchemaVersion)
+                BackupBeforeMigration(conn);
+            ApplyMigrations(conn, version);
+            using var category = conn.CreateCommand();
+            category.CommandText = """
+                INSERT OR IGNORE INTO categories(name)
+                SELECT DISTINCT TRIM(category) FROM products WHERE TRIM(category) <> '';
+                """;
+            category.ExecuteNonQuery();
+        }
+        finally { conn.Dispose(); }
+    }
+
     public static int GetSchemaVersion()
     {
         using var conn = Open();
@@ -521,6 +580,22 @@ public static partial class Db
         if (DatabaseAccess.RestartRequired)
             throw new InvalidOperationException("Data telah dipulihkan. Tutup dan buka kembali aplikasi.");
         var access = DatabaseAccess.Acquire(exclusive: false);
+        var scopedPath = _outletDatabasePath.Value;
+        if (scopedPath is not null)
+        {
+            var scopedConnection = new SqliteConnection(BuildConnectionString(scopedPath));
+            scopedConnection.StateChange += (_, e) => { if (e.CurrentState == System.Data.ConnectionState.Closed) access.Dispose(); };
+            try
+            {
+                scopedConnection.Open();
+                ApplyKey(scopedConnection, _databaseKeySql);
+                using var scopedCmd = scopedConnection.CreateCommand();
+                scopedCmd.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous={SynchronousMode};";
+                scopedCmd.ExecuteNonQuery();
+                return scopedConnection;
+            }
+            catch { scopedConnection.Dispose(); access.Dispose(); throw; }
+        }
         if (string.IsNullOrEmpty(_connectionString))
             _connectionString = BuildConnectionString(AppPaths.DatabasePath);
 

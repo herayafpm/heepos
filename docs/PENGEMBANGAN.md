@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.10.0**, skema data **21**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.11.0**, skema data **22**.
 
 ## Menyiapkan
 
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.10.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.11.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -85,7 +85,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.10.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.11.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -126,14 +126,21 @@ Restore senyap:
 - `LocalDataExchangeService.ExportCodedJournalCsv` menulis `jurnal_import_akuntansi.csv` dengan kolom KodeAkun untuk impor ke software pembukuan lain.
 - Batasan yang masih tersisa: multi-outlet tetap berbagi satu database lokal (belum database fisik terpisah per toko).
 
+## Host multi-outlet, retur pemasok, resolusi konflik 1.11.0 (skema 22)
+
+- Migrasi 22 menambah `outlets.db_path`, `sync_conflicts.payload`/`resolved_at`, dan `sync_uuid` pada `supplier_returns`/`supplier_refund_receipts`.
+- `OutletDatabaseService` membuat database SQLCipher outlet terpisah di `outlets/<KODE>/pos.db` (salin master produk/satuan/batch/member/pemasok/voucher/gift card/aturan harga + pengaturan operasional, identitas toko dari outlet), dan `Db.UseOutletDatabase` mengarahkan `Db.Open()` per thread/async ke database tersebut. `LanHostServer` merutekan request `sync` berdasarkan `request.OutletCode`; pairing/token tersimpan per database outlet. `LanDashboardServer` menerima query `?outlet=<KODE>`.
+- `SupplierFinanceRepository` memasukkan retur dan refund pemasok ke outbox terminal; host menerapkannya idempoten.
+- Konflik master menyimpan payload kiriman terminal. Halaman Sinkronisasi → **Riwayat Konflik Sinkronisasi** dapat **Terapkan Data Terminal** (paksa diterapkan dengan timestamp baru) atau **Pertahankan Data Host**, lalu menandai konflik selesai.
+
 ## Paket pembaruan
 
 Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.10.0",
-  "file": "HeePOS-Setup-1.10.0.exe",
+  "version": "1.11.0",
+  "file": "HeePOS-Setup-1.11.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }

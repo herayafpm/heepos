@@ -8,6 +8,7 @@ public sealed class LanRequest
     public string RequestId { get; set; } = Guid.NewGuid().ToString("N");
     public string DeviceId { get; set; } = "";
     public string DeviceName { get; set; } = "";
+    public string OutletCode { get; set; } = "";
     public string Token { get; set; } = "";
     public long SinceSeq { get; set; }
     public List<LanSaleDto> Sales { get; set; } = new();
@@ -20,6 +21,8 @@ public sealed class LanRequest
     public List<LanPurchaseOrderDto> PurchaseOrders { get; set; } = new();
     public List<LanSupplierInvoiceDto> SupplierInvoices { get; set; } = new();
     public List<LanSupplierPaymentDto> SupplierPayments { get; set; } = new();
+    public List<LanSupplierReturnDto> SupplierReturns { get; set; } = new();
+    public List<LanSupplierRefundDto> SupplierRefunds { get; set; } = new();
 }
 
 public sealed class LanResponse
@@ -42,6 +45,32 @@ public sealed class LanResponse
     public List<string> AcceptedPurchaseOrderUuids { get; set; } = new();
     public List<string> AcceptedSupplierInvoiceUuids { get; set; } = new();
     public List<string> AcceptedSupplierPaymentUuids { get; set; } = new();
+    public List<string> AcceptedSupplierReturnUuids { get; set; } = new();
+    public List<string> AcceptedSupplierRefundUuids { get; set; } = new();
+}
+
+public sealed class LanSupplierReturnDto
+{
+    public string SyncUuid { get; set; } = "";
+    public string Number { get; set; } = "";
+    public string InvoiceSyncUuid { get; set; } = "";
+    public string InvoiceNumber { get; set; } = "";
+    public long Total { get; set; }
+    public long RefundAmount { get; set; }
+    public string RefundMethod { get; set; } = "";
+    public string Note { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+}
+
+public sealed class LanSupplierRefundDto
+{
+    public string SyncUuid { get; set; } = "";
+    public string InvoiceSyncUuid { get; set; } = "";
+    public string InvoiceNumber { get; set; } = "";
+    public long Amount { get; set; }
+    public string Method { get; set; } = "Transfer";
+    public string Reference { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
 }
 
 public sealed class LanSupplierInvoiceDto

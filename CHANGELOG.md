@@ -1,5 +1,12 @@
 # Riwayat Perubahan
 
+## [1.11.0] - 23 Desember 2026
+
+- Host multi-outlet satu PC: outlet tambahan dapat memiliki database SQLCipher terpisah (`outlets.db_path`, folder `outlets/<KODE>/pos.db`) berisi salinan master awal; host merutekan permintaan terminal berdasarkan `OutletCode` ke database outlet masing-masing (termasuk pairing/token per outlet), dan dasbor web mendukung `?outlet=<KODE>`. Terminal dapat mengatur kode outlet host di halaman Sinkronisasi.
+- Sinkronisasi retur pemasok (`supplier_returns`) dan refund pemasok (`supplier_refund_receipts`) dari terminal → host secara idempoten, melengkapi faktur dan pembayaran pemasok.
+- Antrean resolusi konflik manual: `sync_conflicts` menyimpan payload kiriman terminal; halaman Sinkronisasi dapat menerapkan paksa data terminal atau mempertahankan data host, lalu menandai konflik selesai.
+- Skema database 22, tes xUnit/smoke baru, dokumentasi diperbarui.
+
 ## [1.10.0] - 23 Desember 2026
 
 - Sinkronisasi faktur dan pembayaran utang pemasok dari terminal → host (outbox otomatis dari `SupplierFinanceRepository`, penerapan idempoten berdasarkan `sync_uuid`; pembayaran tercatat pada faktur host tanpa mengubah laci host).

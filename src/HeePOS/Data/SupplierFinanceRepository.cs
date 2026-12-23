@@ -158,12 +158,15 @@ public sealed class SupplierFinanceRepository
         long? shift=refund>0 ? CashMovement(conn,tx,refundMethod,refund,"Refund pemasok · "+number) : null;
         using var cmd=conn.CreateCommand(); cmd.Transaction=tx;
         cmd.CommandText="""
-            INSERT INTO supplier_returns(number,invoice_id,total,refund_amount,refund_method,note,created_at,shift_id)
-            VALUES($number,$invoice,$total,$refund,$method,$note,$now,$shift) RETURNING id
+            INSERT INTO supplier_returns(number,invoice_id,total,refund_amount,refund_method,note,created_at,shift_id,sync_uuid)
+            VALUES($number,$invoice,$total,$refund,$method,$note,$now,$shift,$uuid) RETURNING id
             """;
+        var returnUuid = SyncIds.NewUuid();
         cmd.AddParam("$number",number); cmd.AddParam("$invoice",invoiceId); cmd.AddParam("$total",total); cmd.AddParam("$refund",refund);
         cmd.AddParam("$method",refund>0?refundMethod:""); cmd.AddParam("$note",returnNote); cmd.AddParam("$now",now); cmd.AddParam("$shift",shift);
+        cmd.AddParam("$uuid", returnUuid);
         var returnId=Convert.ToInt64(cmd.ExecuteScalar());
+        SyncRepository.EnqueueOutbox(conn, tx, "supplier_return", returnUuid, returnId.ToString());
         foreach(var item in selected)
         {
             var baseQty=item.Qty;
@@ -202,9 +205,12 @@ public sealed class SupplierFinanceRepository
         if(amount>invoice.PendingRefund) throw new InvalidOperationException("Nominal melebihi refund yang belum diterima. Muat ulang tagihan.");
         var shift=CashMovement(c,tx,method,amount,"Refund pemasok · "+invoice.Number);
         using var q=c.CreateCommand(); q.Transaction=tx;
-        q.CommandText="INSERT INTO supplier_refund_receipts(invoice_id,amount,method,reference,created_at,shift_id) VALUES($id,$a,$m,$r,$now,$s)";
+        q.CommandText="INSERT INTO supplier_refund_receipts(invoice_id,amount,method,reference,created_at,shift_id,sync_uuid) VALUES($id,$a,$m,$r,$now,$s,$uuid) RETURNING id";
+        var refundUuid = SyncIds.NewUuid();
         q.AddParam("$id",invoiceId); q.AddParam("$a",amount); q.AddParam("$m",method); q.AddParam("$r",reference.Trim());
-        q.AddParam("$now",Db.Iso(DateTime.Now)); q.AddParam("$s",shift); q.ExecuteNonQuery();
+        q.AddParam("$now",Db.Iso(DateTime.Now)); q.AddParam("$s",shift); q.AddParam("$uuid", refundUuid);
+        var refundId = Convert.ToInt64(q.ExecuteScalar());
+        SyncRepository.EnqueueOutbox(c, tx, "supplier_refund", refundUuid, refundId.ToString());
         AuditLog.Write(c,tx,"supplier.refund.receive",$"{invoice.Number} · {amount:N0} · {method}"); tx.Commit();
         AppLog.Info("supplier", $"refund invoice={invoice.Number} amount={amount} method={method}");
     }
