@@ -158,6 +158,10 @@ public sealed partial class CashierViewModel : ObservableObject, IRefreshable
 
     public long Subtotal { get; private set; }
     public long ItemDiscountTotal { get; private set; }
+    public int ItemCount => Items.Count;
+    public long TotalQuantity => Items.Sum(i => i.Qty);
+    public long TotalDiscount => ItemDiscountTotal + TransactionDiscount + MemberDiscount + TierDiscount + PromoDiscount + VoucherDiscount;
+    public bool HasDiscount => TotalDiscount > 0;
     public long TransactionDiscount
     {
         get => _transactionDiscount;

@@ -12,6 +12,7 @@
 
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <infra:InverseBoolConverter x:Key="InverseBool" />
+            <infra:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
             <infra:RupiahConverter x:Key="Rupiah" />
             <infra:RupiahPlainConverter x:Key="RupiahPlain" />
             <infra:NullToVisibilityConverter x:Key="NullToVisibility" />

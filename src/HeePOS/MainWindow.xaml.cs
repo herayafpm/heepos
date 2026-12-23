@@ -13,6 +13,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _idleTimer;
     private bool _shown;
     private bool _lockInProgress;
+    private ViewModels.MainViewModel? _subscribedVm;
+    private bool _cashierWindowMode;
+    private WindowStyle _savedWindowStyle = WindowStyle.SingleBorderWindow;
+    private WindowState _savedWindowState = WindowState.Maximized;
+    private ResizeMode _savedResizeMode = ResizeMode.CanResize;
 
     static MainWindow()
     {
@@ -36,7 +41,64 @@ public partial class MainWindow : Window
         _idleTimer.Tick += OnIdleTick;
         Loaded += OnLoaded;
         Closing += OnClosing;
-        Closed += (_, _) => _idleTimer.Stop();
+        DataContextChanged += (_, _) => AttachViewModel();
+        Closed += (_, _) =>
+        {
+            _idleTimer.Stop();
+            if (_subscribedVm is not null) _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
+        };
+        AttachViewModel();
+    }
+
+    private void AttachViewModel()
+    {
+        if (_subscribedVm is not null) _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribedVm = DataContext as ViewModels.MainViewModel;
+        if (_subscribedVm is not null) _subscribedVm.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateCashierLayout();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ViewModels.MainViewModel.IsCashierActive) or nameof(ViewModels.MainViewModel.IsSidebarVisible))
+            UpdateCashierLayout();
+    }
+
+    private void UpdateCashierLayout()
+    {
+        var vm = DataContext as ViewModels.MainViewModel;
+        if (vm is null) return;
+        if (vm.IsCashierActive && !_cashierWindowMode)
+        {
+            _savedWindowStyle = WindowStyle;
+            _savedWindowState = WindowState;
+            _savedResizeMode = ResizeMode;
+            // Kembali ke Normal dulu agar perubahan WindowStyle tidak merusak status maximized.
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+            _cashierWindowMode = true;
+        }
+        else if (!vm.IsCashierActive && _cashierWindowMode)
+        {
+            var state = _savedWindowState;
+            WindowState = WindowState.Normal;
+            WindowStyle = _savedWindowStyle;
+            ResizeMode = _savedResizeMode;
+            WindowState = state;
+            _cashierWindowMode = false;
+        }
+        if (SidebarColumn is not null)
+            SidebarColumn.Width = vm.IsSidebarVisible ? new GridLength(ActualWidth < 1100 ? 170 : 210) : new GridLength(0);
+        UpdateWorkspaceDimensions();
+    }
+
+    private void UpdateWorkspaceDimensions()
+    {
+        if (WorkspaceScroll is null || WorkspaceContent is null) return;
+        WorkspaceContent.Width = Math.Max(960, WorkspaceScroll.ActualWidth - 20);
+        WorkspaceContent.Height = Math.Max(560, WorkspaceScroll.ActualHeight - 20);
     }
 
     /// <summary>Masuk (atau membuat akun pemilik pertama) sebelum jendela utama ditampilkan.</summary>
@@ -102,9 +164,11 @@ public partial class MainWindow : Window
     {
         // Keep star-sized grids bounded so their rows and virtualized lists still scroll.
         // At small sizes the outer viewport exposes the complete workspace.
-        SidebarColumn.Width = new GridLength(ActualWidth < 1100 ? 170 : 210);
-        WorkspaceContent.Width = Math.Max(960, WorkspaceScroll.ActualWidth - 20);
-        WorkspaceContent.Height = Math.Max(560, WorkspaceScroll.ActualHeight - 20);
+        var vm = DataContext as ViewModels.MainViewModel;
+        SidebarColumn.Width = vm?.IsSidebarVisible == false
+            ? new GridLength(0)
+            : new GridLength(ActualWidth < 1100 ? 170 : 210);
+        UpdateWorkspaceDimensions();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -118,6 +182,7 @@ public partial class MainWindow : Window
         {
             vm.RefreshAccess();
             vm.RefreshOperator();
+            UpdateCashierLayout();
             if (vm.HasStartupMessage)
             {
                 AppMessageBox.Show(this, vm.StartupMessage, "Backup",

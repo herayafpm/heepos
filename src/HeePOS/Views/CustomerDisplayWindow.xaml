@@ -2,54 +2,273 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Layar pelanggan" WindowStyle="None" ResizeMode="NoResize"
-        ShowInTaskbar="False" ShowActivated="False" FontFamily="Segoe UI" FontSize="22"
-        Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}">
-    <Grid Margin="32">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        ShowInTaskbar="False" ShowActivated="False" FontFamily="Segoe UI" FontSize="20"
+        Background="#F4F2FF" Foreground="#1F2937"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <SolidColorBrush x:Key="CdMuted" Color="#6B7280" />
+        <SolidColorBrush x:Key="CdSoft" Color="#F5F3FF" />
+        <SolidColorBrush x:Key="CdLine" Color="#E9E5FF" />
+        <SolidColorBrush x:Key="CdPrimary" Color="#6D28D9" />
+        <Style x:Key="CdCard" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="CornerRadius" Value="22" />
+            <Setter Property="Padding" Value="22" />
+            <Setter Property="BorderBrush" Value="{StaticResource CdLine}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="CdSummaryRow" TargetType="Grid">
+            <Setter Property="Margin" Value="0,5" />
+        </Style>
+        <Style x:Key="CdSummaryLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource CdMuted}" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CdSummaryValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="420" />
+            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="2*" />
         </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.ColumnSpan="2" Text="{Binding StoreName}" FontSize="34" FontWeight="Bold"
-                   Margin="0,0,0,20" />
+        <!-- KIRI: identitas toko + daftar belanja -->
+        <Grid Grid.Column="0" Margin="28,24,14,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <ScrollViewer x:Name="ItemsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,24,0">
-            <ItemsControl ItemsSource="{Binding Items}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="90" />
-                                <ColumnDefinition Width="200" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
-                            <TextBlock Grid.Column="1" Text="{Binding Qty, Mode=OneWay, StringFormat='x {0}'}"
-                                       HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="2" HorizontalAlignment="Right"
-                                       Text="{Binding LineTotal, Mode=OneWay, Converter={StaticResource Rupiah}}" />
+            <Border Grid.Row="0" Style="{StaticResource CdCard}" Padding="18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="54" Height="54" CornerRadius="16">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#7C3AED" Offset="0" />
+                                <GradientStop Color="#A855F7" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <TextBlock Text="H" FontSize="28" FontWeight="Bold" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StoreName}" FontSize="26" FontWeight="Bold"
+                                   Foreground="#22124F" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding StoreName}" />
+                        <TextBlock Text="Selamat datang, silakan berbelanja dengan nyaman"
+                                   FontSize="14" Foreground="{StaticResource CdMuted}" Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock x:Name="ClockText" FontSize="21" FontWeight="Bold"
+                                   Foreground="#4C1D95" HorizontalAlignment="Right" />
+                        <TextBlock x:Name="DateText" FontSize="11.5" Foreground="{StaticResource CdMuted}"
+                                   HorizontalAlignment="Right" Margin="0,1,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="14" Padding="14,8"
+                    Background="#EDE9FE" Visibility="{Binding HasMember, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                               Foreground="{StaticResource CdPrimary}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Member:" FontSize="15" Foreground="#5B21B6" Margin="8,0,6,0"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding MemberName}" FontSize="16" FontWeight="SemiBold"
+                               Foreground="#3B0764" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding MemberPoints, StringFormat=' • {0:N0} poin'}"
+                               FontSize="14" Foreground="#6D28D9" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="2" Style="{StaticResource CdCard}" Margin="0,12,0,0" Padding="18,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="8,0,8,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="66" />
+                            <ColumnDefinition Width="128" />
+                            <ColumnDefinition Width="150" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="BARANG" FontSize="12" FontWeight="Bold" Foreground="{StaticResource CdMuted}" />
+                        <TextBlock Grid.Column="1" Text="QTY" FontSize="12" FontWeight="Bold"
+                                   Foreground="{StaticResource CdMuted}" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="HARGA" FontSize="12" FontWeight="Bold"
+                                   Foreground="{StaticResource CdMuted}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="3" Text="TOTAL" FontSize="12" FontWeight="Bold"
+                                   Foreground="{StaticResource CdMuted}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" x:Name="ItemsScroll" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Items}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="12" Background="{StaticResource CdSoft}" Padding="12,9" Margin="0,3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="66" />
+                                                <ColumnDefinition Width="128" />
+                                                <ColumnDefinition Width="150" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
+                                                           Foreground="#1E1B4B" TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Name}" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                    <TextBlock Text="{Binding Unit}" FontSize="13" Foreground="{StaticResource CdMuted}" />
+                                                    <TextBlock Text="{Binding DiscountLabel}" FontSize="13" FontWeight="SemiBold"
+                                                               Foreground="#DC2626" Margin="10,0,0,0"
+                                                               Visibility="{Binding DiscountLabel, Converter={StaticResource StringToVisibility}}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Background="#DDD6FE" CornerRadius="999" Padding="8,3"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="44">
+                                                <TextBlock Text="{Binding Qty, Mode=OneWay, StringFormat='{}{0:N0}'}"
+                                                           FontSize="15" FontWeight="Bold" Foreground="#4C1D95"
+                                                           HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                       FontSize="15" Foreground="{StaticResource CdMuted}"
+                                                       Text="{Binding UnitPrice, Mode=OneWay, Converter={StaticResource Rupiah}}" />
+                                            <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                       FontSize="20" FontWeight="Bold" Foreground="#22124F"
+                                                       Text="{Binding LineTotal, Mode=OneWay, Converter={StaticResource Rupiah}}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="{Binding HasNoItems, Converter={StaticResource BoolToVisibility}}">
+                        <Border Width="76" Height="76" CornerRadius="38" Background="{StaticResource CdSoft}">
+                            <TextBlock Text="&#xE7BF;" FontFamily="Segoe MDL2 Assets" FontSize="34"
+                                       Foreground="#A78BFA" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="Belum ada barang" FontSize="21" FontWeight="SemiBold"
+                                   Foreground="#4C1D95" HorizontalAlignment="Center" Margin="0,14,0,2" />
+                        <TextBlock Text="Barang yang dipindai kasir akan tampil di sini."
+                                   FontSize="15" Foreground="{StaticResource CdMuted}" HorizontalAlignment="Center"
+                                   TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- KANAN: ringkasan pembayaran + QRIS -->
+        <Grid Grid.Column="1" Margin="14,24,28,24">
+            <Border Style="{StaticResource CdCard}" Padding="22">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="RINGKASAN PEMBAYARAN" FontSize="12.5" FontWeight="Bold"
+                                   Foreground="#7C3AED" />
+                        <TextBlock Text="Total belanja" FontSize="15" Foreground="{StaticResource CdMuted}" Margin="0,8,0,0" />
+                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"
+                                 Margin="0,0,0,0" MaxWidth="420">
+                            <TextBlock Text="{Binding Total, Mode=OneWay, Converter={StaticResource Rupiah}}"
+                                       FontSize="48" FontWeight="Bold" Foreground="#5B21B6" />
+                        </Viewbox>
+                        <Border Background="{StaticResource CdSoft}" CornerRadius="12" Padding="12,7" HorizontalAlignment="Left"
+                                Margin="0,4,0,0">
+                            <TextBlock FontSize="14" Foreground="#4C1D95">
+                                <Run Text="{Binding ItemCount, Mode=OneWay}" />
+                                <Run Text=" item • " />
+                                <Run Text="{Binding TotalQuantity, Mode=OneWay, StringFormat='{}{0:N0}'}" />
+                                <Run Text=" pcs" />
+                            </TextBlock>
+                        </Border>
+
+                        <Border Height="1" Background="{StaticResource CdLine}" Margin="0,14" />
+                        <Grid Style="{StaticResource CdSummaryRow}">
+                            <TextBlock Text="Subtotal" Style="{StaticResource CdSummaryLabel}" />
+                            <TextBlock Text="{Binding Subtotal, Mode=OneWay, Converter={StaticResource Rupiah}}"
+                                       Style="{StaticResource CdSummaryValue}" />
                         </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
+                        <Grid Style="{StaticResource CdSummaryRow}"
+                              Visibility="{Binding HasDiscount, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Hemat / diskon" Style="{StaticResource CdSummaryLabel}" Foreground="#059669" />
+                            <TextBlock Text="{Binding TotalDiscount, Mode=OneWay, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"
+                                       Style="{StaticResource CdSummaryValue}" Foreground="#059669" />
+                        </Grid>
+                        <Grid Style="{StaticResource CdSummaryRow}"
+                              Visibility="{Binding TaxEnabled, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding TaxLabel}" Style="{StaticResource CdSummaryLabel}" />
+                            <TextBlock Text="{Binding TaxAmount, Mode=OneWay, Converter={StaticResource Rupiah}}"
+                                       Style="{StaticResource CdSummaryValue}" />
+                        </Grid>
+                        <Grid Style="{StaticResource CdSummaryRow}"
+                              Visibility="{Binding HasRounding, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Pembulatan tunai" Style="{StaticResource CdSummaryLabel}" />
+                            <TextBlock Text="{Binding Rounding, Mode=OneWay, StringFormat='-Rp {0:N0}', ConverterCulture=id-ID}"
+                                       Style="{StaticResource CdSummaryValue}" />
+                        </Grid>
 
-        <StackPanel Grid.Row="1" Grid.Column="1">
-            <TextBlock Text="TOTAL" FontWeight="Bold" />
-            <TextBlock Text="{Binding Total, Mode=OneWay, Converter={StaticResource Rupiah}}"
-                       FontSize="60" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" />
-            <TextBlock Text="{Binding Rounding, Mode=OneWay, StringFormat='Sudah dipotong pembulatan Rp {0:N0}', ConverterCulture=id-ID}"
-                       FontSize="18" Foreground="{StaticResource MutedBrush}"
-                       Visibility="{Binding HasRounding, Converter={StaticResource BoolToVisibility}}" />
-            <StackPanel Margin="0,20,0,0"
-                        Visibility="{Binding IsQris, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="Scan QRIS untuk membayar" HorizontalAlignment="Center" />
-                <Image Source="{Binding QrisImage}" Width="340" Height="340" Margin="0,10,0,0" />
-            </StackPanel>
-        </StackPanel>
+                        <Border Margin="0,16,0,0" CornerRadius="18" Padding="16"
+                                Background="#F5F3FF"
+                                Visibility="{Binding IsQris, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="Scan QRIS untuk membayar" FontSize="18" FontWeight="Bold"
+                                           Foreground="#3B0764" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding Total, Mode=OneWay, Converter={StaticResource Rupiah}}"
+                                           FontSize="16" FontWeight="SemiBold" Foreground="#6D28D9"
+                                           HorizontalAlignment="Center" Margin="0,2,0,6" />
+                                <Border Background="White" CornerRadius="14" Padding="8" HorizontalAlignment="Center">
+                                    <Image Source="{Binding QrisImage}" Width="240" Height="240" Stretch="Uniform" />
+                                </Border>
+                                <TextBlock Text="{Binding QrisMessage}" FontSize="13" Foreground="{StaticResource CdMuted}"
+                                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,16,0,0" CornerRadius="16" Padding="16" Background="#EEF2FF"
+                                x:Name="ThankYouPanel">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsQris}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel>
+                                <TextBlock Text="Terima kasih telah berbelanja" FontSize="18" FontWeight="SemiBold"
+                                           Foreground="#3730A3" HorizontalAlignment="Center" />
+                                <TextBlock Text="Simpan struk pembayaran Anda. Barang yang sudah dibeli tidak dapat ditukar tanpa struk."
+                                           FontSize="13" Foreground="{StaticResource CdMuted}" TextWrapping="Wrap"
+                                           TextAlignment="Center" Margin="0,5,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

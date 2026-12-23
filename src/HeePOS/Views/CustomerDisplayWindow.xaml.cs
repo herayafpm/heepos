@@ -1,7 +1,9 @@
 using System.Collections.Specialized;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using HeePOS.ViewModels;
 
 namespace HeePOS.Views;
@@ -14,16 +16,28 @@ public partial class CustomerDisplayWindow : Window
 {
     private static CustomerDisplayWindow? _current;
     private INotifyCollectionChanged? _items;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public CustomerDisplayWindow()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Watch();
+        _clock.Tick += (_, _) => UpdateClock();
+        Loaded += (_, _) => { UpdateClock(); _clock.Start(); };
         Closed += (_, _) =>
         {
+            _clock.Stop();
             if (_items is not null) _items.CollectionChanged -= ScrollToLast;
             if (_current == this) _current = null;
         };
+    }
+
+    private void UpdateClock()
+    {
+        var now = DateTime.Now;
+        var id = CultureInfo.GetCultureInfo("id-ID");
+        ClockText.Text = now.ToString("HH:mm:ss", id);
+        DateText.Text = now.ToString("dddd, dd MMMM yyyy", id);
     }
 
     /// <summary>Membuka, memperbarui, atau menutup layar pelanggan sesuai pengaturan dan monitor.</summary>

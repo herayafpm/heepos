@@ -6,6 +6,7 @@ using HeePOS.ViewModels;
 using HeePOS.Views;
 using Microsoft.Data.Sqlite;
 using System.IO;
+using System.Windows;
 
 namespace SmokeTest;
 
@@ -104,6 +105,27 @@ internal static partial class Program
                 bootstrap.NavItems.Single(n => n.Title == "Produk").IsSelected);
             bootstrap.SelectedNav = bootstrap.NavItems.First(n => n.Title == "Beranda");
             Check("Memilih menu utama menutup semua grup", bootstrap.NavGroups.All(g => !g.IsExpanded));
+
+            bootstrap.SelectedNav = bootstrap.NavItems.First(n => n.Title == "Kasir");
+            Check("Mode Kasir aktif tanpa sidebar", bootstrap.IsCashierActive && !bootstrap.IsSidebarVisible);
+            var shell = new HeePOS.MainWindow { DataContext = bootstrap };
+            var sidebarColumn = (System.Windows.Controls.ColumnDefinition)shell.FindName("SidebarColumn");
+            Check("Shell Kasir layar penuh tanpa bingkai dan sidebar",
+                shell.WindowStyle == WindowStyle.None && shell.ResizeMode == ResizeMode.NoResize &&
+                sidebarColumn.Width.Value == 0 && shell.WindowState == WindowState.Maximized,
+                $"style={shell.WindowStyle} resize={shell.ResizeMode} sidebar={sidebarColumn.Width}");
+            bootstrap.ToggleSidebarCommand.Execute(null);
+            Check("Tombol Menu membuka sidebar sementara di Kasir",
+                bootstrap.IsCashierActive && bootstrap.IsSidebarVisible && sidebarColumn.Width.Value > 0,
+                $"sidebar={sidebarColumn.Width}");
+            bootstrap.ToggleSidebarCommand.Execute(null);
+            bootstrap.SelectedNav = bootstrap.NavItems.First(n => n.Title == "Beranda");
+            Check("Keluar dari Kasir memulihkan bingkai dan sidebar",
+                !bootstrap.IsCashierActive && bootstrap.IsSidebarVisible &&
+                shell.WindowStyle == WindowStyle.SingleBorderWindow && shell.ResizeMode == ResizeMode.CanResize &&
+                sidebarColumn.Width.Value > 0,
+                $"style={shell.WindowStyle} resize={shell.ResizeMode} sidebar={sidebarColumn.Width}");
+            shell.Close();
 
             OperatorSession.Save(new OperatorAccount(0, "nav.owner", "Nav Owner", "Pemilik", true), "ownerpass1");
             OperatorSession.Login("nav.owner", "ownerpass1");

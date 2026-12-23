@@ -35,13 +35,17 @@ internal static partial class Program
         var button = Descendants<Button>(view).FirstOrDefault(b => b.CommandParameter is Product p && p.Barcode == "FAV-SMOKE");
         Check("Tombol produk favorit tampil di Kasir", button is { IsVisible: true });
         button?.Command.Execute(button.CommandParameter);
-        Check("Tombol favorit menambah barang jasa ke keranjang", cashier.Items.Count == 1 && cashier.Total == 1_500, cashier.Total.ToString());
+        Check("Tombol favorit menambah barang jasa ke keranjang", cashier.Items.Count == 1 && cashier.Total == 1_500 && cashier.ItemCount == 1 && cashier.TotalQuantity == 1, cashier.Total.ToString());
 
         var display = new CustomerDisplayWindow { DataContext = cashier, Left = -3000, Width = 1280, Height = 720 };
         display.Show();
         display.UpdateLayout();
         Check("Layar pelanggan menampilkan belanjaan",
             Descendants<TextBlock>(display).Any(t => t.Text == "Es Batu Favorit"));
+        Check("Layar pelanggan menampilkan total, jam, dan tanggal",
+            Descendants<TextBlock>(display).Any(t => t.Text == Money.Format(cashier.Total)) &&
+            Descendants<TextBlock>(display).Any(t => t.Name == "ClockText" && t.Text.Length > 0) &&
+            Descendants<TextBlock>(display).Any(t => t.Name == "DateText" && t.Text.Length > 0));
         display.Close();
 
         var found = false;

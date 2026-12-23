@@ -98,6 +98,10 @@ public sealed partial class CashierViewModel
 
         OnPropertyChanged(nameof(Subtotal));
         OnPropertyChanged(nameof(ItemDiscountTotal));
+        OnPropertyChanged(nameof(ItemCount));
+        OnPropertyChanged(nameof(TotalQuantity));
+        OnPropertyChanged(nameof(TotalDiscount));
+        OnPropertyChanged(nameof(HasDiscount));
         OnPropertyChanged(nameof(TaxAmount));
         OnPropertyChanged(nameof(CheckoutHint));
         OnPropertyChanged(nameof(MemberDiscount));

@@ -41,6 +41,8 @@ public sealed class MainViewModel : ObservableObject
     private string _startupMessage = "";
     private string _todayLabel = "";
     private string _syncStatusLabel = "";
+    private bool _isCashierActive;
+    private bool _isSidebarVisible = true;
     private readonly DispatcherTimer _clock;
 
     public MainViewModel() : this(startBackgroundServices: true) { }
@@ -106,6 +108,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (parameter is NavItem item) SelectedNav = item;
         });
+        ToggleSidebarCommand = new RelayCommand(() => IsSidebarVisible = !IsSidebarVisible);
         var byTitle = NavItems.ToDictionary(n => n.Title);
         var inventaris = new NavGroup { Title = "Inventaris", Glyph = "\uE7B8" };
         foreach (var title in new[] { "Produk", "Stok", "Opname", "Kedaluwarsa", "Lokasi Stok" }) inventaris.Items.Add(byTitle[title]);
@@ -219,6 +222,7 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<object> NavRoots { get; } = new();
     public ObservableCollection<object> VisibleNavRoots { get; } = new();
     public RelayCommand SelectNavCommand { get; }
+    public RelayCommand ToggleSidebarCommand { get; }
     public RelayCommand BackupNowCommand { get; }
     public RelayCommand SwitchOperatorCommand { get; }
     public RelayCommand ManageAccountsCommand { get; }
@@ -371,6 +375,9 @@ public sealed class MainViewModel : ObservableObject
             if (ReferenceEquals(_selectedNav, value)) return;
             if (!Set(ref _selectedNav, value)) return;
             SyncSelectedNavState(value);
+            var cashierMode = value?.Title == "Kasir";
+            IsCashierActive = cashierMode;
+            IsSidebarVisible = !cashierMode;
             if (value?.ViewModel is IRefreshable refreshable) refreshable.Refresh();
             if (value?.ViewModel == Cashier) Cashier.Refresh();
             OnPropertyChanged(nameof(Current));
@@ -408,6 +415,8 @@ public sealed class MainViewModel : ObservableObject
 
     public string AppVersion => AppInfo.Version;
     public string SyncStatusLabel { get => _syncStatusLabel; private set => Set(ref _syncStatusLabel, value); }
+    public bool IsCashierActive { get => _isCashierActive; private set => Set(ref _isCashierActive, value); }
+    public bool IsSidebarVisible { get => _isSidebarVisible; set => Set(ref _isSidebarVisible, value); }
     public TimeSpan IdleLockTimeout => IdleLockPolicy.Timeout(_settings);
     public string TodayLabel { get => _todayLabel; private set => Set(ref _todayLabel, value); }
 
