@@ -1,6 +1,17 @@
 # Rencana kerja HeePOS
 
-Status pekerjaan: 23 Desember 2026. Versi 1.7.0 sampai 1.11.1 sudah diterbitkan; rilis terbaru 1.11.1 (skema 22). Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+Status pekerjaan: 25 Desember 2026. Versi 1.7.0 sampai 1.11.1 sudah diterbitkan; rilis terbaru 1.11.1 (skema 22). Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
+
+## Kesiapan produksi P0 (25 Desember 2026)
+
+- [x] Tambah `LICENSE` MIT, salin ke folder publish, dan tautkan dari README.
+- [x] Gate code signing produksi: `build-installer.ps1 -RequireSigned` mewajibkan sertifikat + kunci privat pembaruan; `tools/VerifyRelease.ps1 -RequireSigned` menolak Authenticode non-`Valid` untuk installer, aplikasi, dan mesin restore; laporan mencatat status ketiganya. Uji negatif ditambahkan di `tests/PackagingVerificationSelfTest.ps1`. Prosedur di [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md).
+- [x] Runbook migrasi/rollback di [docs/MIGRASI-ROLLBACK.md](docs/MIGRASI-ROLLBACK.md).
+- [x] Checklist uji lapangan perangkat/LAN/restore di [docs/P0-UJI-PERANGKAT-LAN-RESTORE.md](docs/P0-UJI-PERANGKAT-LAN-RESTORE.md); status ringkas di [docs/P0-KESIAPAN-PRODUKSI.md](docs/P0-KESIAPAN-PRODUKSI.md).
+- [x] Verifikasi lokal 25 Desember 2026: build Release 0 warning/error, 358/358 xUnit, 681/681 smoke, matriks restore skema 2–22, `InstallerTest.ps1` 78/78 (install/uninstall/restore/upgrade 1.11.0 → 1.11.1), `PowerLossTest`, `PackagingVerificationSelfTest`, cek 20 skrip PowerShell, cek versi, dan uji E2E `-RequireSigned` memakai sertifikat self-signed sementara (lalu dihapus; paket tetap unsigned).
+- [ ] Belum: eksekusi uji perangkat fisik, LAN nyata, dan restore lintas mesin (butuh perangkat/penguji).
+- [ ] Belum: sertifikat code signing produksi; installer masih `NotSigned`.
+- [ ] Belum: pemulihan kuota GitHub Actions agar CI dapat berjalan kembali.
 
 ## Rilis 1.11.1 (penyempurnaan UI, skema 22)
 

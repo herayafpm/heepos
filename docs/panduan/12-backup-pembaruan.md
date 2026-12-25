@@ -49,4 +49,4 @@ Aplikasi dapat memeriksa rilis baru dari dua sumber:
 
 ![Tentang](../images/pengaturan-tentang.png)
 
-Data toko tidak dihapus, tetapi buat backup dulu. Berkas yang tanda tangan atau checksum-nya tidak cocok akan ditolak. Saat skema data berubah, database lama disalin otomatis menjadi `pos-sebelum-update-*`. Versi lama tidak bisa membuka data yang sudah ditingkatkan. Pengguna HeePOS 1.6.0 harus memasang 1.6.1 atau versi lebih baru secara manual sekali karena kunci pembaruan berubah.
+Data toko tidak dihapus, tetapi buat backup dulu. Berkas yang tanda tangan atau checksum-nya tidak cocok akan ditolak. Saat skema data berubah, database lama disalin otomatis menjadi `pos-sebelum-update-*`. Versi lama tidak bisa membuka data yang sudah ditingkatkan. Pengguna HeePOS 1.6.0 harus memasang 1.6.1 atau versi lebih baru secara manual sekali karena kunci pembaruan berubah. Prosedur upgrade dan rollback lengkap ada di [runbook migrasi & rollback](../MIGRASI-ROLLBACK.md).

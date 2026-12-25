@@ -1,6 +1,7 @@
 param(
     [switch]$SkipPublish,
-    [string]$UpdateNotes = ''
+    [string]$UpdateNotes = '',
+    [switch]$RequireSigned
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,6 +22,17 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 }
 if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) {
     throw "PowerShell 7 (pwsh) diperlukan untuk verifikasi rilis dan penandatanganan manifest."
+}
+
+$updateKey = Join-Path $root "tools\UpdateKey\update-key.private.pem"
+if ($RequireSigned) {
+    $hasSigningIdentity = (-not [string]::IsNullOrWhiteSpace($env:HEEPOS_SIGN_PFX)) -or (-not [string]::IsNullOrWhiteSpace($env:HEEPOS_SIGN_CERT_SHA1))
+    if (-not $hasSigningIdentity) {
+        throw "Mode -RequireSigned memerlukan sertifikat code signing: set HEEPOS_SIGN_PFX (+ HEEPOS_SIGN_PFX_PASSWORD) atau HEEPOS_SIGN_CERT_SHA1. Lihat docs/CODE-SIGNING.md."
+    }
+    if (-not (Test-Path -LiteralPath $updateKey -PathType Leaf)) {
+        throw "Mode -RequireSigned memerlukan kunci privat pembaruan agar update.json/update.json.sig ikut ditandatangani."
+    }
 }
 
 if (-not $SkipPublish) {
@@ -82,13 +94,13 @@ $packageHash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowe
 "$packageHash  installer\output\HeePOS-Setup-$version.exe" |
     Set-Content -LiteralPath (Join-Path $root "SHA256SUMS.txt") -Encoding ascii
 
-$updateKey = Join-Path $root "tools\UpdateKey\update-key.private.pem"
 $hasUpdateKey = Test-Path -LiteralPath $updateKey -PathType Leaf
 $verifyArgs = @(
     '-NoProfile', '-File', (Join-Path $root 'tools\VerifyRelease.ps1'),
     '-PublishDir', $publishDir, '-RestoreDir', $restoreDir,
     '-ReportPath', (Join-Path (Split-Path $output -Parent) "verification-$version.json")
 )
+if ($RequireSigned) { $verifyArgs += '-RequireSigned' }
 if ($hasUpdateKey) {
     if ([string]::IsNullOrWhiteSpace($UpdateNotes)) {
         $UpdateNotes = "HeePOS $version (skema $schemaVersion). Cadangkan data sebelum migrasi; binary skema lama tidak dapat membuka skema lebih baru."

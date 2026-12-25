@@ -107,10 +107,13 @@ Paket belum dinyatakan siap produksi sebelum uji PC/VM bersih selesai.
 ```powershell
 pwsh -NoProfile -File build-installer.ps1
 # Hasil: installer/output/HeePOS-Setup-1.11.1.exe
+
+# Rilis produksi bertanda tangan (wajib sertifikat + kunci privat pembaruan):
+pwsh -NoProfile -File build-installer.ps1 -RequireSigned
 ```
 
 Build memerlukan .NET 10 SDK, Inno Setup 6, dan PowerShell 7 (`pwsh`) untuk signing
-manifest serta verifikasi rilis. CI menjalankan build ini di job `package` dengan Inno Setup 6.7.4 terverifikasi SHA256.
+manifest serta verifikasi rilis. CI menjalankan build ini di job `package` dengan Inno Setup 6.7.4 terverifikasi SHA256. Mode `-RequireSigned` dan prosedur sertifikat dijelaskan di [docs/CODE-SIGNING.md](../docs/CODE-SIGNING.md).
 
 ## Catatan keamanan
 

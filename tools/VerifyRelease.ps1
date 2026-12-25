@@ -6,7 +6,8 @@ param(
     [string]$RestoreDir,
     [string]$PackageDir = (Join-Path $PSScriptRoot '../installer/output'),
     [string]$ReportPath,
-    [switch]$AllowUnsignedManifest
+    [switch]$AllowUnsignedManifest,
+    [switch]$RequireSigned
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -93,6 +94,13 @@ else {
 }
 
 $authenticode = Get-AuthenticodeSignature -LiteralPath $installer
+$appAuthenticode = Get-AuthenticodeSignature -LiteralPath (Join-Path $PublishDir 'HeePOS.exe')
+$helperAuthenticode = Get-AuthenticodeSignature -LiteralPath (Join-Path $RestoreDir 'PosRestoreTool.exe')
+if ($RequireSigned) {
+    Check 'Authenticode installer valid (wajib)' (([string]$authenticode.Status) -eq 'Valid')
+    Check 'Authenticode aplikasi valid (wajib)' (([string]$appAuthenticode.Status) -eq 'Valid')
+    Check 'Authenticode mesin restore valid (wajib)' (([string]$helperAuthenticode.Status) -eq 'Valid')
+}
 $limitations = @(
     'Belum diuji install/upgrade/uninstall pada VM bersih.',
     'Belum diuji perangkat toko atau pemutusan listrik fisik.',
@@ -107,11 +115,15 @@ $report = [ordered]@{
     appProductVersion = $appProductVersion; helperProductVersion = $helperProductVersion
     publishDir = [IO.Path]::GetFullPath($PublishDir); restoreDir = [IO.Path]::GetFullPath($RestoreDir)
     manifestSigned = $manifestSigned
-    authenticode = [string]$authenticode.Status; checks = @($checks)
+    authenticode = [string]$authenticode.Status
+    authenticodeApp = [string]$appAuthenticode.Status
+    authenticodeHelper = [string]$helperAuthenticode.Status
+    codeSigningRequired = [bool]$RequireSigned
+    checks = @($checks)
     limitations = $limitations
 }
 if ($ReportPath) {
     [IO.File]::WriteAllText([IO.Path]::GetFullPath($ReportPath), ($report | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
 }
 $manifestStatus = if ($manifestSigned) { 'bertanda tangan' } else { 'tidak ada (mode uji)' }
-Write-Host "Verifikasi paket $version / skema $expectedSchema selesai: $($checks.Count) pemeriksaan. Authenticode: $($authenticode.Status). Manifest: $manifestStatus."
+Write-Host "Verifikasi paket $version / skema $expectedSchema selesai: $($checks.Count) pemeriksaan. Authenticode installer: $($authenticode.Status); aplikasi: $($appAuthenticode.Status); mesin restore: $($helperAuthenticode.Status). Manifest: $manifestStatus."

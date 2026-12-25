@@ -163,6 +163,8 @@ Jangan mengubah manifest setelah ditandatangani.
 
 `tools/SignArtifact.ps1` menandatangani aplikasi, mesin restore, dan installer. Isi `HEEPOS_SIGN_PFX` + `HEEPOS_SIGN_PFX_PASSWORD`, atau `HEEPOS_SIGN_CERT_SHA1`. Opsional: `HEEPOS_SIGNTOOL`, `HEEPOS_SIGN_STORE`, `HEEPOS_SIGN_MACHINE`, `HEEPOS_SIGN_TIMESTAMP`, `HEEPOS_SIGN_VERIFY`. Tanpa sertifikat, signing dilewati dengan peringatan.
 
+Untuk rilis produksi gunakan `pwsh -NoProfile -File build-installer.ps1 -RequireSigned`. Mode ini mewajibkan identitas code signing dan kunci privat pembaruan, lalu menjalankan `tools/VerifyRelease.ps1 -RequireSigned` yang menolak paket bila Authenticode installer, aplikasi, atau mesin restore belum `Valid`. Laporan verifikasi mencatat `authenticode`, `authenticodeApp`, `authenticodeHelper`, dan `codeSigningRequired`. Prosedur lengkap ada di [CODE-SIGNING.md](CODE-SIGNING.md). Sertifikat produksi belum tersedia; paket rilis saat ini masih unsigned dan pipeline CI sengaja tidak menyimpan sertifikat.
+
 ## Bantuan reset PIN (khusus pembuat aplikasi)
 
 ```powershell
@@ -187,7 +189,7 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 
 ## Status
 
-Belum dikerjakan: sertifikat code signing produksi, cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat untuk LAN. Sinkronisasi LAN 1.8.0 mencakup penjualan, shift kas, master produk (metadata), transfer stok, dan katalog host→terminal; pembelian/PO dan perubahan member/voucher dari terminal belum disinkronkan. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
+Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat untuk LAN. Checklist P0 ada di [P0-KESIAPAN-PRODUKSI.md](P0-KESIAPAN-PRODUKSI.md), [P0-UJI-PERANGKAT-LAN-RESTORE.md](P0-UJI-PERANGKAT-LAN-RESTORE.md), dan [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md). Sinkronisasi LAN 1.8.0 mencakup penjualan, shift kas, master produk (metadata), transfer stok, dan katalog host→terminal; pembelian/PO dan perubahan member/voucher dari terminal belum disinkronkan. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
 
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

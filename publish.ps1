@@ -23,6 +23,7 @@ if ($LASTEXITCODE -ne 0) { throw "Publish gagal." }
 
 Copy-Item (Join-Path $PSScriptRoot "README.md") (Join-Path $Output "README.md") -Force
 Copy-Item (Join-Path $PSScriptRoot "CHANGELOG.md") (Join-Path $Output "CHANGELOG.md") -Force
+Copy-Item (Join-Path $PSScriptRoot "LICENSE") (Join-Path $Output "LICENSE") -Force
 
 $appExe = Join-Path $Output "HeePOS.exe"
 if (Test-Path -LiteralPath $appExe) {

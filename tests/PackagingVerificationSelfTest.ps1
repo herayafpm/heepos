@@ -102,6 +102,14 @@ try {
         $result.Output -match 'Paket tanpa update\.json/update\.json\.sig \(mode -AllowUnsignedManifest\)' -and
         $result.Output -match 'Verifikasi paket .* selesai') 'Salinan paket lolos dengan -AllowUnsignedManifest'
 
+    # Gate produksi: paket unsigned harus ditolak bila -RequireSigned diminta.
+    $sourceSignature = Get-AuthenticodeSignature -LiteralPath $sourceInstaller
+    if (([string]$sourceSignature.Status) -ne 'Valid') {
+        $result = Invoke-Verify ($allowArgs + @('-RequireSigned'))
+        Expect ($result.ExitCode -ne 0 -and
+            $result.Output -match 'Authenticode installer valid \(wajib\)') 'Mode -RequireSigned menolak installer unsigned'
+    }
+
     $hash = (Get-FileHash -LiteralPath (Join-Path $tempPackage $installerName) -Algorithm SHA256).Hash.ToLowerInvariant()
     $manifest = [ordered]@{
         version = $version
