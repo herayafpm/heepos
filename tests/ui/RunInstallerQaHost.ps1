@@ -57,21 +57,22 @@ param(
     [string]$PreviousInstaller = ''
 )
 $ErrorActionPreference = 'Stop'
-$profile = [Environment]::GetFolderPath('UserProfile')
-if ([string]::IsNullOrWhiteSpace($profile)) { $profile = $env:USERPROFILE }
-if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $env:USERPROFILE = $profile }
-$local = $env:LOCALAPPDATA
-if ([string]::IsNullOrWhiteSpace($local)) { $local = [Environment]::GetFolderPath('LocalApplicationData') }
-if ([string]::IsNullOrWhiteSpace($local)) { $local = Join-Path $profile 'AppData\Local' }
-$env:LOCALAPPDATA = $local
-$roaming = $env:APPDATA
-if ([string]::IsNullOrWhiteSpace($roaming)) { $roaming = [Environment]::GetFolderPath('ApplicationData') }
-if ([string]::IsNullOrWhiteSpace($roaming)) { $roaming = Join-Path $profile 'AppData\Roaming' }
-$env:APPDATA = $roaming
-$temp = Join-Path $local 'Temp'
+$identityName = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$shortUser = $identityName.Split('\')[-1]
+$profileCandidate = Join-Path $env:SystemDrive ("Users\" + $shortUser)
+$profile = $null
+foreach ($candidate in @($profileCandidate, [Environment]::GetFolderPath('UserProfile'))) {
+    if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+    if (Test-Path -LiteralPath (Join-Path $candidate 'AppData\Local')) { $profile = $candidate; break }
+}
+if ([string]::IsNullOrWhiteSpace($profile)) { $profile = $profileCandidate }
+$env:USERPROFILE = $profile
+$env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
+$env:APPDATA = Join-Path $profile 'AppData\Roaming'
+$temp = Join-Path $env:LOCALAPPDATA 'Temp'
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
-if ([string]::IsNullOrWhiteSpace($env:TEMP) -or -not (Test-Path -LiteralPath $env:TEMP)) { $env:TEMP = $temp }
-if ([string]::IsNullOrWhiteSpace($env:TMP) -or -not (Test-Path -LiteralPath $env:TMP)) { $env:TMP = $temp }
+$env:TEMP = $temp
+$env:TMP = $temp
 $common = @(
     '-Installer', $Installer,
     '-FixtureDirectory', $FixtureDirectory,
