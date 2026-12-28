@@ -1,10 +1,10 @@
 # Dijalankan sebagai user lokal standar "qa" di Windows Sandbox.
-# Skenario: pasang HeePOS 1.12.0, buat akun pemilik, buka Pengaturan -> Tentang,
+# Skenario: pasang versi lama, buat akun pemilik, buka Pengaturan -> Tentang,
 # periksa pembaruan dari GitHub Releases, pasang pembaruan, tunggu installer
 # senyap + aplikasi terbuka kembali, lalu login dan verifikasi versi baru.
 param(
     [string]$OldVersion = '1.12.0',
-    [string]$NewVersion = '1.13.0'
+    [Parameter(Mandatory = $true)][string]$NewVersion
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -293,7 +293,7 @@ try {
     Shot 'pembaruan-tersedia'
     $status = Find-UiaRegex -Root $mainRoot -Pattern "Pembaruan $newEsc tersedia" -TimeoutMs 5000
     Check 'status pembaruan tersedia tampil' ($null -ne $status) ''
-    $notes = Find-UiaRegex -Root $mainRoot -Pattern '(?i)hardening LAN|laporan konsolidasi' -TimeoutMs 5000
+    $notes = Find-UiaRegex -Root $mainRoot -Pattern '(?i)skema 22|ekspor laporan|hardening LAN|laporan konsolidasi' -TimeoutMs 5000
     Check 'catatan rilis baru tampil' ($null -ne $notes) ''
 
     Log 'klik Pasang Pembaruan'
