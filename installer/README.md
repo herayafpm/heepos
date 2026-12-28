@@ -3,7 +3,7 @@
 Distribusi resmi hanya berupa **installer Windows**. Tidak ada paket portable/ZIP untuk pengguna toko.
 Folder `publish\` hanya dipakai sebagai bahan pembuatan installer.
 
-`HeePOS-Setup-1.14.0.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
+`HeePOS-Setup-1.15.0.exe` memasang aplikasi per pengguna Windows, membuat shortcut, dan
 menyediakan opsi restore data saat instalasi.
 
 ## Installer Windows
@@ -11,7 +11,7 @@ menyediakan opsi restore data saat instalasi.
 File:
 
 ```
-installer\output\HeePOS-Setup-1.14.0.exe
+installer\output\HeePOS-Setup-1.15.0.exe
 ```
 
 Karakteristik:
@@ -55,7 +55,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 ### Instalasi senyap (unattended)
 
 ```powershell
-.\HeePOS-Setup-1.14.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.15.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db" `
   /RESTOREKEY="D:\Backup\backup.key"
 ```
@@ -68,7 +68,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 
 ### Pembaruan otomatis dari aplikasi
 
-Aplikasi versi 1.14.0 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
+Aplikasi versi 1.15.0 memeriksa pembaruan bertanda tangan dari folder lokal/USB/network share:
 
 1. Letakkan installer versi baru dan `update.json` di folder sumber.
 2. Buka **Pengaturan → Tentang**, pilih folder, lalu **Periksa Pembaruan**.
@@ -95,7 +95,7 @@ Helper disimpan sementara dan tidak memerlukan .NET SDK di komputer toko.
 Jika Application Control memblokir helper, instalasi dengan restore dibatalkan;
 periksa log setup. Uji end-to-end pada PC bersih tetap diperlukan.
 
-Rilis saat ini 1.14.0 dengan skema database 22. Build otomatis memperbarui
+Rilis saat ini 1.15.0 dengan skema database 22. Build otomatis memperbarui
 SHA256SUMS.txt dan membuat update.json/update.json.sig jika kunci penandatanganan
 tersedia. Tanpa kunci privat, build tetap menjalankan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`
 sehingga paket uji tanpa manifest tetap diperiksa versi, skema, runtime, checksum, dan
@@ -106,7 +106,7 @@ Paket belum dinyatakan siap produksi sebelum uji PC/VM bersih selesai.
 
 ```powershell
 pwsh -NoProfile -File build-installer.ps1
-# Hasil: installer/output/HeePOS-Setup-1.14.0.exe
+# Hasil: installer/output/HeePOS-Setup-1.15.0.exe
 
 # Rilis produksi bertanda tangan (wajib sertifikat + kunci privat pembaruan):
 pwsh -NoProfile -File build-installer.ps1 -RequireSigned
@@ -122,7 +122,7 @@ manifest serta verifikasi rilis. CI menjalankan build ini di job `package` denga
 - `backup.key` membuka database utama SQLCipher dan backup terenkripsi. Cadangkan file itu terpisah dari folder data; tanpa kunci, data tidak dapat dipulihkan.
 - Installer per pengguna tidak meminta hak administrator. Jika ingin memasang untuk semua pengguna, perlu penyesuaian kebijakan instalasi dan hak akses.
 
-Rilis 1.14.0 masih memerlukan pengujian perangkat (laci kas, USB, timbangan) dan VM bersih.
+Rilis 1.15.0 masih memerlukan pengujian perangkat (laci kas, USB, timbangan) dan VM bersih.
 Runner uji installer tersedia di [`tests/InstallerTest.ps1`](../tests/InstallerTest.ps1).
 Signature manifest memverifikasi penerbit update; ini terpisah dari Authenticode Windows.
 

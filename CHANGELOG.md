@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.15.0] - 28 Desember 2026
 
 - **QA update dalam aplikasi:** `Start-AppUpdateSandbox.ps1` membaca versi target dari `Directory.Build.props` dan meneruskannya ke `UiAppUpdateTest.ps1`; pemeriksaan catatan rilis tidak lagi bergantung pada teks rilis tertentu. Diuji 1.13.0 -> 1.14.0 di Windows Sandbox (32 pemeriksaan lulus).
 - **Pemindai rahasia lokal:** `tools/CheckSecrets.ps1` + `tests/SecretScanSelfTest.ps1` memindai file ter-track untuk pola kunci/token umum dan nama berkas kunci/sertifikat; dijalankan di job `verify` dan self-test di job `package` sebagai pelengkap secret scanning GitHub (validity/non-provider patterns tetap butuh paket berbayar).
