@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md) · [Kontribusi](../CONTRIBUTING.md) · [Keamanan](../SECURITY.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.14.0**, skema data **22**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.15.0**, skema data **22**.
 
 ## Menyiapkan
 
@@ -76,13 +76,13 @@ pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -Configuration Release
 
 # Uji installer/restore/uninstall/upgrade sebagai user non-admin
 pwsh -NoProfile -File tests/ui/Start-InstallerSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.14.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.15.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures") `
   -PreviousInstaller <path-HeePOS-Setup-sebelumnya.exe>
 
 # Uji upgrade UI interaktif (Advanced/OpenApp/Clean)
 pwsh -NoProfile -File tests/ui/Start-UiSandbox.ps1 -Mode Advanced `
-  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.14.0.exe
+  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.15.0.exe
 
 # Uji update dalam aplikasi dari GitHub Releases (butuh koneksi internet di guest)
 pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
@@ -90,21 +90,21 @@ pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
 
 # Uji UI ekspor laporan terjadwal (Excel + PDF) di Windows Sandbox
 pwsh -NoProfile -File tests/ui/Start-ReportExportSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.14.0.exe
+  -Installer installer/output/HeePOS-Setup-1.15.0.exe
 
 # Uji UI backup + kunci + backup lama + restore di Windows Sandbox
 pwsh -NoProfile -File tests/ui/Start-BackupRestoreSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.14.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.15.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures")
 
 # Uji UI wizard restore installer (backup terenkripsi + backup.key lintas komputer)
 pwsh -NoProfile -File tests/ui/Start-InstallerRestoreSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.14.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.15.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures")
 
 # Uji UI LAN end-to-end (host + terminal + TLS + rotasi sertifikat)
 pwsh -NoProfile -File tests/ui/Start-LanSyncSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.14.0.exe
+  -Installer installer/output/HeePOS-Setup-1.15.0.exe
 ```
 
 Workflow `installer-qa.yml` menjalankan `tests/InstallerTest.ps1` yang sama di VM GitHub-hosted `windows-2025` yang sekali pakai (tanpa self-hosted runner): `tests/ui/RunInstallerQaHost.ps1` membuat user lokal standar sementara, menjalankan installer test sebagai user tersebut (bukan admin), lalu menghapus user dan folder kerja. Workflow berjalan otomatis pada push tag `v*` dan dapat dijalankan manual lewat **Run workflow**.
@@ -132,7 +132,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.14.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.15.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -143,7 +143,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.14.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.15.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -211,8 +211,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.14.0",
-  "file": "HeePOS-Setup-1.14.0.exe",
+  "version": "1.15.0",
+  "file": "HeePOS-Setup-1.15.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
