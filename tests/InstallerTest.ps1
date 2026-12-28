@@ -101,6 +101,13 @@ function Database-Hash {
     return 'missing'
 }
 
+function Get-UninstallerExecutable {
+    $candidates = @(Get-ChildItem -LiteralPath $app -Filter 'unins*.exe' -File -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending)
+    if ($candidates.Count -eq 0) { return '' }
+    return $candidates[0].FullName
+}
+
 try {
     # Simulasi pindah komputer: akun ini belum punya kunci, jadi backup terenkripsi harus ditolak.
     $exitCode = Run-Setup $Installer 'encrypted-without-key' (Join-Path $FixtureDirectory "valid-v$($manifest.schema).db") -WithoutKey
@@ -116,7 +123,7 @@ try {
     $exitCode = Run-Setup $Installer 'fresh-install'
     Check 'Instalasi baru selesai' ($exitCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $app 'HeePOS.exe'))) "exit=$exitCode"
     Check 'Silent install tidak membuka aplikasi' (-not (Get-Process HeePOS -ErrorAction SilentlyContinue))
-    Check 'Uninstaller dan registrasi tersedia' ((Test-Path -LiteralPath (Join-Path $app 'unins000.exe')) -and (Test-Path -LiteralPath $uninstallKey))
+    Check 'Uninstaller dan registrasi tersedia' ([bool](Get-UninstallerExecutable) -and (Test-Path -LiteralPath $uninstallKey))
     $installedVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $app 'HeePOS.exe')).FileVersion
 
     # Each restore starts with a distinct old DB. Never delete the retained data.
@@ -139,7 +146,7 @@ try {
     $exitCode = Run-Setup $Installer 'invalid-with-existing-data' (Join-Path $FixtureDirectory 'not-sqlite.db')
     Check 'Restore invalid mempertahankan data dan binary terpasang' ($exitCode -ne 0 -and (Database-Hash) -eq $lastHash -and
         [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $app 'HeePOS.exe')).FileVersion -eq $installedVersion)
-    $exitCode = Run-Setup (Join-Path $app 'unins000.exe') 'uninstall'
+    $exitCode = Run-Setup (Get-UninstallerExecutable) 'uninstall'
     Check 'Uninstall membersihkan binary dan registrasi' ($exitCode -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $app 'HeePOS.exe')) -and -not (Test-Path -LiteralPath $uninstallKey)) "exit=$exitCode"
     Check 'Uninstall mempertahankan data/cadangan' ((Database-Hash) -eq $lastHash -and
         @(Get-ChildItem -LiteralPath $data -Directory -Filter 'sebelum-restore-*').Count -ge 3)
@@ -151,7 +158,9 @@ try {
         $exitCode = Run-Setup $Installer 'upgrade'
         Check 'Upgrade binary mempertahankan database' ($exitCode -eq 0 -and (Database-Hash) -eq $lastHash -and
             [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $app 'HeePOS.exe')).FileVersion -eq $installedVersion)
-        $exitCode = Run-Setup (Join-Path $app 'unins000.exe') 'uninstall-after-upgrade'
+        $uninstaller = Get-UninstallerExecutable
+        Check 'Uninstaller tersedia setelah upgrade' ([bool]$uninstaller) $uninstaller
+        $exitCode = Run-Setup $uninstaller 'uninstall-after-upgrade'
         Check 'Uninstall sesudah upgrade mempertahankan data' ($exitCode -eq 0 -and (Database-Hash) -eq $lastHash)
     }
 }
