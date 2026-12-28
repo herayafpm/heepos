@@ -103,7 +103,7 @@ CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserro
 
 ## Otomasi rilis
 
-`tools/Release.ps1` mengotomatiskan alur rilis dari branch `main` yang bersih: preflight (versi, changelog `## Belum dirilis`, kunci privat manifest, `gh`, Windows Sandbox), bump versi, pemeriksaan statis/rahasia/versi, restore terkunci + build `-warnaserror`, xUnit + ambang coverage, smoke, PowerLoss, matriks restore, build installer bertanda tangan manifest, QA Windows Sandbox (installer/upgrade + ekspor laporan), commit metadata `SHA256SUMS.txt`, push branch + PR + tunggu checks + merge, tag, GitHub Release, unggah aset, lalu unduh ulang dan verifikasi checksum + `VerifyRelease.ps1`.
+`tools/Release.ps1` mengotomatiskan alur rilis dari branch `main` yang bersih dan sama dengan `origin/main`: preflight (versi, changelog `## Belum dirilis`, kunci privat manifest, `gh`, Windows Sandbox), bump versi, pemeriksaan statis/rahasia/versi, restore terkunci + build `-warnaserror`, xUnit + ambang coverage, smoke, PowerLoss, matriks restore, build installer bertanda tangan manifest, QA Windows Sandbox (installer/upgrade, backup/restore, dan ekspor laporan), commit metadata `SHA256SUMS.txt`, push branch + PR + tunggu checks + merge, tag, GitHub Release, unggah aset, lalu unduh ulang dan verifikasi checksum + `VerifyRelease.ps1`.
 
 ```powershell
 # Preflight saja tanpa mengubah apa pun
