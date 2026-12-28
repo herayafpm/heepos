@@ -18,15 +18,21 @@ function Step([string]$Message) { Write-Host "`n== $Message" -ForegroundColor Cy
 function Fail([string]$Message) { throw $Message }
 function Quote-Ps([string]$Text) { return "'" + $Text.Replace("'", "''") + "'" }
 function Run-External([string]$Label, [string]$File, [string[]]$Arguments) {
-    Write-Host "> $File $($Arguments -join ' ')"
-    & $File @Arguments
+    $executable = $File
+    if (-not [IO.Path]::IsPathRooted($File) -and -not (Test-Path -LiteralPath $File -PathType Leaf)) {
+        $command = Get-Command $File -CommandType Application -ErrorAction Stop | Select-Object -First 1
+        $executable = $command.Source
+    }
+    Write-Host "> $executable $($Arguments -join ' ')"
+    & $executable @Arguments
     if ($LASTEXITCODE -ne 0) { Fail "$Label gagal (exit $LASTEXITCODE)." }
 }
 function Git([string]$Label, [string[]]$Arguments) {
     Run-External "git $Label" 'git' (@('-C', $root) + $Arguments)
 }
 function Git-Out([string]$Label, [string[]]$Arguments) {
-    $output = & git -C $root @Arguments 2>$null
+    $gitExe = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $output = & $gitExe -C $root @Arguments 2>$null
     if ($LASTEXITCODE -ne 0) { Fail "git $Label gagal (exit $LASTEXITCODE)." }
     return (($output | ForEach-Object { [string]$_ }) -join "`n").Trim()
 }
@@ -83,7 +89,7 @@ $sandboxExe = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
 if (-not $SkipSandboxQa -and -not (Test-Path -LiteralPath $sandboxExe)) {
     Fail 'WindowsSandbox.exe tidak ditemukan. Jalankan di Windows dengan Windows Sandbox atau pakai -SkipSandboxQa.'
 }
-$auth = & gh auth status 2>&1
+$auth = & (Get-Command gh -CommandType Application | Select-Object -First 1).Source auth status 2>&1
 if ($LASTEXITCODE -ne 0) { Fail "gh belum terautentikasi: $($auth -join ' ')" }
 $releaseBranch = "release/v$Version"
 if (Git-Out 'cek branch' @('branch', '--list', $releaseBranch)) { Fail "Branch $releaseBranch sudah ada." }
