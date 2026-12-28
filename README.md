@@ -80,6 +80,7 @@ dotnet run --project src/HeePOS/HeePOS.csproj
 pwsh tests/RunUnitTests.ps1 -Configuration Release
 pwsh -NoProfile -File tests/PowerLossTest.ps1
 pwsh -NoProfile -File tests/CoverageCheckSelfTest.ps1
+pwsh -NoProfile -File tools/Release.ps1 -Version <versi-berikutnya> -DryRun
 ```
 
 Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).

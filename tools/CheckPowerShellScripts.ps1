@@ -23,8 +23,8 @@ foreach ($script in $scripts) {
     if ($errors -and $errors.Count -gt 0) {
         $failed = $true
         Write-Host "FAIL  $relative"
-        foreach ($error in $errors) {
-            Write-Host ("  {0}:{1} {2}" -f $error.Extent.StartLineNumber, $error.Extent.StartColumnNumber, $error.Message)
+        foreach ($parseError in $errors) {
+            Write-Host ("  {0}:{1} {2}" -f $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
         }
     }
     else {
