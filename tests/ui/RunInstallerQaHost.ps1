@@ -49,15 +49,49 @@ try {
     if ($hasPrevious) {
         Copy-Item -LiteralPath $PreviousInstaller -Destination (Join-Path $work 'HeePOS-Setup-previous.exe') -Force
     }
+    $bootstrap = @'
+param(
+    [string]$Installer,
+    [string]$FixtureDirectory,
+    [string]$OutputDirectory,
+    [string]$PreviousInstaller = ''
+)
+$ErrorActionPreference = 'Stop'
+$profile = [Environment]::GetFolderPath('UserProfile')
+if ([string]::IsNullOrWhiteSpace($profile)) { $profile = $env:USERPROFILE }
+if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $env:USERPROFILE = $profile }
+$local = $env:LOCALAPPDATA
+if ([string]::IsNullOrWhiteSpace($local)) { $local = [Environment]::GetFolderPath('LocalApplicationData') }
+if ([string]::IsNullOrWhiteSpace($local)) { $local = Join-Path $profile 'AppData\Local' }
+$env:LOCALAPPDATA = $local
+$roaming = $env:APPDATA
+if ([string]::IsNullOrWhiteSpace($roaming)) { $roaming = [Environment]::GetFolderPath('ApplicationData') }
+if ([string]::IsNullOrWhiteSpace($roaming)) { $roaming = Join-Path $profile 'AppData\Roaming' }
+$env:APPDATA = $roaming
+$temp = Join-Path $local 'Temp'
+New-Item -ItemType Directory -Force -Path $temp | Out-Null
+if ([string]::IsNullOrWhiteSpace($env:TEMP) -or -not (Test-Path -LiteralPath $env:TEMP)) { $env:TEMP = $temp }
+if ([string]::IsNullOrWhiteSpace($env:TMP) -or -not (Test-Path -LiteralPath $env:TMP)) { $env:TMP = $temp }
+$common = @(
+    '-Installer', $Installer,
+    '-FixtureDirectory', $FixtureDirectory,
+    '-OutputDirectory', $OutputDirectory,
+    '-DisposableMachine'
+)
+if ($PreviousInstaller) { $common += @('-PreviousInstaller', $PreviousInstaller) }
+& (Join-Path $PSScriptRoot 'InstallerTest.ps1') @common
+exit 0
+'@
+    Set-Content -LiteralPath (Join-Path $work 'run-installer-qa.ps1') -Value $bootstrap -Encoding UTF8
     & icacls.exe $work /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Gagal memberi izin folder kerja (exit $LASTEXITCODE)." }
 
     $secure = ConvertTo-SecureString $password -AsPlainText -Force
     $cred = New-Object System.Management.Automation.PSCredential($user, $secure)
-    $arguments = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + (Join-Path $work 'InstallerTest.ps1') + '" ' +
+    $arguments = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + (Join-Path $work 'run-installer-qa.ps1') + '" ' +
         '-Installer "' + (Join-Path $work 'HeePOS-Setup-candidate.exe') + '" ' +
         '-FixtureDirectory "' + (Join-Path $work 'fixtures') + '" ' +
-        '-OutputDirectory "' + $resultsLocal + '" -DisposableMachine'
+        '-OutputDirectory "' + $resultsLocal + '"'
     if ($hasPrevious) { $arguments += ' -PreviousInstaller "' + (Join-Path $work 'HeePOS-Setup-previous.exe') + '"' }
 
     $p = Start-Process -FilePath 'powershell.exe' -Credential $cred -LoadUserProfile -WorkingDirectory $work `
