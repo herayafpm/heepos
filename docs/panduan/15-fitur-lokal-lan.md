@@ -46,7 +46,7 @@ Satu PC host dapat melayani banyak outlet dengan **database SQLCipher masing-mas
 1. Di host, buka **Lokasi Stok → Kelola Outlet & Outlet Aktif**, tambah outlet, lalu pilih outlet dan klik **Buat Database Terpisah**. Database dibuat di folder data host `outlets/<KODE>/pos.db` dan disalin master awalnya (produk, satuan, batch, member, pemasok, voucher, gift card, aturan harga) dari database pusat; identitas toko mengikuti outlet.
 2. Di terminal, isi **Kode outlet di host** (mis. `CABANG2`; kosong = outlet aktif perangkat) di halaman **Sinkronisasi**. Host merutekan sinkronisasi terminal ke database outlet tersebut; pairing/token dan data penjualan/shift/master/pemasok tersimpan di database outlet itu, terpisah dari outlet pusat.
 3. Dasbor web host dapat membuka outlet tertentu dengan `http://<IP-host>:<port>/?code=<kode>&outlet=<KODE>` (HTTPS jika diaktifkan).
-4. Outlet baru mulai dengan database sendiri; backup/restore dan laporan dilakukan pada database outlet terkait (belum ada konsolidasi otomatis lintas database di UI laporan pusat).
+4. **Laporan per Outlet** di host mengonsolidasikan outlet pusat dan seluruh outlet aktif yang memiliki database terpisah (dibaca read-only) untuk 30 hari terakhir, termasuk total omzet, laba kotor, biaya, penjualan tunai, dan kas shift terbuka; database outlet yang hilang/rusak dilaporkan `GAGAL` per baris tanpa membatalkan baris lain. Backup/restore tetap dilakukan per database; `Data & Ekspor` dapat menyalin backup berhasil secara otomatis ke folder tujuan tambahan.
 
 ## Kedaluwarsa dan markdown otomatis
 
@@ -70,7 +70,7 @@ Di dialog **Pembayaran Berhasil**, tombol **WhatsApp** dan **Email** menyimpan P
 
 Menu **Data & Ekspor** menyediakan:
 
-- **Folder backup tambahan** (satu folder per baris, mis. flashdisk atau network share). **Backup & Salin ke Semua** membuat backup terenkripsi lalu menyalin ke setiap folder dan memverifikasi SHA-256. Folder yang tidak tersedia dilaporkan gagal tanpa membatalkan salinan lain.
+- **Folder backup tambahan** (satu folder per baris, mis. flashdisk atau network share). **Backup & Salin ke Semua** membuat backup terenkripsi lalu menyalin ke setiap folder dan memverifikasi SHA-256. Centang **Salin otomatis backup terbaru ke semua folder tujuan** agar setiap backup terjadwal/manual yang berhasil langsung disalin ke semua tujuan; status terakhir per tujuan (`OK`/`GAGAL` beserta waktu dan pesan) disimpan dan dapat dilihat di halaman ini maupun **Pengaturan → Backup**. Folder yang tidak tersedia dilaporkan gagal tanpa membatalkan backup lokal atau salinan lain; salin otomatis dapat dinonaktifkan.
 - **Ekspor/Impor Paket Sync** (`.heeposync`) — paket master data (produk, member, pemasok, voucher, gift card) terenkripsi dengan kunci backup lokal. Impor bersifat idempoten berdasarkan kode/barcode. **Ekspor Paket Delta (7 hari)** hanya menyertakan data yang `updated_at`-nya dalam 7 hari terakhir.
 - **Impor Member / Pemasok / Satuan Produk (Excel)** — unduh template dari dialog, isi, lalu impor. Produk lama hanya diperbarui data utamanya.
 - **Template & Impor Katalog (Excel)** — template multi-sheet **Produk** + **Satuan**; impor katalog memproses sheet Produk terlebih dahulu lalu Satuan sekaligus.
@@ -89,7 +89,9 @@ Buka menu **Sinkronisasi**. Ada tiga mode:
 
 **Dasbor web pemilik:** di host, centang **Aktifkan dasbor web pemilik** (port bawaan `47778`, harus berbeda dari port host). Buka `http://<IP-host>:<port-dasbor>/?code=<kode-pasangan>` dari ponsel di Wi-Fi yang sama untuk melihat ringkasan penjualan hari ini, stok menipis, batch kedaluwarsa, shift terbuka, dan transaksi terbaru. Dasbor hanya-baca dan memerlukan kode pasangan. Centang **Gunakan HTTPS/TLS untuk dasbor web** untuk mengaktifkan HTTPS dengan sertifikat self-signed (browser akan memberi peringatan sertifikat sampai dipercaya).
 
-**TLS LAN:** centang **Gunakan TLS bersertifikat untuk koneksi LAN** di host dan terminal. Aplikasi membuat sertifikat self-signed per pengguna Windows (`CN=HeePOS LAN`) di certificate store `CurrentUser\My`. Terminal mem-pin fingerprint sertifikat host pada pairing pertama dan menolak host dengan fingerprint berbeda; fingerprint host tampil di halaman Sinkronisasi. Jika sertifikat host dibuat ulang, kosongkan pengaturan pin terminal (atau pasangkan ulang) agar terminal mempelajari fingerprint baru.
+**TLS LAN:** centang **Gunakan TLS bersertifikat untuk koneksi LAN** di host dan terminal. Aplikasi membuat sertifikat self-signed per pengguna Windows (`CN=HeePOS LAN`) di certificate store `CurrentUser\My`. Terminal mem-pin fingerprint sertifikat host pada pairing pertama dan menolak host dengan fingerprint berbeda; fingerprint host tampil di halaman Sinkronisasi. Tombol **Rotasi Sertifikat TLS Host** membuat sertifikat baru; setelah itu tekan **Hapus Pin Sertifikat Host** di setiap terminal (atau pasangkan ulang) agar terminal mempelajari fingerprint baru.
+
+**Kode pasangan dan perlindungan percobaan:** host baru membuat kode pasangan acak 12 karakter (sekitar 60 bit). Kode buatan pengguna minimal 8 karakter untuk kode baru; kode lama 4-7 karakter tetap diterima agar terminal yang sudah terpasang tidak terputus, dengan peringatan untuk segera diganti. Host menahan percobaan kode pasangan salah dan token perangkat salah setelah 5 kegagalan dalam 5 menit dengan backoff eksponensial (30 detik bertambah hingga 15 menit per alamat IP/perangkat); dasbor web juga membatasi percobaan kode salah. Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa mengulang efek samping.
 
 Komunikasi memakai TCP dengan bingkai JSON terenkripsi **AES-256-GCM**; kunci diturunkan dari kode pasangan host memakai PBKDF2-SHA256. Perangkat terminal dipasangkan sekali dan mendapat token acak yang disimpan hash-nya di host. Pengiriman bersifat idempoten berdasarkan `sync_uuid`, sehingga pengiriman ulang tidak menggandakan transaksi/shift/transfer.
 
@@ -108,7 +110,7 @@ Yang disinkronkan:
 
 - Konflik master tetap dideteksi dengan *last-write-wins* berbasis `updated_at`; perubahan yang kalah masuk antrean **Sinkronisasi → Riwayat Konflik Sinkronisasi** dan dapat diselesaikan manual: **Terapkan Data Terminal** (paksa) atau **Pertahankan Data Host**. Pastikan jam komputer host/terminal relatif sinkron.
 - Retur barang dari terminal disinkronkan sebagai nilai finansial (tanpa merinci item batch di host).
-- Multi-outlet database terpisah per outlet belum memiliki laporan konsolidasi otomatis lintas database; laporan per outlet diakses pada database masing-masing atau lewat dasbor `?outlet=<KODE>`.
+- Laporan konsolidasi lintas database outlet hanya mencakup outlet aktif yang terdaftar di host dan membaca database outlet terpisah secara read-only; database outlet yang sedang dipakai proses lain atau tidak tersedia dilaporkan `GAGAL` pada barisnya. Backup/restore tetap per database outlet.
 - TLS memakai sertifikat self-signed (bukan sertifikat CA publik) dan bukan enkripsi ganda dengan TLS untuk frame LAN—frame LAN tetap memakai AES-256-GCM di atas TLS. Dasbor HTTPS juga self-signed. Gunakan jaringan toko tepercaya dan jaga kerahasiaan kode pasangan.
 - Bila kuota voucher, saldo gift card, atau aturan tier berubah di host sebelum terminal sempat sinkron, penjualan terminal dapat tertahan di outbox dengan pesan kesalahan. Periksa status sinkronisasi dan selesaikan transaksi tersebut (void/ulang) atau samakan data sebelum melanjutkan.
 - Uji lapangan multi-PC dengan firewall dan perangkat toko nyata tetap perlu dilakukan sebelum operasional penuh.

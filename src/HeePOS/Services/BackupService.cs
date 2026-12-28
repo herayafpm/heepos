@@ -12,6 +12,7 @@ public sealed class BackupResult
     public bool Success { get; init; }
     public bool Warning { get; init; }
     public string Message { get; init; } = "";
+    public IReadOnlyList<BackupDestinationResult> Destinations { get; init; } = [];
 }
 
 public sealed class BackupEncryptionResult
@@ -272,8 +273,32 @@ public sealed class BackupService
                     message += $"\n{legacy.Failed:N0} backup lama tidak valid/gagal dienkripsi; file tidak diubah.";
                 }
             }
+            var destinationResults = new List<BackupDestinationResult>();
+            if (BackupDestinationsService.AutoCopyEnabled(_settings) &&
+                BackupDestinationsService.GetDestinations(_settings).Count > 0)
+            {
+                try
+                {
+                    destinationResults = BackupDestinationsService.CopyToAll(_settings, target);
+                    foreach (var copy in destinationResults)
+                    {
+                        message += $"\nSalin tujuan {(copy.Success ? "OK" : "GAGAL")} {copy.Folder}: {copy.Message}";
+                        if (!copy.Success) warning = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    warning = true;
+                    AppLog.Error("backup", "Salin backup ke tujuan tambahan gagal", ex);
+                    message += "\nSalin backup ke tujuan tambahan gagal: " + ex.Message;
+                }
+            }
             Audit("backup.success", target + (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
-            return new BackupResult { Performed = true, Success = true, Warning = warning, Message = message };
+            return new BackupResult
+            {
+                Performed = true, Success = true, Warning = warning, Message = message,
+                Destinations = destinationResults
+            };
         }
         catch (Exception ex)
         {

@@ -58,6 +58,7 @@ pwsh -File tests/PowerLossTest.ps1
 pwsh -NoProfile -File tools/CheckVersionConsistency.ps1
 pwsh -NoProfile -File tools/CheckPowerShellScripts.ps1
 pwsh -NoProfile -File tests/VersioningSelfTest.ps1
+pwsh -NoProfile -File tests/CoverageCheckSelfTest.ps1
 
 # Uji negatif verifikasi paket (memerlukan installer/output hasil build-installer)
 pwsh -NoProfile -File tests/PackagingVerificationSelfTest.ps1
@@ -65,7 +66,7 @@ pwsh -NoProfile -File tests/PackagingVerificationSelfTest.ps1
 
 Bila Smart App Control memblokir hasil build, tambahkan `-FromMemory` pada `RunSmokeTest.ps1`.
 
-CI (`.github/workflows/ci.yml`) menjalankan restore, build, dan tes di Windows untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Uji negatif tersebut memastikan mode default menolak paket tanpa manifest serta manifest saja, signature saja, atau signature tidak valid tetap ditolak meski memakai `-AllowUnsignedManifest`. Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
+CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserror`, xUnit + coverage (dengan ambang minimal 50% baris dan 38% cabang), smoke test, simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`), dan matriks restore skema 2 sampai terkini untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump dan pemeriksa coverage, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Pada push ke `main`/manual, artefak installer diunggah dan provenance-nya diattestasi. Workflow terpisah: `codeql.yml` (CodeQL C# `security-extended`), `dependency-review.yml` (menolak perubahan dependency berisiko high), dan `installer-qa.yml` (manual, hanya di VM Windows sekali pakai dengan runner self-hosted berlabel `heepos-installer-qa`, akun non-administrator; menjalankan `tests/InstallerTest.ps1` untuk instalasi/restore/uninstall nyata). Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
 
 ## Membuat installer
 
@@ -130,6 +131,7 @@ Restore senyap:
 
 - Migrasi 22 menambah `outlets.db_path`, `sync_conflicts.payload`/`resolved_at`, dan `sync_uuid` pada `supplier_returns`/`supplier_refund_receipts`.
 - `OutletDatabaseService` membuat database SQLCipher outlet terpisah di `outlets/<KODE>/pos.db` (salin master produk/satuan/batch/member/pemasok/voucher/gift card/aturan harga + pengaturan operasional, identitas toko dari outlet), dan `Db.UseOutletDatabase` mengarahkan `Db.Open()` per thread/async ke database tersebut. `LanHostServer` merutekan request `sync` berdasarkan `request.OutletCode`; pairing/token tersimpan per database outlet. `LanDashboardServer` menerima query `?outlet=<KODE>`.
+- `OutletReportService` (tindak lanjut 1.12.0) menggabungkan laporan outlet pusat dari database utama dan outlet tambahan dari database terpisah yang dibuka read-only via `Db.OpenFile`; kegagalan file hilang/rusak dicatat per baris. `BackupDestinationsService` dan `BackupService` menyalin backup yang berhasil ke semua tujuan tambahan secara otomatis (dapat dinonaktifkan lewat `backup.auto_copy`), menyimpan status per tujuan di `backup.destination_status`, dan tidak menggagalkan backup lokal bila satu tujuan offline.
 - `SupplierFinanceRepository` memasukkan retur dan refund pemasok ke outbox terminal; host menerapkannya idempoten.
 - Konflik master menyimpan payload kiriman terminal. Halaman Sinkronisasi → **Riwayat Konflik Sinkronisasi** dapat **Terapkan Data Terminal** (paksa diterapkan dengan timestamp baru) atau **Pertahankan Data Host**, lalu menandai konflik selesai.
 
@@ -191,15 +193,16 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 
 ## Status
 
-Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), laporan konsolidasi otomatis lintas database outlet, cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat CA untuk LAN. Runbook migrasi dan rollback ada di [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md).
+Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat CA untuk LAN. Runbook migrasi dan rollback ada di [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md).
 
 Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; stok host otoritatif), transfer stok, katalog host→terminal, member, voucher, gift card, pembelian/PO (termasuk penerimaan stok idempoten), serta faktur, pembayaran, retur, dan refund pemasok. Host multi-outlet 1.11.0 melayani database SQLCipher terpisah per outlet (`outlets/<KODE>/pos.db`). Konflik perubahan master dicatat di `sync_conflicts` dan dapat diselesaikan manual dari halaman Sinkronisasi. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
 
 ### Model ancaman LAN
 
-- Protokol sinkronisasi ditujukan untuk **jaringan lokal toko yang tepercaya**. Setiap bingkai JSON dienkripsi AES-256-GCM dengan kunci turunan PBKDF2-SHA256 (100.000 iterasi) dari kode pasangan host (8 karakter, ±40 bit) dan nonce acak per bingkai.
-- Tidak ada deteksi replay tingkat protokol; idempotensi berbasis `sync_uuid` serta inbox/outbox mencegah data ganda. Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall.
-- Rotasi kode pasangan di Pengaturan → Sinkronisasi bila terminal hilang atau diganti. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
+- Protokol sinkronisasi ditujukan untuk **jaringan lokal toko yang tepercaya**. Setiap bingkai JSON dienkripsi AES-256-GCM dengan kunci turunan PBKDF2-SHA256 (100.000 iterasi) dari kode pasangan host dan nonce acak per bingkai. Kode pasangan baru dibuat acak 12 karakter (sekitar 60 bit); kode lama 4-7 karakter tetap diterima agar terminal yang sudah dipasang tidak terputus dan diberi peringatan untuk diganti.
+- Host membatasi percobaan kode pasangan salah dan token perangkat salah per alamat IP/perangkat: setelah 5 kegagalan dalam 5 menit, koneksi ditahan dengan backoff eksponensial 30 detik hingga 15 menit. Dasbor web juga membatasi percobaan `code` salah dengan mekanisme serupa.
+- Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
+- Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall. Sertifikat dapat dirotasi dari halaman Sinkronisasi; setelah rotasi, tekan **Hapus Pin Sertifikat Host** di setiap terminal agar fingerprint baru dipelajari ulang. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
 
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

@@ -59,6 +59,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     private string _idleLockMinutes = "0";
     private bool _backupRetentionEnabled;
     private bool _autoEncryptLegacy = true;
+    private bool _backupAutoCopy = true;
+    private string _backupDestinationsText = "";
     private string _backupRetentionDays = "30";
     private string _offsiteDays = "7";
     private string _receiptLogoPath = "";
@@ -237,6 +239,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public string BackupUsage { get => _backupUsage; set => Set(ref _backupUsage, value); }
     public bool BackupRetentionEnabled { get => _backupRetentionEnabled; set => Set(ref _backupRetentionEnabled, value); }
     public bool AutoEncryptLegacy { get => _autoEncryptLegacy; set => Set(ref _autoEncryptLegacy, value); }
+    public bool BackupAutoCopy { get => _backupAutoCopy; set => Set(ref _backupAutoCopy, value); }
+    public string BackupDestinationsText { get => _backupDestinationsText; set => Set(ref _backupDestinationsText, value); }
+    public string BackupDestinationStatus => BackupDestinationsService.StatusText(_settings);
     public string OffsiteDays { get => _offsiteDays; set => Set(ref _offsiteDays, value); }
     public string OffsiteStatus => OffsiteBackup.StatusText(_settings);
     public RelayCommand CopyToUsbCommand { get; }
@@ -422,6 +427,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         BackupRetentionEnabled = _settings.BackupRetentionEnabled;
         AutoEncryptLegacy = !bool.TryParse(_settings.Get("backup.auto_encrypt_legacy", "true"), out var autoLegacy) || autoLegacy;
         BackupRetentionDays = _settings.BackupRetentionDays.ToString();
+        BackupAutoCopy = BackupDestinationsService.AutoCopyEnabled(_settings);
+        BackupDestinationsText = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(_settings));
         OffsiteDays = OffsiteBackup.ReminderDays(_settings).ToString();
         ReceiptLogoPath = _settings.ReceiptLogoPath;
         CashEnabled = _settings.CashEnabled;

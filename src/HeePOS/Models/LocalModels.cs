@@ -258,7 +258,23 @@ public sealed class OutletReportRow
     public long CashSales { get; set; }
     public long Expenses { get; set; }
     public long OpenShiftCash { get; set; }
-    public string Label => $"{Name} ({Code}): {Transactions} transaksi, omzet {Services.Money.Format(NetSales)}, laba kotor {Services.Money.Format(Profit)}, tunai {Services.Money.Format(CashSales)}, biaya {Services.Money.Format(Expenses)}, kas shift terbuka {Services.Money.Format(OpenShiftCash)}";
+    public string Error { get; set; } = "";
+    public bool HasError => !string.IsNullOrWhiteSpace(Error);
+    public string Label => $"{Name} ({Code}): {Transactions} transaksi, omzet {Services.Money.Format(NetSales)}, laba kotor {Services.Money.Format(Profit)}, tunai {Services.Money.Format(CashSales)}, biaya {Services.Money.Format(Expenses)}, kas shift terbuka {Services.Money.Format(OpenShiftCash)}" +
+        (HasError ? $" | GAGAL: {Error}" : "");
+}
+
+public sealed class OutletReportResult
+{
+    public List<OutletReportRow> Rows { get; init; } = new();
+    public int Transactions => Rows.Sum(r => r.Transactions);
+    public long NetSales => Rows.Sum(r => r.NetSales);
+    public long Profit => Rows.Sum(r => r.Profit);
+    public long CashSales => Rows.Sum(r => r.CashSales);
+    public long Expenses => Rows.Sum(r => r.Expenses);
+    public long OpenShiftCash => Rows.Sum(r => r.OpenShiftCash);
+    public int ErrorCount => Rows.Count(r => r.HasError);
+    public bool HasErrors => ErrorCount > 0;
 }
 
 public sealed class SyncConflict

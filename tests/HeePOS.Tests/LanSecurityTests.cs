@@ -1,0 +1,254 @@
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using HeePOS.Data;
+using HeePOS.Models;
+using HeePOS.Services;
+using Xunit;
+
+namespace HeePOS.Tests;
+
+[Collection(DatabaseCollection.Name)]
+public sealed class LanSecurityUnitTests
+{
+    private sealed class FakeClock : TimeProvider
+    {
+        private DateTimeOffset _now;
+        public FakeClock(DateTimeOffset now) => _now = now;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan by) => _now += by;
+    }
+
+    [Fact]
+    public void Rate_limiter_blocks_after_threshold_with_exponential_backoff_and_reset()
+    {
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        var limiter = new LanRateLimiter(clock, maxFailures: 3, window: TimeSpan.FromMinutes(5),
+            baseDelay: TimeSpan.FromSeconds(10), maxDelay: TimeSpan.FromSeconds(25));
+
+        Assert.Equal(TimeSpan.Zero, limiter.RecordFailure("1.2.3.4"));
+        Assert.Equal(TimeSpan.Zero, limiter.RecordFailure("1.2.3.4"));
+        Assert.False(limiter.IsBlocked("1.2.3.4", out _));
+        Assert.Equal(TimeSpan.FromSeconds(10), limiter.RecordFailure("1.2.3.4"));
+        Assert.True(limiter.IsBlocked("1.2.3.4", out var retry));
+        Assert.Equal(TimeSpan.FromSeconds(10), retry);
+
+        clock.Advance(TimeSpan.FromSeconds(9));
+        Assert.True(limiter.IsBlocked("1.2.3.4", out _));
+        clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.False(limiter.IsBlocked("1.2.3.4", out _));
+
+        Assert.Equal(TimeSpan.FromSeconds(20), limiter.RecordFailure("1.2.3.4"));
+        clock.Advance(TimeSpan.FromSeconds(21));
+        Assert.Equal(TimeSpan.FromSeconds(25), limiter.RecordFailure("1.2.3.4"));
+        limiter.Reset("1.2.3.4");
+        Assert.False(limiter.IsBlocked("1.2.3.4", out _));
+        Assert.Equal(TimeSpan.Zero, limiter.RecordFailure("1.2.3.4"));
+    }
+
+    [Fact]
+    public void Rate_limiter_starts_new_window_after_quiet_period()
+    {
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        var limiter = new LanRateLimiter(clock, maxFailures: 3, window: TimeSpan.FromMinutes(5),
+            baseDelay: TimeSpan.FromSeconds(10), maxDelay: TimeSpan.FromSeconds(25));
+        limiter.RecordFailure("auth");
+        limiter.RecordFailure("auth");
+        clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.Equal(TimeSpan.Zero, limiter.RecordFailure("auth"));
+        Assert.False(limiter.IsBlocked("auth", out _));
+    }
+
+    [Fact]
+    public void Replay_cache_returns_cached_response_until_expiry()
+    {
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        var cache = new LanReplayCache(clock, TimeSpan.FromMinutes(10), maxEntries: 16);
+        var response = new LanResponse { Ok = true, Token = "token-1" };
+        cache.Put("Device|PUSAT|req-1|hash", response);
+        Assert.True(cache.TryGet("device|pusat|REQ-1|hash", out var cached));
+        Assert.Same(response, cached);
+        clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.False(cache.TryGet("Device|PUSAT|req-1|hash", out _));
+    }
+
+    [Fact]
+    public void Ensure_pair_code_generates_long_random_code_and_keeps_existing_settings()
+    {
+        var settings = new SettingsRepository();
+        var oldCode = settings.SyncPairCode;
+        try
+        {
+            settings.Set("sync.pair_code", "");
+            var first = LanSyncService.EnsurePairCode(settings);
+            Assert.Equal(LanSyncService.GeneratedPairCodeLength, first.Length);
+            Assert.True(first.Length >= LanSyncService.MinPairCodeLength);
+            Assert.All(first, ch => Assert.Contains(ch, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"));
+            Assert.Equal(first, settings.SyncPairCode);
+
+            settings.Set("sync.pair_code", "");
+            var second = LanSyncService.EnsurePairCode(settings);
+            Assert.NotEqual(first, second);
+
+            settings.Set("sync.pair_code", "LAMA1234");
+            Assert.Equal("LAMA1234", LanSyncService.EnsurePairCode(settings));
+            Assert.False(LanSyncService.IsLegacyPairCode("LAMA1234"));
+            Assert.True(LanSyncService.IsLegacyPairCode("LAMA12"));
+            Assert.False(LanSyncService.IsLegacyPairCode("ABC"));
+        }
+        finally
+        {
+            settings.Set("sync.pair_code", oldCode);
+        }
+    }
+
+    [Fact]
+    public void Certificate_factory_creates_distinct_self_signed_identities()
+    {
+        using var first = LanCertificate.CreateSelfSigned();
+        using var second = LanCertificate.CreateSelfSigned();
+        Assert.True(first.HasPrivateKey);
+        Assert.Contains("CN=HeePOS LAN", first.Subject);
+        Assert.NotEqual(LanCertificate.Fingerprint(first), LanCertificate.Fingerprint(second));
+        Assert.True(first.NotAfter > DateTime.Now.AddYears(4));
+    }
+}
+
+[Collection(DatabaseCollection.Name)]
+public sealed class LanSecurityIntegrationTests
+{
+    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+    private static int FreePort()
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
+    }
+
+    [Fact]
+    public void Lan_host_dedupes_replayed_request_and_throttles_wrong_tokens()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var port = FreePort();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Keamanan")], "uji keamanan LAN");
+            host.Start(settings, port);
+
+            var deviceId = Guid.NewGuid().ToString("D");
+            var requestId = Guid.NewGuid().ToString("N");
+            var firstUuid = Guid.NewGuid().ToString("D");
+            var firstCode = "M" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+            var secondUuid = Guid.NewGuid().ToString("D");
+            var secondCode = "M" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+            var future = Db.Iso(DateTime.Now.AddMinutes(5));
+            var request = new LanRequest
+            {
+                Type = "sync", RequestId = requestId, DeviceId = deviceId, DeviceName = "Terminal Keamanan",
+                Members = [new LanMemberDto
+                {
+                    SyncUuid = firstUuid, Code = firstCode, Name = "Member Pertama",
+                    Phone = "0812" + Random.Shared.Next(1000000, 9999999), UpdatedAt = future, IsActive = true
+                }]
+            };
+            var first = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(first.Ok, first.Error);
+            Assert.Contains(firstUuid, first.AcceptedMemberUuids);
+            Assert.False(string.IsNullOrWhiteSpace(first.Token));
+
+            // Payload identik dengan RequestId sama: jawaban cache, efek samping tidak diulang.
+            request.Token = first.Token;
+            var replay = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(replay.Ok, replay.Error);
+            Assert.Contains(firstUuid, replay.AcceptedMemberUuids);
+
+            // Klien lama dapat memakai ulang RequestId untuk payload berbeda.
+            request.Members = [new LanMemberDto
+            {
+                SyncUuid = secondUuid, Code = secondCode, Name = "Member Kedua",
+                Phone = "0813" + Random.Shared.Next(1000000, 9999999), UpdatedAt = future, IsActive = true
+            }];
+            var second = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(second.Ok, second.Error);
+            Assert.Contains(secondUuid, second.AcceptedMemberUuids);
+            Assert.Contains(new MemberRepository().GetAll(), m => m.Code == secondCode);
+
+            // Percobaan token salah berulang dibatasi dengan jeda.
+            var authDevice = Guid.NewGuid().ToString("D");
+            var initial = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode,
+                new LanRequest { Type = "sync", DeviceId = authDevice, DeviceName = "Terminal Token" });
+            Assert.True(initial.Ok, initial.Error);
+            for (var i = 0; i < 5; i++)
+            {
+                var wrong = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode,
+                    new LanRequest { Type = "sync", DeviceId = authDevice, DeviceName = "Terminal Token", Token = "salah-" + i });
+                Assert.False(wrong.Ok);
+                Assert.Contains("Token perangkat tidak cocok", wrong.Error);
+            }
+            var blocked = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode,
+                new LanRequest { Type = "sync", DeviceId = authDevice, DeviceName = "Terminal Token", Token = "salah-lagi" });
+            Assert.False(blocked.Ok);
+            Assert.Contains("Terlalu banyak percobaan token", blocked.Error);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji keamanan LAN");
+        }
+    }
+
+    [Fact]
+    public void Lan_host_temporarily_blocks_wrong_pair_code_attempts()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var pairCode = Unique("PAIR");
+        LanHostServer? host = null;
+        LanHostServer? fresh = null;
+        try
+        {
+            var port = FreePort();
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Batas")], "uji batas LAN");
+            host = new LanHostServer();
+            host.Start(settings, port);
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Throws<InvalidOperationException>(() => LanSyncService.SendRequest(
+                    $"127.0.0.1:{port}", "KODESALAH12", new LanRequest { Type = "ping", DeviceName = "Uji" }));
+            }
+            Assert.Throws<InvalidOperationException>(() => LanSyncService.SendRequest(
+                $"127.0.0.1:{port}", pairCode, new LanRequest { Type = "ping", DeviceName = "Uji" }));
+            host.Dispose();
+            host = null;
+
+            var freshPort = FreePort();
+            fresh = new LanHostServer();
+            fresh.Start(settings, freshPort);
+            var ok = LanSyncService.SendRequest($"127.0.0.1:{freshPort}", pairCode,
+                new LanRequest { Type = "ping", DeviceName = "Uji" });
+            Assert.True(ok.Ok);
+        }
+        finally
+        {
+            host?.Dispose();
+            fresh?.Dispose();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji batas LAN");
+        }
+    }
+}

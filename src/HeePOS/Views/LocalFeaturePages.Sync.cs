@@ -19,7 +19,7 @@ internal static partial class LocalFeaturePages
         var mode = new ComboBox { ItemsSource = new[] { "Mandiri (offline lokal)", "Host LAN", "Terminal LAN" } };
         var device = new HintBox { Hint = "Nama komputer ini", MaxLength = 60 };
         var port = new HintBox { Hint = "Contoh: 47777", MaxLength = 5 };
-        var pairCode = new HintBox { Hint = "Kode pasangan host / terminal", MaxLength = 20 };
+        var pairCode = new HintBox { Hint = "Kode pasangan host / terminal (kode baru minimal 8 karakter)", MaxLength = 20 };
         var address = new HintBox { Hint = "Contoh: 192.168.1.10:47777", MaxLength = 120 };
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
         var syncOutletCode = new HintBox { Hint = "Contoh: PUSAT atau CABANG2 (kosong = outlet aktif perangkat)", MaxLength = 20 };
@@ -70,6 +70,9 @@ internal static partial class LocalFeaturePages
                 : "";
             hostInfo.Text = (SyncRuntime.HostRunning ? $"Host AKTIF di port {SyncRuntime.HostPort}. " : "Host belum aktif. ") +
                 $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " + tlsText +
+                (LanSyncService.IsLegacyPairCode(settings.SyncPairCode)
+                    ? " PERHATIAN: kode pasangan lama (<8 karakter) masih didukung; buat kode baru 8-20 karakter saat semua terminal siap diperbarui. "
+                    : "") +
                 "Izinkan port ini (dan port dasbor) di Windows Firewall jaringan privat." + dashboardText;
         }
         page.Field("Mode perangkat", mode);
@@ -94,9 +97,21 @@ internal static partial class LocalFeaturePages
                 throw new InvalidOperationException("Port dasbor web harus 1024-65535.");
             if (dp == p) throw new InvalidOperationException("Port dasbor web harus berbeda dari port host LAN.");
             var selectedMode = mode.SelectedIndex switch { 1 => "host", 2 => "terminal", _ => "standalone" };
+            var storedCode = settings.SyncPairCode.Trim().ToUpperInvariant();
             var code = pairCode.Text.Trim().ToUpperInvariant();
-            if (selectedMode != "standalone" && code.Length < 4)
+            if (selectedMode == "host" && code.Length == 0)
+            {
+                code = LanSyncService.GeneratePairCode();
+                pairCode.Text = code;
+            }
+            if (selectedMode != "standalone" && code.Length < LanSyncService.LegacyMinPairCodeLength)
                 throw new InvalidOperationException("Kode pasangan minimal 4 karakter untuk mode Host/Terminal.");
+            if (selectedMode == "host" && code.Length < LanSyncService.MinPairCodeLength &&
+                !code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Kode pasangan host baru minimal 8 karakter. Kosongkan agar dibuat otomatis (12 karakter).");
+            if (selectedMode == "terminal" && LanSyncService.IsLegacyPairCode(code) &&
+                !code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
+                page.Hint("Kode pasangan lama (<8 karakter) masih didukung untuk kompatibilitas. Minta host memakai kode 8-20 karakter bila memungkinkan.");
             if (selectedMode == "terminal" && address.Text.Trim().Length == 0)
                 throw new InvalidOperationException("Alamat host LAN wajib diisi untuk mode Terminal.");
             settings.SetMany([
@@ -140,9 +155,35 @@ internal static partial class LocalFeaturePages
             var host = address.Text.Trim();
             var code = pairCode.Text.Trim().ToUpperInvariant();
             if (host.Length == 0 || code.Length == 0) throw new InvalidOperationException("Isi alamat dan kode pasangan host.");
-            var response = LanSyncService.SendRequest(host, code, new LanRequest { Type = "ping", DeviceName = device.Text.Trim() });
+            var useTls = syncTls.IsChecked == true;
+            var response = LanSyncService.SendRequest(host, code, new LanRequest { Type = "ping", DeviceName = device.Text.Trim() },
+                useTls: useTls,
+                pinnedFingerprint: string.IsNullOrWhiteSpace(settings.SyncHostCert) ? null : settings.SyncHostCert,
+                learnFingerprint: fp =>
+                {
+                    if (useTls && string.IsNullOrWhiteSpace(settings.SyncHostCert)) settings.SyncHostCert = fp;
+                });
             if (!response.Ok) throw new InvalidOperationException(response.Error);
             page.Hint($"Host terhubung: {response.HostName} (perangkat {response.HostDeviceId}).");
+        });
+        page.Action("Rotasi Sertifikat TLS Host", () =>
+        {
+            OperatorSession.RequireOwner();
+            if (AppMessageBox.Show(Owner,
+                    "Buat sertifikat TLS host baru?\n\nSemua terminal yang mem-pin fingerprint lama harus menekan Hapus Pin Sertifikat Host sebelum dapat terhubung kembali.",
+                    "Rotasi Sertifikat TLS", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            var rotated = LanCertificate.Rotate();
+            var fingerprint = LanCertificate.Fingerprint(rotated);
+            SyncRuntime.Restart(settings);
+            page.Hint("Sertifikat TLS host dirotasi. Fingerprint baru: " + fingerprint + ". Hapus pin sertifikat host di terminal lalu sambungkan ulang.");
+            Load();
+        });
+        page.Action("Hapus Pin Sertifikat Host", () =>
+        {
+            OperatorSession.RequireOwner();
+            settings.SyncHostCert = "";
+            page.Hint("Pin sertifikat host dihapus. Terminal akan mempelajari fingerprint host pada koneksi TLS berikutnya.");
+            Load();
         });
         page.Action("Hentikan Host / Sync", () =>
         {

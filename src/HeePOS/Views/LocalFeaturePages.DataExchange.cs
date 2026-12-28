@@ -22,18 +22,34 @@ internal static partial class LocalFeaturePages
             Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings))
         };
         page.Field("Folder backup tambahan (satu folder per baris: USB / network share)", destinations);
+        var autoCopy = new CheckBox
+        {
+            Content = "Salin otomatis backup terbaru ke semua folder tujuan setelah backup terjadwal/berhasil",
+            IsChecked = BackupDestinationsService.AutoCopyEnabled(settings)
+        };
+        page.Body.Children.Add(autoCopy);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, Margin = new Thickness(0, 8, 0, 0) };
+        status.Text = BackupDestinationsService.StatusText(settings);
         page.Body.Children.Add(status);
+        void LoadDestinations()
+        {
+            destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings));
+            autoCopy.IsChecked = BackupDestinationsService.AutoCopyEnabled(settings);
+            status.Text = BackupDestinationsService.StatusText(settings);
+        }
         page.Action("Simpan Tujuan", () =>
         {
+            BackupDestinationsService.SetAutoCopy(settings, autoCopy.IsChecked == true);
             BackupDestinationsService.SaveDestinations(settings, destinations.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
-            status.Text = "Daftar folder tujuan backup disimpan.";
+            status.Text = "Daftar folder tujuan backup disimpan.\n" + BackupDestinationsService.StatusText(settings);
         });
         page.Action("Backup & Salin ke Semua", () =>
         {
             var backup = new BackupService(settings).BackupNow();
             if (!backup.Success) throw new InvalidOperationException(backup.Message);
-            var results = BackupDestinationsService.CopyLatestToAll(settings);
+            var results = backup.Destinations.Count > 0
+                ? backup.Destinations.ToList()
+                : BackupDestinationsService.CopyLatestToAll(settings);
             status.Text = results.Count == 0
                 ? "Backup selesai. Belum ada folder tujuan tambahan."
                 : "Backup selesai.\n" + string.Join("\n", results.Select(r => (r.Success ? "OK  " : "GAGAL  ") + r.Folder + ": " + r.Message));
@@ -105,8 +121,8 @@ internal static partial class LocalFeaturePages
             var path = new LocalDataExchangeService().ExportCodedJournalCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
             status.Text = "Jurnal format import akuntansi (KodeAkun) disimpan: " + path;
         });
-        page.Action("Muat Ulang", () => destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings)));
-        page.Reload = () => destinations.Text = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(settings));
+        page.Action("Muat Ulang", LoadDestinations);
+        page.Reload = LoadDestinations;
         return page;
     }
 

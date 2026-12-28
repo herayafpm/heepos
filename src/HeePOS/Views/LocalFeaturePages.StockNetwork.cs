@@ -85,11 +85,14 @@ internal static partial class LocalFeaturePages
     {
         var from = DateTime.Today.AddDays(-30);
         var to = DateTime.Today;
-        var rows = new OutletRepository().GetReport(from, to);
-        var lines = new List<string> { $"Laporan per outlet {from:dd/MM/yyyy} s/d {to:dd/MM/yyyy}", "" };
-        foreach (var row in rows) lines.Add(row.Label);
+        var report = new OutletReportService().GetReport(from, to);
+        var lines = new List<string> { $"Laporan konsolidasi per outlet {from:dd/MM/yyyy} s/d {to:dd/MM/yyyy}", "" };
+        foreach (var row in report.Rows) lines.Add(row.Label);
+        if (report.Rows.Count == 0) lines.Add("Belum ada outlet aktif.");
         lines.Add("");
-        lines.Add($"Total omzet: {Money.Format(rows.Sum(r => r.NetSales))} | Total laba kotor: {Money.Format(rows.Sum(r => r.Profit))} | Total biaya: {Money.Format(rows.Sum(r => r.Expenses))}");
+        lines.Add($"Total omzet: {Money.Format(report.NetSales)} | Total laba kotor: {Money.Format(report.Profit)} | Total biaya: {Money.Format(report.Expenses)} | Kas shift terbuka: {Money.Format(report.OpenShiftCash)}");
+        if (report.HasErrors)
+            lines.Add($"PERINGATAN: {report.ErrorCount} outlet gagal dibaca; periksa pesan GAGAL di atas.");
         var body = string.Join("\n", lines);
         new TextReportWindow("Laporan per Outlet", body, () => { }) { Owner = Owner }.ShowDialog();
     }

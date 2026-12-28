@@ -22,9 +22,12 @@ Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Sim
 - Hapus backup lama otomatis (awalnya 30 hari).
 - **Simpan Pengaturan Backup**.
 
+- **Simpan Pengaturan Backup** pada **Pengaturan → Backup** juga menyimpan daftar folder tujuan tambahan (satu folder per baris) dan opsi **Salin otomatis backup terbaru ke semua folder tujuan setelah backup berhasil** (aktif secara bawaan). Status terakhir tiap tujuan (`OK`/`GAGAL`, waktu, pesan) ditampilkan di sana; folder tujuan juga dapat diatur di menu **Data & Ekspor**.
+- Backup yang berhasil disalin otomatis ke semua tujuan dengan verifikasi SHA-256. Bila satu folder (mis. USB lepas atau share offline) gagal, backup lokal tetap sukses dan peringatan ditampilkan; kegagalan tidak menghentikan salinan ke tujuan lain.
+
 | Tombol | Fungsi |
 | --- | --- |
-| **Backup Sekarang** | Buat backup saat ini juga |
+| **Backup Sekarang** | Buat backup saat ini juga (dan salin otomatis ke tujuan bila aktif) |
 | **Ekspor Kunci Backup** | Salin `backup.key` |
 | **Salin Backup ke USB** | Salin backup terbaru dengan verifikasi. Ada pengingat tiap 7 hari (0 = mati) |
 | **Enkripsi Backup Lama** | Enkripsi backup dari versi lama |

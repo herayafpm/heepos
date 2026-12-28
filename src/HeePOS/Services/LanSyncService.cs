@@ -28,14 +28,31 @@ public sealed partial class LanSyncService
     public static string EnsurePairCode(SettingsRepository settings)
     {
         if (!string.IsNullOrWhiteSpace(settings.SyncPairCode)) return settings.SyncPairCode;
-        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        var chars = new char[8];
-        Span<byte> bytes = stackalloc byte[8];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        for (var i = 0; i < chars.Length; i++) chars[i] = alphabet[bytes[i] % alphabet.Length];
-        var code = new string(chars);
+        var code = GeneratePairCode();
         settings.SyncPairCode = code;
         return code;
+    }
+
+    public const int MinPairCodeLength = 8;
+    public const int LegacyMinPairCodeLength = 4;
+    public const int GeneratedPairCodeLength = 12;
+    private const string PairCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /// <summary>Membuat kode pasangan acak 12 karakter (sekitar 60 bit) tanpa karakter ambigu.</summary>
+    public static string GeneratePairCode()
+    {
+        var chars = new char[GeneratedPairCodeLength];
+        Span<byte> bytes = stackalloc byte[GeneratedPairCodeLength];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+        for (var i = 0; i < chars.Length; i++) chars[i] = PairCodeAlphabet[bytes[i] % PairCodeAlphabet.Length];
+        return new string(chars);
+    }
+
+    /// <summary>Kode lama 4-7 karakter tetap diterima agar terminal yang sudah dipasang tidak putus.</summary>
+    public static bool IsLegacyPairCode(string? code)
+    {
+        var length = (code ?? "").Trim().Length;
+        return length >= LegacyMinPairCodeLength && length < MinPairCodeLength;
     }
 
     public LanResponse SyncNow()
