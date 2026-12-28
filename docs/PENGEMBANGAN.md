@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md) · [Kontribusi](../CONTRIBUTING.md) · [Keamanan](../SECURITY.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.12.0**, skema data **22**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.13.0**, skema data **22**.
 
 ## Menyiapkan
 
@@ -66,6 +66,25 @@ pwsh -NoProfile -File tests/PackagingVerificationSelfTest.ps1
 
 Bila Smart App Control memblokir hasil build, tambahkan `-FromMemory` pada `RunSmokeTest.ps1`.
 
+QA instalasi/upgrade nyata dapat dijalankan lokal memakai Windows Sandbox (membuat user lokal standar `qa`, bukan akun pengguna host):
+
+```powershell
+# Fixture sintetis skema 2..terkini (folder hasil harus baru)
+pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -Configuration Release -TestArguments @("--release-restore", (Join-Path $env:TEMP "heepos-fixtures-qa"))'
+
+# Uji installer/restore/uninstall/upgrade sebagai user non-admin
+pwsh -NoProfile -File tests/ui/Start-InstallerSandbox.ps1 `
+  -Installer installer/output/HeePOS-Setup-1.13.0.exe `
+  -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures") `
+  -PreviousInstaller <path-HeePOS-Setup-sebelumnya.exe>
+
+# Uji upgrade UI interaktif (Advanced/OpenApp/Clean)
+pwsh -NoProfile -File tests/ui/Start-UiSandbox.ps1 -Mode Advanced `
+  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.13.0.exe
+```
+
+Workflow manual `installer-qa.yml` menjalankan `tests/InstallerTest.ps1` yang sama pada runner self-hosted berlabel `heepos-installer-qa` di VM sekali pakai (akun non-administrator).
+
 CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserror`, xUnit + coverage (dengan ambang minimal 50% baris dan 38% cabang), smoke test, simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`), dan matriks restore skema 2 sampai terkini untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump dan pemeriksa coverage, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Pada push ke `main`/manual, artefak installer diunggah dan provenance-nya diattestasi. Workflow terpisah: `codeql.yml` (CodeQL C# `security-extended`), `dependency-review.yml` (menolak perubahan dependency berisiko high), dan `installer-qa.yml` (manual, hanya di VM Windows sekali pakai dengan runner self-hosted berlabel `heepos-installer-qa`, akun non-administrator; menjalankan `tests/InstallerTest.ps1` untuk instalasi/restore/uninstall nyata). Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
 
 ## Membuat installer
@@ -75,7 +94,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.12.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.13.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -86,7 +105,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.12.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.13.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -148,8 +167,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.12.0",
-  "file": "HeePOS-Setup-1.12.0.exe",
+  "version": "1.13.0",
+  "file": "HeePOS-Setup-1.13.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
@@ -203,6 +222,8 @@ Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; 
 - Host membatasi percobaan kode pasangan salah dan token perangkat salah per alamat IP/perangkat: setelah 5 kegagalan dalam 5 menit, koneksi ditahan dengan backoff eksponensial 30 detik hingga 15 menit. Dasbor web juga membatasi percobaan `code` salah dengan mekanisme serupa.
 - Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
 - Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall. Sertifikat dapat dirotasi dari halaman Sinkronisasi; setelah rotasi, tekan **Hapus Pin Sertifikat Host** di setiap terminal agar fingerprint baru dipelajari ulang. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
+
+QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0.
 
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

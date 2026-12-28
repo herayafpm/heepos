@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Satu-satunya sumber versi rilis HeePOS. Setelah mengubahnya, jalankan tools/CheckVersionConsistency.ps1. -->
-    <HeePosVersion>1.12.0</HeePosVersion>
+    <HeePosVersion>1.13.0</HeePosVersion>
     <Version>$(HeePosVersion)</Version>
     <FileVersion>$(HeePosVersion).0</FileVersion>
     <AssemblyVersion>$(HeePosVersion).0</AssemblyVersion>

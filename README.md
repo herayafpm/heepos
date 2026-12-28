@@ -3,7 +3,7 @@
 **Aplikasi kasir (POS) lokal untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan tanpa internet dan tanpa biaya server. Satu komputer dapat langsung dipakai, dan beberapa PC kasir bisa disinkronkan lewat jaringan lokal (LAN) dengan mode host + terminal yang tetap bisa berjualan saat offline.
 
 [![Build and smoke tests](https://github.com/herayafpm/heepos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herayafpm/heepos/actions/workflows/ci.yml)
-![Versi 1.12.0](https://img.shields.io/badge/versi-1.12.0-7c3aed)
+![Versi 1.13.0](https://img.shields.io/badge/versi-1.13.0-7c3aed)
 ![Windows 10 dan 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078d4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
@@ -53,7 +53,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 **Persyaratan:** Windows 10/11 64-bit dan printer yang sudah terpasang di Windows. Scanner barcode USB (mode keyboard) disarankan.
 
-1. Unduh `HeePOS-Setup-1.12.0.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
+1. Unduh `HeePOS-Setup-1.13.0.exe` dari [halaman rilis](https://github.com/herayafpm/heepos/releases), lalu jalankan. Tidak perlu hak administrator.
 2. Buat akun **Pemilik**.
 3. Ikuti [langkah menyiapkan toko](docs/panduan/01-instalasi.md#menyiapkan-toko).
 
@@ -64,11 +64,11 @@ Semua gambar memakai data contoh (toko fiktif).
 > Installer belum ditandatangani secara digital. Bila muncul "Windows melindungi PC Anda", ikuti [panduan SmartScreen](docs/panduan/14-peringatan-smartscreen.md). Smart App Control yang aktif dapat memblokirnya sepenuhnya.
 
 > [!IMPORTANT]
-> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.12.0.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
+> **Upgrade dari HeePOS 1.6.0:** pasang installer versi baru (`HeePOS-Setup-1.13.0.exe` atau lebih baru) secara **manual sekali** karena 1.6.0 memakai kunci pembaruan lama. Cocokkan SHA256 installer dengan `SHA256SUMS.txt` di halaman rilis. Setelah versi baru terpasang, pembaruan otomatis berikutnya dapat diverifikasi dengan `update.json`/`update.json.sig` bertanda tangan.
 
 ## Status
 
-Rilis 1.7.0 dan 1.8.0 sudah diterbitkan; rilis 1.8.0 memakai skema database 19. Versi **1.12.0** (skema database 22) menandai pembukaan kode sumber HeePOS di bawah lisensi MIT, dengan panduan kontribusi dan keamanan, pembersihan dokumentasi internal, serta pembaruan dependensi; tindak lanjutnya menambahkan penguatan CI, hardening LAN (kode pasangan 12 karakter, rate limit/backoff, replay dedupe, rotasi sertifikat), laporan konsolidasi lintas database outlet, dan salin otomatis backup ke tujuan tambahan tanpa perubahan skema maupun versi. Versi **1.11.1** (skema database 22, tanpa perubahan skema) menyempurnakan antarmuka: sidebar ringkas dengan grup dropdown, mode Kasir layar penuh tanpa sidebar, dan layar pelanggan (monitor 2) yang dirombak. Versi **1.11.0** menambahkan host multi-outlet dengan database SQLCipher terpisah per outlet (satu host melayani banyak toko), sinkronisasi retur/refund pemasok dari terminal, dan antrean resolusi konflik manual (terapkan data terminal atau pertahankan host). Versi 1.10.0 menambahkan sinkronisasi faktur/pembayaran pemasok, log konflik, dan jurnal import berkode akun; 1.9.0 mencakup sinkronisasi master/PO, TLS/HTTPS opsional, multi-outlet dengan laporan per outlet, dan jurnal umum CSV. Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
+Rilis 1.7.0 dan 1.8.0 sudah diterbitkan; rilis 1.8.0 memakai skema database 19. Versi **1.13.0** (28 Desember 2026, skema database 22) menambahkan penguatan CI, hardening LAN (kode pasangan 12 karakter, rate limit/backoff, replay dedupe, rotasi sertifikat), laporan konsolidasi lintas database outlet, dan salin otomatis backup ke tujuan tambahan. Versi **1.12.0** (skema database 22) menandai pembukaan kode sumber HeePOS di bawah lisensi MIT, dengan panduan kontribusi dan keamanan, pembersihan dokumentasi internal, serta pembaruan dependensi. Versi **1.11.1** (skema database 22, tanpa perubahan skema) menyempurnakan antarmuka: sidebar ringkas dengan grup dropdown, mode Kasir layar penuh tanpa sidebar, dan layar pelanggan (monitor 2) yang dirombak. Versi **1.11.0** menambahkan host multi-outlet dengan database SQLCipher terpisah per outlet (satu host melayani banyak toko), sinkronisasi retur/refund pemasok dari terminal, dan antrean resolusi konflik manual (terapkan data terminal atau pertahankan host). Versi 1.10.0 menambahkan sinkronisasi faktur/pembayaran pemasok, log konflik, dan jurnal import berkode akun; 1.9.0 mencakup sinkronisasi master/PO, TLS/HTTPS opsional, multi-outlet dengan laporan per outlet, dan jurnal umum CSV. Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
 
 ## Untuk pengembang
 

@@ -8,8 +8,8 @@
 param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
     [string]$Mode = 'Advanced',
-    [string]$OldVersion = '1.11.1',
-    [string]$NewVersion = '1.12.0'
+    [string]$OldVersion = '1.12.0',
+    [string]$NewVersion = '1.13.0'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -131,41 +131,105 @@ function Write-ChildDump {
     return $path
 }
 
+function Get-NavButton {
+    param($MainRoot, [string]$Title)
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $all = Get-UiaAll -Root $MainRoot -ControlType ([System.Windows.Automation.ControlType]::Text)
+    foreach ($el in $all) {
+        try {
+            if ($el.Current.Name -ne $Title) { continue }
+            $r = $el.Current.BoundingRectangle
+            if ($r.Left -lt 0 -or $r.Left -ge 215 -or $r.Width -le 0 -or $r.Height -le 0) { continue }
+            $node = $el
+            for ($depth = 0; $depth -lt 6 -and $null -ne $node; $depth++) {
+                $ct = $node.Current.ControlType
+                if ($ct -eq [System.Windows.Automation.ControlType]::Button) { return $node }
+                $node = $walker.GetParent($node)
+            }
+            # Fallback untuk item lama berbasis ListBoxItem.
+            $node = $el
+            for ($depth = 0; $depth -lt 6 -and $null -ne $node; $depth++) {
+                if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) { return $node }
+                $node = $walker.GetParent($node)
+            }
+        } catch { }
+    }
+    return $null
+}
+
+function Open-SidebarIfHidden {
+    param($MainRoot)
+    $menu = $null
+    foreach ($b in @(Get-UiaAll -Root $MainRoot -ControlType ([System.Windows.Automation.ControlType]::Button))) {
+        try {
+            $bn = [string]$b.Current.Name
+            $bh = [string]$b.Current.HelpText
+            if ($bn -match '(?i)menu' -or $bh -match '(?i)menu') { $menu = $b; break }
+        } catch { }
+    }
+    if ($null -ne $menu) {
+        try {
+            Invoke-Element -Element $menu
+            Log 'sidebar dibuka via Menu'
+            Start-Sleep -Milliseconds 500
+        } catch { }
+    }
+}
+
 function Select-Nav {
     param($MainRoot, [string]$Title, [int]$TimeoutMs = 8000)
+    $groups = @{
+        'Produk' = 'Inventaris'; 'Stok' = 'Inventaris'; 'Opname' = 'Inventaris'
+        'Kedaluwarsa' = 'Inventaris'; 'Lokasi Stok' = 'Inventaris'
+        'Member' = 'Penjualan'; 'Promo & Member' = 'Penjualan'
+        'Grosir & Promo' = 'Penjualan'; 'Label Harga' = 'Penjualan'
+        'Pembelian' = 'Operasional'; 'Data & Ekspor' = 'Operasional'; 'Sinkronisasi' = 'Operasional'
+    }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $expanded = $false
+    $menuTried = $false
     do {
-        $all = Get-UiaAll -Root $MainRoot -ControlType ([System.Windows.Automation.ControlType]::Text)
-        foreach ($el in $all) {
+        $node = Get-NavButton -MainRoot $MainRoot -Title $Title
+        if ($null -ne $node) {
             try {
-                if ($el.Current.Name -ne $Title) { continue }
-                $r = $el.Current.BoundingRectangle
-                if ($r.Left -lt 0 -or $r.Left -ge 215 -or $r.Width -le 0 -or $r.Height -le 0) { continue }
-                # Sidebar dapat terlipat pada layar 1280x720. Pilih ListBoxItem lewat
-                # SelectionItemPattern agar navigasi tidak bergantung pada klik koordinat.
-                $node = $el
-                $listItem = $null
-                for ($depth = 0; $depth -lt 5 -and $null -ne $node; $depth++) {
-                    if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) {
-                        $listItem = $node
-                        break
-                    }
-                    $node = $walker.GetParent($node)
+                $ct = $node.Current.ControlType
+                if ($ct -eq [System.Windows.Automation.ControlType]::ListItem) {
+                    try {
+                        $sip = $node.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
+                        $sip.ScrollIntoView()
+                    } catch { }
+                    $sel = $node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+                    $sel.Select()
+                    Start-Sleep -Milliseconds 700
+                    Log "nav '$Title' dipilih selected=$($sel.Current.IsSelected)"
+                    return $true
                 }
-                if ($null -eq $listItem) { continue }
-                try {
-                    $sip = $listItem.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
-                    $sip.ScrollIntoView()
-                } catch { }
-                $sel = $listItem.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
-                $sel.Select()
+                $node.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
                 Start-Sleep -Milliseconds 700
-                Log "nav '$Title' dipilih selected=$($sel.Current.IsSelected)"
+                Log "nav '$Title' dipilih via invoke"
                 return $true
             } catch { }
         }
-        Start-Sleep -Milliseconds 250
+        if (-not $expanded -and $groups.ContainsKey($Title)) {
+            $groupButton = Get-NavButton -MainRoot $MainRoot -Title $groups[$Title]
+            if ($null -ne $groupButton) {
+                try {
+                    $expanded = $true
+                    $groupButton.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+                    Log "grup '$($groups[$Title])' dibuka"
+                    Start-Sleep -Milliseconds 450
+                    continue
+                } catch { }
+            }
+        }
+        if (-not $menuTried -and $sw.ElapsedMilliseconds -gt 400) {
+            $menuTried = $true
+            if ($null -eq (Get-NavButton -MainRoot $MainRoot -Title 'Beranda')) {
+                Open-SidebarIfHidden -MainRoot $MainRoot
+                if ($null -ne (Get-NavButton -MainRoot $MainRoot -Title 'Beranda')) { continue }
+            }
+        }
+        Start-Sleep -Milliseconds 200
     } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
     Log "nav '$Title' TIDAK ditemukan"
     return $false
@@ -659,7 +723,7 @@ try {
     Write-ChildDump -Hwnd $wizHwnd -Name 'wizard-update' | Out-Null
     Check 'halaman Update HeePOS tampil' $updateOk ''
     $updateText = Get-WizardChildTexts -Hwnd $wizHwnd
-    Check "halaman Update menyebut versi $OldVersion -> $NewVersion" ($updateText -match "Update from version $oldEsc to $newEsc\.") $updateText.Substring(0, [Math]::Min(220, $updateText.Length))
+    Check "halaman Update menyebut versi $OldVersion -> $NewVersion" ($updateText -match "Update from version $oldEsc(\.0)? to $newEsc(\.0)?\.") $updateText.Substring(0, [Math]::Min(220, $updateText.Length))
     Check 'opsi update-only dan advanced tampil' (($updateText -match 'What is new:') -and ($updateText -match 'Store data, accounts, and settings are kept\.')) 'daftar opsi sendiri digambar owner-draw (diverifikasi lewat screenshot + pilihan Advanced)'
     Check 'judul jendela wizard menjadi Update - HeePOS' ($wiz.Title -eq 'Update - HeePOS') "title='$($wiz.Title)'"
     Shot 'wizard-update-only' $wizHwnd
@@ -959,6 +1023,7 @@ try {
     $p2ok = Resolve-StartupPrompts -ProcessId $appPid2 -MainHwnd $main2.Handle -TimeoutMs 20000
     Check 'prompt awal 1.5.3 ditangani' $p2ok ''
     $m2root = Uia-Root -Hwnd $main2.Handle
+    Open-SidebarIfHidden -MainRoot $m2root
     Assert-Text -Root $m2root -Pattern "Versi $newEsc" -Label "label versi $NewVersion tampil di sidebar" -TimeoutMs 8000
     Check "label versi lama $OldVersion tidak tampil lagi" ($null -eq (Find-UiaRegex -Root $m2root -Pattern "Versi $oldEsc" -TimeoutMs 800)) ''
     Assert-Text -Root $m2root -Pattern 'Budi Santoso' -Label 'akun pemilik tetap tampil sebagai operator' -TimeoutMs 5000

@@ -1,6 +1,6 @@
 # Code signing produksi HeePOS
 
-Status: **pipeline siap, sertifikat produksi belum tersedia**. Rilis 1.11.1 dan
+Status: **pipeline siap, sertifikat produksi belum tersedia**. Rilis 1.13.0 dan
 sebelumnya masih `Authenticode: NotSigned`. Dokumen ini menjelaskan cara
 menghasilkan paket produksi yang ditandatangani dan cara memverifikasinya.
 
@@ -100,12 +100,13 @@ tangan dilakukan di mesin build tepercaya atau job rilis yang dilindungi.
 - Setelah rotasi, ulangi build dengan `-RequireSigned` dan simpan laporan
   verifikasinya bersama artefak rilis.
 
-## 8. Bukti uji pipeline lokal (25 Desember 2026)
+## 8. Bukti uji pipeline lokal (28 Desember 2026)
 
-Pipeline `-RequireSigned` sudah diuji end-to-end di mesin pengembangan memakai
-sertifikat code signing self-signed sementara dan timestamp dimatikan. Hasil:
-`Valid` untuk installer, aplikasi, dan mesin restore; `codeSigningRequired=true`;
-25 pemeriksaan `VerifyRelease.ps1 -RequireSigned` lulus. Sertifikat uji, root
-trust sementara, dan artefak bertanda tangan uji sudah dihapus; paket rilis tetap
-unsigned. Uji ini **tidak** menggantikan sertifikat CA publik/OV/EV dan uji
-SmartScreen di PC bersih.
+Pipeline `-RequireSigned` sudah diuji ulang end-to-end di worktree rilis 1.13.0
+(commit `666248d`) memakai sertifikat code signing self-signed sementara dan
+timestamp dimatikan. Hasil: `Valid` untuk installer, aplikasi, dan mesin
+restore; `codeSigningRequired=true`; 25 pemeriksaan
+`VerifyRelease.ps1 -RequireSigned` lulus. Sertifikat uji, root trust sementara,
+worktree, dan artefak bertanda tangan uji sudah dihapus; paket rilis 1.13.0
+tetap unsigned. Uji ini **tidak** menggantikan sertifikat CA publik/OV/EV dan
+uji SmartScreen di PC bersih.
