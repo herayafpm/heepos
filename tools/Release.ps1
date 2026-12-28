@@ -47,6 +47,14 @@ function Run-Pwsh([string]$Label, [string]$Script, [string[]]$Arguments = @(), [
 function Run-PwshCommand([string]$Label, [string]$Command) {
     Run-External $Label $pwsh @('-NoProfile', '-Command', $Command)
 }
+function Reset-SandboxHost {
+    # Windows Sandbox kadang belum selesai shutdown saat sesi berikutnya dimulai;
+    # hentikan sisa proses remote session dan beri jeda agar guest baru bersih.
+    foreach ($sandboxProcess in @(Get-Process -Name 'WindowsSandbox*' -ErrorAction SilentlyContinue)) {
+        try { Stop-Process -Id $sandboxProcess.Id -Force -ErrorAction SilentlyContinue } catch { }
+    }
+    Start-Sleep -Seconds 3
+}
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { Fail "Versi harus tiga angka (mis. 1.15.0): $Version" }
 if (-not $ReleaseDate) {
@@ -194,29 +202,35 @@ try {
             '-TimeoutSeconds', '560'
         )
         if ($previous) { $installerArgs += @('-PreviousInstaller', $previous) }
+        Reset-SandboxHost
         Run-Pwsh 'QA installer sandbox' (Join-Path $root 'tests\ui\Start-InstallerSandbox.ps1') $installerArgs
+        Reset-SandboxHost
         Run-Pwsh 'QA UI wizard restore installer' (Join-Path $root 'tests\ui\Start-InstallerRestoreSandbox.ps1') @(
             '-Installer', $installerPath,
             '-FixtureDirectory', (Join-Path $fixturesRoot 'fixtures'),
             '-OutputDirectory', (Join-Path $sandboxResults 'installer-restore'),
             '-TimeoutSeconds', '540'
         )
+        Reset-SandboxHost
         Run-Pwsh 'QA UI backup + restore + kunci' (Join-Path $root 'tests\ui\Start-BackupRestoreSandbox.ps1') @(
             '-Installer', $installerPath,
             '-FixtureDirectory', (Join-Path $fixturesRoot 'fixtures'),
             '-OutputDirectory', (Join-Path $sandboxResults 'backup-restore'),
             '-TimeoutSeconds', '540'
         )
+        Reset-SandboxHost
         Run-Pwsh 'QA UI LAN host + terminal' (Join-Path $root 'tests\ui\Start-LanSyncSandbox.ps1') @(
             '-Installer', $installerPath,
             '-OutputDirectory', (Join-Path $sandboxResults 'lan-sync'),
             '-TimeoutSeconds', '540'
         )
+        Reset-SandboxHost
         Run-Pwsh 'QA UI ekspor laporan' (Join-Path $root 'tests\ui\Start-ReportExportSandbox.ps1') @(
             '-Installer', $installerPath,
             '-OutputDirectory', (Join-Path $sandboxResults 'report-export'),
             '-TimeoutSeconds', '540'
         )
+        Reset-SandboxHost
     }
 
     Step 'Commit metadata rilis'
