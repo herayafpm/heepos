@@ -91,11 +91,29 @@ pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
 # Uji UI ekspor laporan terjadwal (Excel + PDF) di Windows Sandbox
 pwsh -NoProfile -File tests/ui/Start-ReportExportSandbox.ps1 `
   -Installer installer/output/HeePOS-Setup-1.14.0.exe
+
+# Uji UI backup + salin otomatis ke tujuan + restore di Windows Sandbox
+pwsh -NoProfile -File tests/ui/Start-BackupRestoreSandbox.ps1 `
+  -Installer installer/output/HeePOS-Setup-1.14.0.exe
 ```
 
 Workflow `installer-qa.yml` menjalankan `tests/InstallerTest.ps1` yang sama di VM GitHub-hosted `windows-2025` yang sekali pakai (tanpa self-hosted runner): `tests/ui/RunInstallerQaHost.ps1` membuat user lokal standar sementara, menjalankan installer test sebagai user tersebut (bukan admin), lalu menghapus user dan folder kerja. Workflow berjalan otomatis pada push tag `v*` dan dapat dijalankan manual lewat **Run workflow**.
 
 CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserror`, xUnit + coverage (dengan ambang minimal 50% baris dan 38% cabang), smoke test, simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`), pemindaian rahasia lokal (`tools/CheckSecrets.ps1`), dan matriks restore skema 2 sampai terkini untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump dan pemeriksa coverage, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Pada push ke `main`/manual, artefak installer diunggah dan provenance-nya diattestasi. Workflow terpisah: `codeql.yml` (CodeQL C# `security-extended`), `dependency-review.yml` (menolak perubahan dependency berisiko high), dan `installer-qa.yml` (otomatis pada tag `v*` / manual di runner GitHub-hosted sekali pakai; membuat user lokal standar sementara untuk menjalankan `tests/InstallerTest.ps1` instalasi/restore/uninstall/upgrade lalu menghapusnya). Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
+
+## Otomasi rilis
+
+`tools/Release.ps1` mengotomatiskan alur rilis dari branch `main` yang bersih: preflight (versi, changelog `## Belum dirilis`, kunci privat manifest, `gh`, Windows Sandbox), bump versi, pemeriksaan statis/rahasia/versi, restore terkunci + build `-warnaserror`, xUnit + ambang coverage, smoke, PowerLoss, matriks restore, build installer bertanda tangan manifest, QA Windows Sandbox (installer/upgrade + ekspor laporan), commit metadata `SHA256SUMS.txt`, push branch + PR + tunggu checks + merge, tag, GitHub Release, unggah aset, lalu unduh ulang dan verifikasi checksum + `VerifyRelease.ps1`.
+
+```powershell
+# Preflight saja tanpa mengubah apa pun
+pwsh -NoProfile -File tools/Release.ps1 -Version 1.15.0 -DryRun
+
+# Rilis penuh (tambahkan -RequireSigned bila sertifikat code signing tersedia)
+pwsh -NoProfile -File tools/Release.ps1 -Version 1.15.0 -UpdateNotes "Ringkasan rilis."
+```
+
+Gunakan `-SkipSandboxQa` hanya di mesin tanpa Windows Sandbox; langkah QA tetap dijalankan manual sebelum rilis. Paragraf status `README.md` tetap perlu diperiksa manual sebelum menjalankan skrip.
 
 ## Membuat installer
 
@@ -240,7 +258,7 @@ Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; 
 - Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
 - Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall. Sertifikat dapat dirotasi dari halaman Sinkronisasi; setelah rotasi, tekan **Hapus Pin Sertifikat Host** di setiap terminal agar fingerprint baru dipelajari ulang. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
 
-QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0; `tests/ui/UiAppUpdateTest.ps1` lulus **32 pemeriksaan** untuk update dalam aplikasi 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0 dari GitHub Releases (manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh; versi target dibaca dinamis dari `Directory.Build.props`); `tests/ui/UiReportExportTest.ps1` lulus **26 pemeriksaan** untuk UI ekspor laporan terjadwal 1.14.0 (aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file `.xlsx` dan `.pdf` valid).
+QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0; `tests/ui/UiAppUpdateTest.ps1` lulus **32 pemeriksaan** untuk update dalam aplikasi 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0 dari GitHub Releases (manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh; versi target dibaca dinamis dari `Directory.Build.props`); `tests/ui/UiReportExportTest.ps1` lulus **26 pemeriksaan** untuk UI ekspor laporan terjadwal 1.14.0 (aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file `.xlsx` dan `.pdf` valid); `tests/ui/UiBackupRestoreTest.ps1` lulus **32 pemeriksaan** untuk backup UI, salin otomatis + verifikasi hash ke folder tujuan, ubah data, restore lewat file picker, dan login ulang dengan data kembali.
 
 Daftar periksa uji perangkat fisik dan lapangan yang tetap wajib manual ada di [UJI-LAPANGAN.md](UJI-LAPANGAN.md). Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

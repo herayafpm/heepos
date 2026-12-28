@@ -1,0 +1,397 @@
+# Dijalankan sebagai user lokal standar "qa" di Windows Sandbox.
+# Memasang HeePOS, membuat akun pemilik, mengatur folder backup + salin otomatis
+# ke folder tujuan, membuat backup, mengubah nama toko, lalu memulihkan backup
+# lewat Pengaturan -> Backup dan memverifikasi data kembali setelah login ulang.
+param(
+    [Parameter(Mandatory = $true)][string]$Installer,
+    [Parameter(Mandatory = $true)][string]$BackupFolder,
+    [Parameter(Mandatory = $true)][string]$DestinationFolder
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+. (Join-Path $PSScriptRoot 'UiTestLib.ps1')
+
+$hasil = Join-Path $PSScriptRoot 'hasil-backup-restore'
+$shots = Join-Path $hasil 'screenshots'
+New-Item -ItemType Directory -Force -Path $shots | Out-Null
+$logPath = Join-Path $hasil 'ui-log.txt'
+$checks = New-Object 'System.Collections.Generic.List[object]'
+$script:failures = 0
+$script:shotSeq = 0
+$OwnerUser = 'pemilik'
+$OwnerName = 'Budi Santoso'
+$OwnerPass = 'HeePos2026'
+
+function Log([string]$Message) {
+    $line = "$(Get-Date -Format 'HH:mm:ss.fff') $Message"
+    Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    Write-Host $line
+}
+function Check([string]$Name, [bool]$Passed, [string]$Detail = '') {
+    $status = if ($Passed) { 'PASS' } else { 'FAIL' }
+    $checks.Add([pscustomobject]@{ name = $Name; status = $status; detail = $Detail })
+    Log "$status  $Name  $Detail"
+    if (-not $Passed) { $script:failures++; throw "CHECK GAGAL: $Name ($Detail)" }
+}
+function Shot([string]$Label) {
+    $script:shotSeq++
+    $safe = ($Label -replace '[^A-Za-z0-9\-]+', '-').Trim('-')
+    $path = Join-Path $shots ('{0:00}-{1}.png' -f $script:shotSeq, $safe)
+    $ok = Save-ScreenImage -Path $path
+    Log "shot $safe ok=$ok"
+}
+function Get-EditElementsSorted([object]$Root) {
+    $items = @()
+    foreach ($el in @(Get-UiaAll -Root $Root -ControlType ([System.Windows.Automation.ControlType]::Edit))) {
+        try {
+            $r = $el.Current.BoundingRectangle
+            if ($r.Width -gt 10 -and $r.Height -gt 5) { $items += [pscustomobject]@{ El = $el; Top = [int]$r.Top; Left = [int]$r.Left } }
+        } catch { }
+    }
+    return @(@($items | Sort-Object Top, Left) | ForEach-Object { $_.El })
+}
+function Get-NavButton([object]$MainRoot, [string]$Title) {
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    foreach ($el in @(Get-UiaAll -Root $MainRoot -ControlType ([System.Windows.Automation.ControlType]::Text))) {
+        try {
+            if ($el.Current.Name -ne $Title) { continue }
+            $r = $el.Current.BoundingRectangle
+            if ($r.Left -lt 0 -or $r.Left -ge 215 -or $r.Width -le 0 -or $r.Height -le 0) { continue }
+            $node = $el
+            for ($depth = 0; $depth -lt 6 -and $null -ne $node; $depth++) {
+                if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) { return $node }
+                $node = $walker.GetParent($node)
+            }
+        } catch { }
+    }
+    return $null
+}
+function Select-Nav([object]$MainRoot, [string]$Title, [int]$TimeoutMs = 8000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $node = Get-NavButton -MainRoot $MainRoot -Title $Title
+        if ($null -ne $node) {
+            try {
+                $node.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                Start-Sleep -Milliseconds 700
+                Log "nav '$Title' dipilih"
+                return $true
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    Log "nav '$Title' TIDAK ditemukan"
+    return $false
+}
+function Resolve-StartupPrompts([int]$ProcessId, [IntPtr]$MainHwnd, [int]$TimeoutMs = 20000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $lastEvent = Get-Date
+    while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {
+        $handled = $false
+        $wins = @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $ProcessId })
+        foreach ($d in @($wins | Where-Object { $_.Class -eq '#32770' })) {
+            if ($d.Title -eq 'Pengingat Backup') { [void](Close-DialogButton -Hwnd $d.Handle -Kind NO) }
+            else { [void](Close-DialogButton -Hwnd $d.Handle -Kind OK) }
+            [void](Wait-WindowGone -Hwnd $d.Handle -TimeoutMs 4000)
+            $handled = $true; $lastEvent = Get-Date; Start-Sleep -Milliseconds 700
+        }
+        foreach ($wiz in @($wins | Where-Object { $_.Class -like 'HwndWrapper*' -and $_.Title -eq 'Amankan Kunci Backup' })) {
+            $root = Uia-Root -Hwnd $wiz.Handle
+            $btn = Find-UiaByName -Root $root -Name 'Nanti' -TimeoutMs 3000 -ControlType ([System.Windows.Automation.ControlType]::Button)
+            if ($null -ne $btn) {
+                Invoke-Element -Element $btn
+                $handled = $true; $lastEvent = Get-Date; Start-Sleep -Milliseconds 800
+            }
+        }
+        if ($handled) { continue }
+        $quiet = ((Get-Date) - $lastEvent).TotalMilliseconds
+        if ($quiet -ge 2200 -and [UiNative]::IsWindow($MainHwnd) -and [UiNative]::IsEnabledWindow($MainHwnd)) {
+            $busy = @($wins | Where-Object { $_.Class -eq '#32770' -or ($_.Class -like 'HwndWrapper*' -and $_.Title -eq 'Amankan Kunci Backup') })
+            if ($busy.Count -eq 0) { return $true }
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    return $false
+}
+function Select-TabItem([object]$Root, [string]$Name) {
+    $tab = Find-UiaByName -Root $Root -Name $Name -TimeoutMs 3000 -ControlType ([System.Windows.Automation.ControlType]::TabItem)
+    if ($null -ne $tab) {
+        try {
+            $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 600
+            return $true
+        } catch { }
+    }
+    return $false
+}
+function Find-EditNearLabel([object]$Root, [string]$Label, [int]$TimeoutMs = 3000) {
+    $labelEl = Find-UiaByName -Root $Root -Name $Label -TimeoutMs $TimeoutMs -ControlType ([System.Windows.Automation.ControlType]::Text)
+    if ($null -eq $labelEl) { return $null }
+    $lr = $labelEl.Current.BoundingRectangle
+    $best = $null; $bestScore = [double]::MaxValue
+    foreach ($e in @(Get-UiaAll -Root $Root -ControlType ([System.Windows.Automation.ControlType]::Edit))) {
+        try {
+            $r = $e.Current.BoundingRectangle
+            if ($r.Width -le 10 -or $r.Height -le 5) { continue }
+            $dy = $r.Top - $lr.Bottom
+            if ($dy -lt -25 -or $dy -gt 220) { continue }
+            $dx = [Math]::Abs($r.Left - $lr.Left)
+            $score = $dy + $dx
+            if ($score -lt $bestScore) { $bestScore = $score; $best = $e }
+        } catch { }
+    }
+    if ($null -ne $best) { return $best }
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $node = $walker.GetParent($labelEl)
+    for ($depth = 0; $depth -lt 4 -and $null -ne $node; $depth++) {
+        $edits = @(Get-UiaAll -Root $node -ControlType ([System.Windows.Automation.ControlType]::Edit))
+        if ($edits.Count -eq 1) { return $edits[0] }
+        $node = $walker.GetParent($node)
+    }
+    return $null
+}
+function Set-Check([object]$Root, [string]$Name, [bool]$Want) {
+    $cb = Find-UiaByName -Root $Root -Name $Name -TimeoutMs 5000 -ControlType ([System.Windows.Automation.ControlType]::CheckBox)
+    if ($null -eq $cb) { return $false }
+    $pattern = $cb.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $on = $pattern.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
+    if ($on -ne $Want) { $pattern.Toggle(); Start-Sleep -Milliseconds 250 }
+    return ($pattern.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) -eq $Want
+}
+function Wait-ProcessDialog([int]$ProcessId, [int]$TimeoutMs = 15000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        foreach ($d in @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $ProcessId -and $_.Class -eq '#32770' })) {
+            return $d
+        }
+        Start-Sleep -Milliseconds 250
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    return $null
+}
+function Submit-RestoreFileDialog([IntPtr]$Hwnd, [string]$Path) {
+    $root = Uia-Root -Hwnd $Hwnd
+    $all = Get-UiaAll -Root $root
+    $edit = $null
+    $combo = $null
+    foreach ($el in $all) {
+        try {
+            $aid = [string]$el.Current.AutomationId
+            $ct = [string]$el.Current.ControlType.ProgrammaticName
+            $name = [string]$el.Current.Name
+            if ($ct -match 'ComboBox') {
+                if ($aid -eq '1148' -or $name -match '(?i)file name|nama berkas') { $combo = $el }
+            }
+            if ($aid -eq '1148') {
+                if ($ct -match 'Edit') { $edit = $el; break }
+                $desc = @(Get-UiaAll -Root $el -ControlType ([System.Windows.Automation.ControlType]::Edit))
+                if ($desc.Count -gt 0) { $edit = $desc[0]; break }
+            }
+        } catch { }
+    }
+    if ($null -eq $edit) {
+        foreach ($el in $all) {
+            try {
+                $name = [string]$el.Current.Name
+                $ct = [string]$el.Current.ControlType.ProgrammaticName
+                if ($ct -match 'Edit' -and $name -match '(?i)file name|nama berkas|nama file') { $edit = $el; break }
+            } catch { }
+        }
+    }
+    if ($null -ne $combo) {
+        try {
+            Set-UiaValue -Element $combo -Value $Path
+            Start-Sleep -Milliseconds 300
+            Log "filedlg combo nilai='$($combo.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value)'"
+            $open = Find-UiaRegex -Root $root -Pattern '^(Open|Buka|&Open|&Buka)$' -TimeoutMs 1500 -ControlType ([System.Windows.Automation.ControlType]::Button)
+            if ($null -ne $open) { Invoke-Element -Element $open; return }
+        } catch { Log "filedlg combo gagal: $($_.Exception.Message)" }
+    }
+    if ($null -eq $edit) {
+        try {
+            [System.Windows.Forms.Clipboard]::SetText($Path)
+            [UiNative]::Activate($Hwnd)
+            Start-Sleep -Milliseconds 200
+            [System.Windows.Forms.SendKeys]::SendWait('%n')
+            Start-Sleep -Milliseconds 150
+            [System.Windows.Forms.SendKeys]::SendWait('^a')
+            [System.Windows.Forms.SendKeys]::SendWait('^v')
+            Start-Sleep -Milliseconds 250
+            [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            Log 'filedlg memakai keyboard Alt+N + tempel path'
+            return
+        } catch { Log "filedlg keyboard gagal: $($_.Exception.Message)" }
+        $edits = @($all | Where-Object { try { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit } catch { $false } })
+        Log ("filedlg edits=" + (($edits | ForEach-Object { try { "$($_.Current.AutomationId)/$($_.Current.Name)" } catch { '?' } }) -join ' | '))
+        if ($edits.Count -gt 0) { $edit = $edits[$edits.Count - 1] }
+    }
+    if ($null -eq $edit) { throw 'Edit nama berkas pada dialog Pulihkan tidak ditemukan.' }
+    Log "filedlg memakai edit aid='$($edit.Current.AutomationId)' name='$($edit.Current.Name)'"
+    Set-UiaValue -Element $edit -Value $Path
+    Start-Sleep -Milliseconds 300
+    Log "filedlg nilai='$($edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value)'"
+    $open = Find-UiaRegex -Root $root -Pattern '^(Open|Buka|&Open|&Buka)$' -TimeoutMs 1500 -ControlType ([System.Windows.Automation.ControlType]::Button)
+    if ($null -ne $open) {
+        try { Invoke-Element -Element $open; return } catch { }
+    }
+    [UiNative]::Activate($Hwnd)
+    [UiNative]::SendKey(0x0D)
+}
+function Login-Owner([int]$ProcessId) {
+    $login = Wait-AppWindow -ProcessId $ProcessId -Title 'Masuk operator' -TimeoutMs 20000
+    Check 'halaman Masuk operator tampil' ($null -ne $login) ''
+    $lroot = Uia-Root -Hwnd $login.Handle
+    $ledits = @(Get-EditElementsSorted $lroot)
+    Check 'form login punya 2 isian' ($ledits.Count -ge 2) "count=$($ledits.Count)"
+    Set-UiaValue -Element $ledits[0] -Value $OwnerUser
+    Set-UiaValue -Element $ledits[1] -Value $OwnerPass
+    Start-Sleep -Milliseconds 250
+    Invoke-Button -Root $lroot -Name 'Masuk' -TimeoutMs 5000
+    Check 'login pemilik berhasil' (Wait-WindowGone -Hwnd $login.Handle -TimeoutMs 8000) ''
+    $main = Wait-AppWindow -ProcessId $ProcessId -Title 'HeePOS' -Exact -TimeoutMs 15000
+    Check 'jendela utama terbuka' ($null -ne $main) ''
+    Check 'prompt awal ditangani' (Resolve-StartupPrompts -ProcessId $ProcessId -MainHwnd $main.Handle -TimeoutMs 20000) ''
+    return $main
+}
+
+$fatal = $null
+try {
+    $appExe = Join-Path $env:LOCALAPPDATA 'Programs\HeePOS\HeePOS.exe'
+    [IO.Directory]::CreateDirectory($BackupFolder) | Out-Null
+    [IO.Directory]::CreateDirectory($DestinationFolder) | Out-Null
+    Check 'installer tersedia' (Test-Path -LiteralPath $Installer) $Installer
+    $install = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=' -PassThru -Wait
+    Check 'instalasi senyap berhasil' ($install.ExitCode -eq 0) "exit=$($install.ExitCode)"
+    $app = Start-Process -FilePath $appExe -WorkingDirectory (Split-Path $appExe -Parent) -PassThru
+    $auth = Wait-AppWindow -ProcessId $app.Id -Title 'Buat akun pemilik' -TimeoutMs 25000
+    Check 'halaman Buat akun pemilik muncul' ($null -ne $auth) ''
+    $authRoot = Uia-Root -Hwnd $auth.Handle
+    $edits = @(Get-EditElementsSorted $authRoot)
+    Check 'form akun pemilik punya 4 isian' ($edits.Count -ge 4) "count=$($edits.Count)"
+    $values = @($OwnerUser, $OwnerName, $OwnerPass, $OwnerPass)
+    for ($i = 0; $i -lt 4; $i++) { Set-UiaValue -Element $edits[$i] -Value $values[$i] }
+    Start-Sleep -Milliseconds 300
+    Invoke-Button -Root $authRoot -Name 'Buat akun' -TimeoutMs 5000
+    Check 'akun pemilik dibuat' (Wait-WindowGone -Hwnd $auth.Handle -TimeoutMs 8000) ''
+    $main = Wait-AppWindow -ProcessId $app.Id -Title 'HeePOS' -Exact -TimeoutMs 15000
+    Check 'jendela utama terbuka' ($null -ne $main) ''
+    Check 'prompt awal ditangani' (Resolve-StartupPrompts -ProcessId $app.Id -MainHwnd $main.Handle -TimeoutMs 20000) ''
+    $mainRoot = Uia-Root -Hwnd $main.Handle
+    Check 'buka menu Pengaturan' (Select-Nav -MainRoot $mainRoot -Title 'Pengaturan') ''
+
+    Check 'pilih tab Toko' (Select-TabItem -Root $mainRoot -Name 'Toko')
+    $storeEdit = Find-EditNearLabel -Root $mainRoot -Label 'Nama toko'
+    Check 'field nama toko ditemukan' ($null -ne $storeEdit) ''
+    Set-UiaValue -Element $storeEdit -Value 'Toko Backup Uji'
+    Invoke-Button -Root $mainRoot -Name 'Simpan Identitas' -TimeoutMs 5000
+    Start-Sleep -Milliseconds 600
+
+    Check 'pilih tab Backup' (Select-TabItem -Root $mainRoot -Name 'Backup')
+    $backupEdit = Find-EditNearLabel -Root $mainRoot -Label 'Folder backup'
+    Check 'field folder backup ditemukan' ($null -ne $backupEdit) ''
+    Set-UiaValue -Element $backupEdit -Value $BackupFolder
+    $destEdit = Find-EditNearLabel -Root $mainRoot -Label 'Folder tujuan tambahan (satu folder per baris: USB / network share)'
+    Check 'field folder tujuan tambahan ditemukan' ($null -ne $destEdit) ''
+    Set-UiaValue -Element $destEdit -Value $DestinationFolder
+    Check 'centang salin otomatis ke tujuan tambahan' (Set-Check -Root $mainRoot -Name 'Salin otomatis backup terbaru ke semua folder tujuan setelah backup berhasil' -Want $true) ''
+    Invoke-Button -Root $mainRoot -Name 'Simpan Pengaturan Backup' -TimeoutMs 5000
+    Start-Sleep -Milliseconds 700
+    Shot 'backup-terkonfigurasi'
+
+    Invoke-Button -Root $mainRoot -Name 'Backup Sekarang' -TimeoutMs 5000
+    $dlg = Wait-ProcessDialog -ProcessId $app.Id -TimeoutMs 60000
+    Check 'dialog hasil backup muncul' ($null -ne $dlg) ''
+    $backupText = if ($dlg) { Get-DialogText -Hwnd $dlg.Handle } else { '' }
+    Log "dialog backup: title='$($dlg.Title)' text='$backupText'"
+    Check 'dialog backup menyebut backup tersimpan' ($backupText -match 'Backup tersimpan') $backupText
+    [void](Close-DialogButton -Hwnd $dlg.Handle -Kind OK)
+    [void](Wait-WindowGone -Hwnd $dlg.Handle -TimeoutMs 5000)
+    Start-Sleep -Milliseconds 600
+    $backupFiles = @(Get-ChildItem -LiteralPath $BackupFolder -Filter 'pos-*.db' -File)
+    Check 'file backup dibuat di folder backup' ($backupFiles.Count -ge 1) "count=$($backupFiles.Count)"
+    $latestBackup = $backupFiles | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    $destFiles = @(Get-ChildItem -LiteralPath $DestinationFolder -Filter 'pos-*.db' -File)
+    Check 'backup tersalin otomatis ke folder tujuan' ($destFiles.Count -ge 1 -and (Test-Path -LiteralPath (Join-Path $DestinationFolder $latestBackup.Name))) "count=$($destFiles.Count)"
+    if ($destFiles.Count -ge 1) {
+        $srcHash = (Get-FileHash -LiteralPath $latestBackup.FullName -Algorithm SHA256).Hash
+        $dstHash = (Get-FileHash -LiteralPath (Join-Path $DestinationFolder $latestBackup.Name) -Algorithm SHA256).Hash
+        Check 'hash salinan tujuan cocok dengan backup utama' ($srcHash -eq $dstHash) ''
+    }
+    Shot 'backup-selesai'
+
+    Check 'kembali ke tab Toko' (Select-TabItem -Root $mainRoot -Name 'Toko')
+    $storeEdit2 = Find-EditNearLabel -Root $mainRoot -Label 'Nama toko'
+    Set-UiaValue -Element $storeEdit2 -Value 'Toko Setelah Backup'
+    Invoke-Button -Root $mainRoot -Name 'Simpan Identitas' -TimeoutMs 5000
+    Start-Sleep -Milliseconds 600
+
+    Check 'kembali ke tab Backup' (Select-TabItem -Root $mainRoot -Name 'Backup')
+    $restoreBtn = Find-UiaByName -Root $mainRoot -Name 'Pulihkan dari Backup' -TimeoutMs 5000 -ControlType ([System.Windows.Automation.ControlType]::Button)
+    Check 'tombol Pulihkan dari Backup tersedia' ($null -ne $restoreBtn) ''
+    Invoke-Element -Element $restoreBtn
+    $fileDialog = Wait-TopWindow -TimeoutMs 15000 -Description 'dialog pilih file' -Predicate { param($w) $w.Pid -eq $app.Id -and $w.Visible -and $w.Class -eq '#32770' }
+    Check 'dialog pilih berkas backup muncul' ($null -ne $fileDialog) ''
+    Log "dialog file: title='$($fileDialog.Title)' class='$($fileDialog.Class)'"
+    Submit-RestoreFileDialog -Hwnd $fileDialog.Handle -Path $latestBackup.FullName
+
+    $confirmSeen = $false; $successSeen = $false
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt 60000 -and -not $successSeen) {
+        $d = Wait-ProcessDialog -ProcessId $app.Id -TimeoutMs 1000
+        if ($null -eq $d) {
+            if ($null -eq (Get-Process -Id $app.Id -ErrorAction SilentlyContinue) -and $restoreBtn -and $successSeen) { break }
+            continue
+        }
+        $text = Get-DialogText -Hwnd $d.Handle
+        $buttons = [UiNative]::DialogButtonTexts($d.Handle)
+        Log "dialog restore: title='$($d.Title)' text='$text' buttons=$buttons"
+        if ($d.Title -match 'Pulihkan Data dari Backup' -and $buttons -match 'Open|Cancel') {
+            Submit-RestoreFileDialog -Hwnd $d.Handle -Path $latestBackup.FullName
+        }
+        elseif ($d.Title -match 'Pulihkan Data' -and $text -match 'Lanjutkan\?') {
+            $confirmSeen = $true
+            [void](Close-DialogButton -Hwnd $d.Handle -Kind YES)
+        }
+        elseif ($d.Title -match 'Pemulihan Berhasil' -or $text -match 'Pemulihan Berhasil') {
+            $successSeen = $true
+            [void](Close-DialogButton -Hwnd $d.Handle -Kind OK)
+        }
+        elseif ($buttons -match 'Ya') {
+            [void](Close-DialogButton -Hwnd $d.Handle -Kind YES)
+        }
+        else {
+            Log "dialog tak terduga saat restore: $text"
+            [void](Close-DialogButton -Hwnd $d.Handle -Kind OK)
+        }
+        Start-Sleep -Milliseconds 600
+    }
+    Check 'konfirmasi pulihkan data muncul' $confirmSeen ''
+    Check 'dialog pemulihan berhasil muncul' $successSeen ''
+
+    $swExit = [Diagnostics.Stopwatch]::StartNew()
+    while ($swExit.ElapsedMilliseconds -lt 20000 -and (Get-Process -Id $app.Id -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 250 }
+    Check 'aplikasi menutup setelah restore' (-not (Get-Process -Id $app.Id -ErrorAction SilentlyContinue)) ''
+
+    $app2 = Start-Process -FilePath $appExe -WorkingDirectory (Split-Path $appExe -Parent) -PassThru
+    $main2 = Login-Owner -ProcessId $app2.Id
+    $main2Root = Uia-Root -Hwnd $main2.Handle
+    $found = Find-UiaRegex -Root $main2Root -Pattern 'Toko Backup Uji' -TimeoutMs 8000
+    Check 'nama toko dari backup kembali setelah restore' ($null -ne $found) ''
+    Shot 'setelah-restore-login'
+    Log 'SEMUA TAHAP SELESAI'
+}
+catch {
+    $fatal = $_.Exception.Message
+    Log "FATAL: $fatal"
+    try { Shot 'fatal' } catch { }
+}
+finally {
+    $report = [ordered]@{
+        date = (Get-Date).ToString('o'); user = (whoami); fatal = $fatal; failures = $script:failures
+        totalChecks = $checks.Count; passed = @($checks | Where-Object status -eq 'PASS').Count
+        checks = @($checks.ToArray())
+    }
+    $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $hasil 'ui-checks.json') -Encoding UTF8
+    if ($fatal) { exit 1 }
+    if ($script:failures -gt 0) { exit 1 }
+    exit 0
+}
