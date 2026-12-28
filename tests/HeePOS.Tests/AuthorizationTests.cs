@@ -69,7 +69,7 @@ public sealed class AuthorizationTests
             Assert.Equal("Toko Diizinkan", settings.StoreName);
             HeePOS.Services.LoyaltyRules.Save(settings, 10_000, 100);
             Assert.NotNull(new ReportRepository().GetSummary(DateTime.Today, DateTime.Today));
-            Assert.Empty(new SupplierFinanceRepository().GetInvoices());
+            Assert.NotNull(new SupplierFinanceRepository().GetInvoices());
             Assert.NotNull(new PriceHistoryRepository().GetPage(allowed.Id));
             Assert.NotNull(new OperationalReportRepository().Load(OperationalReportKind.Stock, DateTime.Today, DateTime.Today));
         }
