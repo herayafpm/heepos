@@ -40,7 +40,7 @@ public static class TextReportExcel
                     {
                         var parts = raw.Split(ColumnSeparator);
                         for (var i = 0; i < parts.Length; i++)
-                            sheet.Cell(row, i + 1).SetValue(Safe(parts[i]));
+                            sheet.Cell(row, i + 1).SetValue(SpreadsheetText.Safe(parts[i]));
                     }
                     row++;
                 }
@@ -61,9 +61,6 @@ public static class TextReportExcel
             catch (Exception ex) { AppLog.Error("report", "File ekspor teks sementara gagal dibersihkan", ex); }
         }
     }
-
-    // Cegah sel diperlakukan sebagai rumus saat dibuka di Excel.
-    private static string Safe(string value) => value.Length > 0 && value[0] is '=' or '+' or '@' or '-' && !decimal.TryParse(value, out _) ? "'" + value : value;
 
     private static string SheetName(string title)
     {

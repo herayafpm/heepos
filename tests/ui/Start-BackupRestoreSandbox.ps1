@@ -1,11 +1,18 @@
 # Menjalankan uji UI backup/salin tujuan/restore di Windows Sandbox dari host.
 param(
     [Parameter(Mandatory = $true)][string]$Installer,
+    [string]$FixtureDirectory = '',
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'hasil\backup-restore'),
     [int]$TimeoutSeconds = 540
 )
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
+if ($FixtureDirectory) {
+    $FixtureDirectory = (Resolve-Path -LiteralPath $FixtureDirectory).Path
+    if (-not (Test-Path -LiteralPath (Join-Path $FixtureDirectory 'valid-v11.db') -PathType Leaf)) {
+        throw "Fixture legacy valid-v11.db tidak ditemukan di: $FixtureDirectory"
+    }
+}
 $root = Join-Path $env:TEMP ("heepos-backup-restore-sandbox-{0}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $share = Join-Path $root 'share'
 New-Item -ItemType Directory -Force -Path $share | Out-Null
@@ -13,8 +20,12 @@ foreach ($name in @('UiTestLib.ps1', 'UiBackupRestoreTest.ps1', 'RunBackupRestor
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $share $name) -Force
 }
 Copy-Item -LiteralPath $Installer -Destination (Join-Path $share 'HeePOS-Setup-candidate.exe') -Force
+if ($FixtureDirectory) {
+    Copy-Item -LiteralPath (Join-Path $FixtureDirectory 'valid-v11.db') -Destination (Join-Path $share 'legacy-v11.db') -Force
+}
 
 $shareXml = [System.Security.SecurityElement]::Escape($share)
+$legacyArg = if ($FixtureDirectory) { 'C:\QA\legacy-v11.db' } else { '' }
 $wsb = @"
 <Configuration>
   <MappedFolders>
@@ -25,7 +36,7 @@ $wsb = @"
     </MappedFolder>
   </MappedFolders>
   <LogonCommand>
-    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunBackupRestoreTest.ps1 -Tag backup-restore -Installer C:\QA\HeePOS-Setup-candidate.exe</Command>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunBackupRestoreTest.ps1 -Tag backup-restore -Installer C:\QA\HeePOS-Setup-candidate.exe -LegacyFixture "$legacyArg"</Command>
   </LogonCommand>
 </Configuration>
 "@

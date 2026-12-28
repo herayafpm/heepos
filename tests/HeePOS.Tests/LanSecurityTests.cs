@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using HeePOS.Data;
 using HeePOS.Models;
 using HeePOS.Services;
@@ -163,6 +164,7 @@ public sealed class LanSecurityIntegrationTests
             };
             var first = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
             Assert.True(first.Ok, first.Error);
+            Assert.Equal(request.RequestId, first.RequestId);
             Assert.Contains(firstUuid, first.AcceptedMemberUuids);
             Assert.False(string.IsNullOrWhiteSpace(first.Token));
 
@@ -205,6 +207,136 @@ public sealed class LanSecurityIntegrationTests
             host.Stop();
             settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
                 ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji keamanan LAN");
+        }
+    }
+
+    [Fact]
+    public void Lan_host_rejects_stale_issued_at_timestamp()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var port = FreePort();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Waktu")], "uji waktu LAN");
+            host.Start(settings, port);
+            var stale = new LanRequest
+            {
+                Type = "sync", DeviceId = Guid.NewGuid().ToString("D"), DeviceName = "Terminal Lama",
+                IssuedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10).ToString("O")
+            };
+            var response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, stale);
+            Assert.False(response.Ok);
+            Assert.Contains("kedaluwarsa", response.Error);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji waktu LAN");
+        }
+    }
+
+    [Fact]
+    public async Task Client_rejects_response_for_a_different_request_id()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var pairCode = Unique("PAIR");
+        try
+        {
+            var server = Task.Run(async () =>
+            {
+                using var client = await listener.AcceptTcpClientAsync();
+                using var stream = client.GetStream();
+                var key = LanCrypto.DeriveKey(pairCode);
+                var json = await LanCrypto.ReceiveAsync(stream, key);
+                var request = JsonSerializer.Deserialize<LanRequest>(json)!;
+                Assert.Equal("ping", request.Type);
+                var forged = new LanResponse { Ok = true, RequestId = "request-lain", HostName = "Host Palsu" };
+                await LanCrypto.SendAsync(stream, JsonSerializer.Serialize(forged), key);
+            });
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, new LanRequest { Type = "ping" }));
+            Assert.Contains("tidak cocok", error.Message);
+            await server.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task Client_times_out_promptly_when_server_accepts_without_replying()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        try
+        {
+            var server = Task.Run(async () =>
+            {
+                using var client = await listener.AcceptTcpClientAsync();
+                using var stream = client.GetStream();
+                var buffer = new byte[256];
+                while (await stream.ReadAsync(buffer) > 0) { }
+            });
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                LanSyncService.SendRequest($"127.0.0.1:{port}", "PASANGAN1234",
+                    new LanRequest { Type = "ping" }, timeoutMs: 500));
+            sw.Stop();
+            Assert.Contains("tidak merespons", error.Message);
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"elapsed={sw.Elapsed}");
+            await server.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private sealed class QueueOnlySyncContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public void Lan_request_completes_when_called_synchronously_from_a_synchronization_context()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var port = FreePort();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        var previous = SynchronizationContext.Current;
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host SyncContext")], "uji sync context LAN");
+            host.Start(settings, port);
+            SynchronizationContext.SetSynchronizationContext(new QueueOnlySyncContext());
+            var response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode,
+                new LanRequest { Type = "ping", DeviceName = "Terminal UI" });
+            Assert.True(response.Ok, response.Error);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji sync context LAN");
         }
     }
 

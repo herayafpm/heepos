@@ -84,7 +84,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     private bool _updateAutoCheck = true;
     private bool _updateUseGitHub;
     private string _updateGitHubRepository = UpdateService.DefaultGitHubRepository;
-    private bool _loadingUpdateSettings;
     private string _updateStatus = "";
     private bool _updateAvailable;
     private string _updateNewVersion = "";
@@ -137,6 +136,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         CheckDatabaseCommand = new RelayCommand(CheckDatabase);
         OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
         ChooseUpdateFolderCommand = new RelayCommand(ChooseUpdateFolder);
+        SaveUpdateSettingsCommand = new RelayCommand(SaveUpdateSettings);
         CheckUpdateCommand = new RelayCommand(CheckUpdate);
         InstallUpdateCommand = new RelayCommand(InstallUpdate, () => UpdateAvailable);
         RefreshCommand = new RelayCommand(Refresh);
@@ -186,6 +186,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand CheckDatabaseCommand { get; }
     public RelayCommand OpenLogFolderCommand { get; }
     public RelayCommand ChooseUpdateFolderCommand { get; }
+    public RelayCommand SaveUpdateSettingsCommand { get; }
     public RelayCommand CheckUpdateCommand { get; }
     public RelayCommand InstallUpdateCommand { get; }
     public RelayCommand RefreshCommand { get; }
@@ -315,42 +316,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
 
     public string DatabaseCheckStatus { get => _databaseCheckStatus; set => Set(ref _databaseCheckStatus, value); }
 
-    public string UpdateSource
-    {
-        get => _updateSource;
-        set
-        {
-            if (!Set(ref _updateSource, value) || _loadingUpdateSettings) return;
-            PersistUpdateSettings();
-        }
-    }
-    public bool UpdateAutoCheck
-    {
-        get => _updateAutoCheck;
-        set
-        {
-            if (!Set(ref _updateAutoCheck, value) || _loadingUpdateSettings) return;
-            PersistUpdateSettings();
-        }
-    }
-    public bool UpdateUseGitHub
-    {
-        get => _updateUseGitHub;
-        set
-        {
-            if (!Set(ref _updateUseGitHub, value) || _loadingUpdateSettings) return;
-            PersistUpdateSettings();
-        }
-    }
-    public string UpdateGitHubRepository
-    {
-        get => _updateGitHubRepository;
-        set
-        {
-            if (!Set(ref _updateGitHubRepository, value) || _loadingUpdateSettings) return;
-            PersistUpdateSettings();
-        }
-    }
+    public string UpdateSource { get => _updateSource; set => Set(ref _updateSource, value); }
+    public bool UpdateAutoCheck { get => _updateAutoCheck; set => Set(ref _updateAutoCheck, value); }
+    public bool UpdateUseGitHub { get => _updateUseGitHub; set => Set(ref _updateUseGitHub, value); }
+    public string UpdateGitHubRepository { get => _updateGitHubRepository; set => Set(ref _updateGitHubRepository, value); }
     public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
     public string UpdateNotes { get => _updateNotes; set => Set(ref _updateNotes, value); }
     public string UpdateNewVersion { get => _updateNewVersion; set => Set(ref _updateNewVersion, value); }
@@ -493,18 +462,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         PinEnabled = _auth.PinEnabled;
         IdleLockMinutes = IdleLockPolicy.Timeout(_settings).TotalMinutes
             .ToString("0", System.Globalization.CultureInfo.InvariantCulture);
-        _loadingUpdateSettings = true;
-        try
-        {
-            UpdateSource = _settings.UpdateSourceFolder;
-            UpdateGitHubRepository = _settings.UpdateGitHubRepository;
-            UpdateUseGitHub = _settings.UpdateUseGitHub;
-            UpdateAutoCheck = _settings.UpdateAutoCheck;
-        }
-        finally
-        {
-            _loadingUpdateSettings = false;
-        }
+        UpdateSource = _settings.UpdateSourceFolder;
+        UpdateGitHubRepository = _settings.UpdateGitHubRepository;
+        UpdateUseGitHub = _settings.UpdateUseGitHub;
+        UpdateAutoCheck = _settings.UpdateAutoCheck;
         OnPropertyChanged(nameof(SecurityStatus));
         OnPropertyChanged(nameof(InstallId));
         OnPropertyChanged(nameof(SupportConfigured));

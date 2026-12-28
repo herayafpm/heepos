@@ -12,7 +12,7 @@ namespace HeePOS.Views;
 internal static partial class LocalFeaturePages
 {
     // ---------------- KEDALUWARSA & MARKDOWN ----------------
-    internal static FormPanel ExpiryPage()
+    internal static FormPanel ExpiryPage(ViewModels.DialogService dialogs)
     {
         var page = new FormPanel("Kedaluwarsa & Markdown");
         page.Hint("Batch mendekati kedaluwarsa ditampilkan otomatis. Aturan markdown aktif membuat harga promo sementara per batch yang dibaca kasir sampai tanggal kedaluwarsa.");
@@ -26,9 +26,10 @@ internal static partial class LocalFeaturePages
         page.Body.Children.Add(new TextBlock { Text = "Batch kedaluwarsa dalam 60 hari", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
         page.Body.Children.Add(alerts);
         page.Body.Children.Add(applyInfo);
-        page.Action("Aturan Markdown", () => ManageMarkdownRules());
+        page.Action("Aturan Markdown", () => ManageMarkdownRules(dialogs));
         page.Action("Terapkan Markdown Sekarang", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var count = new ExpiryMarkdownService().ApplyDue();
             applyInfo.Text = $"{count} batch diberi harga markdown. Aturan lama yang batch-nya habis dinonaktifkan.";
             LoadAlerts();
@@ -39,7 +40,7 @@ internal static partial class LocalFeaturePages
         return page;
     }
 
-    private static void ManageMarkdownRules()
+    private static void ManageMarkdownRules(ViewModels.DialogService dialogs)
     {
         var repo = new ExpiryMarkdownService();
         var d = new TradingDialog("Aturan Markdown Kedaluwarsa", 780, 580) { Owner = Owner };
@@ -55,6 +56,7 @@ internal static partial class LocalFeaturePages
             var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 if (!int.TryParse(days.Text, out var dd) || !int.TryParse(percent.Text, out var pp))
                     throw new InvalidOperationException("Isi hari dan persen diskon yang valid.");
                 repo.SaveRule(new MarkdownRule { Id = existing?.Id ?? 0, Name = name.Text, DaysBefore = dd, DiscountPercent = pp, Active = active.IsChecked == true });
@@ -66,6 +68,7 @@ internal static partial class LocalFeaturePages
         d.Action("Ubah", () => { if (list.SelectedItem is MarkdownRule r) Edit(r); });
         d.Action("Hapus", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not MarkdownRule r) throw new InvalidOperationException("Pilih aturan terlebih dahulu.");
             repo.DeleteRule(r.Id); Load();
         });

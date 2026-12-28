@@ -97,11 +97,11 @@ public sealed class MainViewModel : ObservableObject
             new() { Title = "Riwayat", Glyph = "\uE81C", Subtitle = "Transaksi dan retur", ViewModel = Sales },
             new() { Title = "Laporan", Glyph = "\uE9D2", Subtitle = "Penjualan dan laba", ViewModel = Reports },
             new() { Title = "Kas", Glyph = "\uE8C7", Subtitle = "Buka, tutup, dan selisih kas", ViewModel = CashDrawer },
-            new() { Title = "Promo & Member", Glyph = "\uE8AB", Subtitle = "Voucher, gift card, tier member", ViewModel = Views.LocalFeaturePages.PromoPage() },
-            new() { Title = "Lokasi Stok", Glyph = "\uE80F", Subtitle = "Transfer stok dan harga pemasok", ViewModel = Views.LocalFeaturePages.StockNetworkPage() },
-            new() { Title = "Kedaluwarsa", Glyph = "\uE823", Subtitle = "Peringatan dan markdown batch", ViewModel = Views.LocalFeaturePages.ExpiryPage() },
-            new() { Title = "Data & Ekspor", Glyph = "\uE896", Subtitle = "Backup multi-tujuan dan impor/ekspor", ViewModel = Views.LocalFeaturePages.DataExchangePage(_settings) },
-            new() { Title = "Sinkronisasi", Glyph = "\uE895", Subtitle = "Host LAN dan terminal lokal", ViewModel = Views.LocalFeaturePages.SyncPage(_settings) },
+            new() { Title = "Promo & Member", Glyph = "\uE8AB", Subtitle = "Voucher, gift card, tier member", ViewModel = Views.LocalFeaturePages.PromoPage(dialogs) },
+            new() { Title = "Lokasi Stok", Glyph = "\uE80F", Subtitle = "Transfer stok dan harga pemasok", ViewModel = Views.LocalFeaturePages.StockNetworkPage(dialogs) },
+            new() { Title = "Kedaluwarsa", Glyph = "\uE823", Subtitle = "Peringatan dan markdown batch", ViewModel = Views.LocalFeaturePages.ExpiryPage(dialogs) },
+            new() { Title = "Data & Ekspor", Glyph = "\uE896", Subtitle = "Backup multi-tujuan dan impor/ekspor", ViewModel = Views.LocalFeaturePages.DataExchangePage(_settings, dialogs) },
+            new() { Title = "Sinkronisasi", Glyph = "\uE895", Subtitle = "Host LAN dan terminal lokal", ViewModel = Views.LocalFeaturePages.SyncPage(_settings, dialogs) },
             new() { Title = "Pengaturan", Glyph = "\uE713", Subtitle = "Toko, akun, QRIS, backup", ViewModel = Settings }
         };
 

@@ -164,6 +164,7 @@ public sealed class StockViewModel : ObservableObject, IRefreshable
     private void OpenStockIn()
     {
         if (SelectedProduct is null) return;
+        if (!_dialogs.RequireManager()) return;
         var dialog = new StockInDialog(SelectedProduct, _products)
         {
             Owner = AppWindows.Owner

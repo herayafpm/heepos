@@ -120,14 +120,31 @@ public partial class MainWindow : Window
 
     private void OnIdleTick(object? sender, EventArgs e)
     {
-        if (_lockInProgress || !IsVisible || !IsEnabled || HasOpenDialog() || OperatorSession.Current is null) return;
+        if (_lockInProgress || !IsVisible || OperatorSession.Current is null) return;
         if (DataContext is not ViewModels.MainViewModel vm) return;
         if (!IdleLockPolicy.ShouldLock(_lastActivityUtc, DateTime.UtcNow, vm.IdleLockTimeout)) return;
+        if (CloseIdleDialogs() > 0)
+        {
+            // Tutup dialog modal lebih dulu; kunci sesi dilakukan pada tick berikutnya setelah
+            // jendela utama kembali aktif (ShowDialog milik dialog sedang dibongkar).
+            return;
+        }
+        if (!IsEnabled) return;
         LockSession(vm);
     }
 
-    private bool HasOpenDialog()
-        => OwnedWindows.OfType<Window>().Any(w => w.IsVisible && w is not Views.CustomerDisplayWindow);
+    private int CloseIdleDialogs()
+    {
+        var dialogs = OwnedWindows.OfType<Window>()
+            .Where(w => w.IsVisible && w is not Views.CustomerDisplayWindow)
+            .ToList();
+        foreach (var dialog in dialogs)
+        {
+            try { dialog.Close(); }
+            catch (Exception ex) { AppLog.Warning("auth", "Gagal menutup dialog saat kunci idle: " + ex.Message); }
+        }
+        return dialogs.Count;
+    }
 
     private void LockSession(ViewModels.MainViewModel vm)
     {

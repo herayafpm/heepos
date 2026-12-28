@@ -12,7 +12,7 @@ namespace HeePOS.Views;
 internal static partial class LocalFeaturePages
 {
     // ---------------- SINKRONISASI LAN ----------------
-    internal static FormPanel SyncPage(SettingsRepository settings)
+    internal static FormPanel SyncPage(SettingsRepository settings, ViewModels.DialogService dialogs)
     {
         var page = new FormPanel("Sinkronisasi LAN");
         page.Hint("Mode Host: komputer ini menjadi pusat data lokal dan menerima penjualan terminal. Mode Terminal: database tetap lokal (local-first); penjualan disimpan saat offline lalu dikirim otomatis ke host saat terhubung. Komunikasi terenkripsi AES-256-GCM dengan kode pasangan.");
@@ -90,7 +90,7 @@ internal static partial class LocalFeaturePages
         page.Body.Children.Add(status);
         void Save()
         {
-            OperatorSession.RequireOwner();
+            if (!RequireOwner(dialogs)) return;
             if (!int.TryParse(port.Text.Trim(), out var p) || p is < 1024 or > 65535)
                 throw new InvalidOperationException("Port host harus 1024-65535.");
             if (!int.TryParse(dashboardPort.Text.Trim(), out var dp) || dp is < 1024 or > 65535)
@@ -128,7 +128,7 @@ internal static partial class LocalFeaturePages
         page.Action("Simpan & Terapkan", Save);
         page.Action("Mulai / Ulangi Host", () =>
         {
-            OperatorSession.RequireOwner();
+            if (!RequireOwner(dialogs)) return;
             settings.SyncMode = "host";
             if (string.IsNullOrWhiteSpace(settings.SyncPairCode)) LanSyncService.EnsurePairCode(settings);
             if (!int.TryParse(port.Text.Trim(), out var p) || p is < 1024 or > 65535) throw new InvalidOperationException("Port host tidak valid.");
@@ -168,7 +168,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Rotasi Sertifikat TLS Host", () =>
         {
-            OperatorSession.RequireOwner();
+            if (!RequireOwner(dialogs)) return;
             if (AppMessageBox.Show(Owner,
                     "Buat sertifikat TLS host baru?\n\nSemua terminal yang mem-pin fingerprint lama harus menekan Hapus Pin Sertifikat Host sebelum dapat terhubung kembali.",
                     "Rotasi Sertifikat TLS", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
@@ -180,24 +180,25 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Hapus Pin Sertifikat Host", () =>
         {
-            OperatorSession.RequireOwner();
+            if (!RequireOwner(dialogs)) return;
             settings.SyncHostCert = "";
             page.Hint("Pin sertifikat host dihapus. Terminal akan mempelajari fingerprint host pada koneksi TLS berikutnya.");
             Load();
         });
         page.Action("Hentikan Host / Sync", () =>
         {
+            if (!RequireOwner(dialogs)) return;
             SyncRuntime.Stop();
             Load();
         });
-        page.Action("Riwayat Konflik Sinkronisasi", () => ShowSyncConflicts());
+        page.Action("Riwayat Konflik Sinkronisasi", () => ShowSyncConflicts(dialogs));
         page.Action("Muat Ulang", Load);
         page.Reload = Load;
         Load();
         return page;
     }
 
-    private static void ShowSyncConflicts()
+    private static void ShowSyncConflicts(ViewModels.DialogService dialogs)
     {
         var repo = new SyncRepository();
         var d = new TradingDialog("Antrean Konflik Sinkronisasi", 920, 620) { Owner = Owner };
@@ -206,6 +207,7 @@ internal static partial class LocalFeaturePages
         void Load() => list.ItemsSource = repo.GetConflicts(300);
         d.Action("Terapkan Data Terminal", () =>
         {
+            if (!RequireOwner(dialogs)) return;
             if (list.SelectedItem is not SyncConflict c) throw new InvalidOperationException("Pilih konflik terlebih dahulu.");
             if (AppMessageBox.Show(d, $"Terapkan paksa data terminal untuk {c.Entity} {c.EntityUuid}?\nData host saat ini akan ditimpa.", "Terapkan Data Terminal", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             LanSyncService.AcceptConflictPayload(c);
@@ -213,6 +215,7 @@ internal static partial class LocalFeaturePages
         });
         d.Action("Pertahankan Data Host", () =>
         {
+            if (!RequireOwner(dialogs)) return;
             if (list.SelectedItem is not SyncConflict c) throw new InvalidOperationException("Pilih konflik terlebih dahulu.");
             repo.DismissConflict(c.Id);
             Load();

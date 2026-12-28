@@ -6,15 +6,17 @@ Dokumen ini dipakai sebelum rilis dianggap siap produksi. Isi **Status**, **Peng
 
 | Pemeriksaan | Hasil |
 | --- | --- |
-| xUnit + coverage | 369 lulus; baris 50,93%, cabang 38,2% |
-| Smoke test | 683 pemeriksaan lulus |
+| xUnit + coverage | 387 lulus; baris 53,38%, cabang 38,97% |
+| Smoke test | 682 pemeriksaan lulus |
 | Matriks restore skema 2-22 | 172 pemeriksaan lulus |
 | Simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`) | Lulus |
 | QA installer Windows Sandbox (`tests/ui/Start-InstallerSandbox.ps1`) | 79 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.13.0 -> 1.14.0 |
 | Uji upgrade UI wizard (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus pada upgrade 1.13.0 -> 1.14.0 |
 | Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan lulus untuk 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
 | Uji UI ekspor laporan terjadwal (`tests/ui/Start-ReportExportSandbox.ps1`) | 26 pemeriksaan lulus: aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file Excel + PDF valid terbentuk |
-| Uji UI backup + salin tujuan + restore (`tests/ui/Start-BackupRestoreSandbox.ps1`) | 32 pemeriksaan lulus: atur folder backup + tujuan, salin otomatis terverifikasi hash, ubah data, restore lewat file picker, login ulang, data kembali |
+| Uji UI backup + kunci + backup lama + restore (`tests/ui/Start-BackupRestoreSandbox.ps1`) | 49 pemeriksaan lulus: ekspor `backup.key` terverifikasi, enkripsi backup lama plaintext, atur folder backup + tujuan, salin otomatis terverifikasi hash, ubah data, restore lewat file picker, login ulang, data kembali |
+| Uji UI wizard restore installer (`tests/ui/Start-InstallerRestoreSandbox.ps1`) | 39 pemeriksaan lulus: fresh install interaktif, backup `.db` terenkripsi + `backup.key` lintas komputer, kunci salah ditolak, restore berhasil, nama toko + produk kembali di aplikasi |
+| Uji UI LAN host + terminal (`tests/ui/Start-LanSyncSandbox.ps1`) | 68 pemeriksaan lulus: dua instance data terpisah, kode pasangan salah ditolak, TLS + pin, sinkron katalog dua arah, rotasi sertifikat + tolak pin lama + hapus pin, sinkron otomatis |
 | Verifikasi paket (`tools/VerifyRelease.ps1`) | 22 pemeriksaan; manifest bertanda tangan; Authenticode `NotSigned` |
 | Pipeline code signing `-RequireSigned` (sertifikat self-signed sementara) | 25 pemeriksaan; Authenticode `Valid` untuk installer/app/helper; artefak uji dihapus |
 

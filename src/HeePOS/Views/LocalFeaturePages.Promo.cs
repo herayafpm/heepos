@@ -12,19 +12,19 @@ namespace HeePOS.Views;
 internal static partial class LocalFeaturePages
 {
     // ---------------- PROMO, GIFT CARD, TIER ----------------
-    internal static FormPanel PromoPage()
+    internal static FormPanel PromoPage(ViewModels.DialogService dialogs)
     {
         var page = new FormPanel("Promo & Member");
         page.Hint("Voucher kode, gift card prabayar, dan tier member dihitung lokal saat checkout. Voucher/gift card dapat dipakai bersama kasir; tier memberi diskon otomatis sesuai total belanja member.");
-        page.Action("Kelola Voucher", () => ManageVouchers());
-        page.Action("Kelola Gift Card", () => ManageGiftCards());
-        page.Action("Kelola Tier Member", () => ManageTiers());
-        page.Action("Kelola Bundle / Buy X Get Y", () => ManageBundlePromos());
+        page.Action("Kelola Voucher", () => ManageVouchers(dialogs));
+        page.Action("Kelola Gift Card", () => ManageGiftCards(dialogs));
+        page.Action("Kelola Tier Member", () => ManageTiers(dialogs));
+        page.Action("Kelola Bundle / Buy X Get Y", () => ManageBundlePromos(dialogs));
         page.Action("Muat Ulang", () => { });
         return page;
     }
 
-    private static void ManageBundlePromos()
+    private static void ManageBundlePromos(ViewModels.DialogService dialogs)
     {
         var repo = new BundlePromoRepository();
         var products = new ProductRepository();
@@ -52,6 +52,7 @@ internal static partial class LocalFeaturePages
             var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 if (buy.SelectedItem is not Product bp || free.SelectedItem is not Product fp ||
                     !long.TryParse(buyQty.Text, out var bq) || !long.TryParse(freeQty.Text, out var fq) ||
                     !int.TryParse(percent.Text, out var pc) || starts.SelectedDate is null || ends.SelectedDate is null)
@@ -70,6 +71,7 @@ internal static partial class LocalFeaturePages
         d.Action("Ubah", () => { if (list.SelectedItem is BundlePromo p) Edit(p); });
         d.Action("Hapus", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not BundlePromo p) throw new InvalidOperationException("Pilih promo terlebih dahulu.");
             if (AppMessageBox.Show(d, $"Hapus promo {p.Name}?", "Hapus Promo", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             repo.Delete(p.Id); Load();
@@ -78,7 +80,7 @@ internal static partial class LocalFeaturePages
         Load(); d.ShowDialog();
     }
 
-    private static void ManageVouchers()
+    private static void ManageVouchers(ViewModels.DialogService dialogs)
     {
         var repo = new VoucherRepository();
         var d = new TradingDialog("Voucher", 900, 640) { Owner = Owner };
@@ -101,6 +103,7 @@ internal static partial class LocalFeaturePages
             var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 if (!Money.TryParse(value.Text, out var v) || !Money.TryParse(min.Text, out var mn) || !Money.TryParse(max.Text, out var mx) ||
                     !long.TryParse(limit.Text, out var lim) || starts.SelectedDate is null || ends.SelectedDate is null)
                     throw new InvalidOperationException("Isi angka dan tanggal yang valid.");
@@ -118,11 +121,13 @@ internal static partial class LocalFeaturePages
         d.Action("Ubah", () => { if (list.SelectedItem is Voucher v) Edit(v); });
         d.Action("Aktif / Nonaktif", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not Voucher v) throw new InvalidOperationException("Pilih voucher terlebih dahulu.");
             repo.SetActive(v.Id, !v.Active); Load();
         });
         d.Action("Hapus", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not Voucher v) throw new InvalidOperationException("Pilih voucher terlebih dahulu.");
             if (AppMessageBox.Show(d, $"Hapus voucher {v.Code}?", "Hapus Voucher", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             repo.Delete(v.Id); Load();
@@ -131,7 +136,7 @@ internal static partial class LocalFeaturePages
         Load(); d.ShowDialog();
     }
 
-    private static void ManageGiftCards()
+    private static void ManageGiftCards(ViewModels.DialogService dialogs)
     {
         var repo = new GiftCardRepository();
         var d = new TradingDialog("Gift Card", 900, 640) { Owner = Owner };
@@ -147,6 +152,7 @@ internal static partial class LocalFeaturePages
             var expires = e.Field("Kedaluwarsa (opsional)", new DatePicker());
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 if (!Money.TryParse(balance.Text, out var b)) throw new InvalidOperationException("Saldo tidak valid.");
                 repo.Create(code.Text, b, expires.SelectedDate); e.DialogResult = true;
             });
@@ -154,6 +160,7 @@ internal static partial class LocalFeaturePages
         });
         d.Action("Top Up", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var card = Selected();
             var amountText = TradingDialog.AskText("Top Up Gift Card", $"Nominal top up untuk {card.Code}", "0");
             if (amountText is null || !Money.TryParse(amountText, out var amount) || amount <= 0)
@@ -162,6 +169,7 @@ internal static partial class LocalFeaturePages
         });
         d.Action("Sesuaikan Saldo", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var card = Selected();
             var amountText = TradingDialog.AskText("Sesuaikan Saldo", $"Koreksi saldo {card.Code} (boleh negatif, mis. -5000)", "0");
             if (amountText is null || !Money.TryParse(amountText, out var amount) || amount == 0)
@@ -171,6 +179,7 @@ internal static partial class LocalFeaturePages
         });
         d.Action("Aktif / Nonaktif", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var card = Selected(); repo.SetActive(card.Id, !card.Active); Load();
         });
         d.Action("Riwayat", () =>
@@ -183,7 +192,7 @@ internal static partial class LocalFeaturePages
         Load(); d.ShowDialog();
     }
 
-    private static void ManageTiers()
+    private static void ManageTiers(ViewModels.DialogService dialogs)
     {
         var repo = new MemberTierRepository();
         var d = new TradingDialog("Tier Member", 820, 600) { Owner = Owner };
@@ -199,6 +208,7 @@ internal static partial class LocalFeaturePages
             var multiplier = e.Field("Pengali poin (10 = normal, 15 = 1,5x)", new HintBox { Hint = "Contoh: 10", Text = (existing?.PointMultiplier ?? 10).ToString() });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 if (!Money.TryParse(min.Text, out var m) || !int.TryParse(discount.Text, out var disc) || !int.TryParse(multiplier.Text, out var mult))
                     throw new InvalidOperationException("Isi angka tier yang valid.");
                 repo.Save(new MemberTier { Id = existing?.Id ?? 0, Name = name.Text, MinSpend = m, DiscountPercent = disc, PointMultiplier = mult });
@@ -210,6 +220,7 @@ internal static partial class LocalFeaturePages
         d.Action("Ubah", () => { if (list.SelectedItem is MemberTier t) Edit(t); });
         d.Action("Hapus", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not MemberTier t) throw new InvalidOperationException("Pilih tier terlebih dahulu.");
             if (AppMessageBox.Show(d, $"Hapus tier {t.Name}?", "Hapus Tier", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             repo.Delete(t.Id); Load();

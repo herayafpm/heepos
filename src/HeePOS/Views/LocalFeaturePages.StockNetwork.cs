@@ -12,22 +12,22 @@ namespace HeePOS.Views;
 internal static partial class LocalFeaturePages
 {
     // ---------------- LOKASI STOK & PEMASOK ----------------
-    internal static FormPanel StockNetworkPage()
+    internal static FormPanel StockNetworkPage(ViewModels.DialogService dialogs)
     {
         var page = new FormPanel("Lokasi Stok & Pemasok");
         page.Hint("Kelola gudang/toko, transfer stok antar lokasi, dan petakan produk ke pemasok untuk membandingkan harga beli. Toko Utama adalah lokasi default yang tersinkron dengan stok produk.");
-        page.Action("Kelola Lokasi", () => ManageLocations());
-        page.Action("Transfer Stok", () => TransferStockDialog());
+        page.Action("Kelola Lokasi", () => ManageLocations(dialogs));
+        page.Action("Transfer Stok", () => TransferStockDialog(dialogs));
         page.Action("Riwayat Transfer", () => ShowTransfers());
-        page.Action("Pemasok per Produk", () => ManageSupplierProducts());
+        page.Action("Pemasok per Produk", () => ManageSupplierProducts(dialogs));
         page.Action("Laporan Nilai & Selisih Lokasi", () => ShowLocationValuation());
-        page.Action("Kelola Outlet & Outlet Aktif", () => ManageOutlets());
+        page.Action("Kelola Outlet & Outlet Aktif", () => ManageOutlets(dialogs));
         page.Action("Laporan per Outlet", () => ShowOutletReport());
         page.Action("Muat Ulang", () => { });
         return page;
     }
 
-    private static void ManageOutlets()
+    private static void ManageOutlets(ViewModels.DialogService dialogs)
     {
         var repo = new OutletRepository();
         var d = new TradingDialog("Outlet / Toko", 780, 600) { Owner = Owner };
@@ -50,6 +50,7 @@ internal static partial class LocalFeaturePages
             var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 repo.Save(new Outlet
                 {
                     Id = existing?.Id ?? 0, Code = code.Text, Name = name.Text, Address = address.Text, Phone = phone.Text,
@@ -63,12 +64,14 @@ internal static partial class LocalFeaturePages
         d.Action("Ubah", () => { if (list.SelectedItem is Outlet o) Edit(o); });
         d.Action("Jadikan Outlet Aktif", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not Outlet o) throw new InvalidOperationException("Pilih outlet terlebih dahulu.");
             repo.SetCurrent(o.Id);
             Load();
         });
         d.Action("Buat Database Terpisah", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not Outlet o) throw new InvalidOperationException("Pilih outlet terlebih dahulu.");
             if (o.IsDefault) throw new InvalidOperationException("Outlet pusat memakai database utama host.");
             if (o.HasSeparateDatabase) throw new InvalidOperationException("Outlet ini sudah memiliki database terpisah: " + o.DbPath);
@@ -116,7 +119,7 @@ internal static partial class LocalFeaturePages
         new TextReportWindow("Nilai & Selisih Stok per Lokasi", body, () => { }) { Owner = Owner }.ShowDialog();
     }
 
-    private static void ManageLocations()
+    private static void ManageLocations(ViewModels.DialogService dialogs)
     {
         var repo = new StockLocationRepository();
         var d = new TradingDialog("Lokasi Stok", 760, 560) { Owner = Owner };
@@ -137,6 +140,7 @@ internal static partial class LocalFeaturePages
             var active = e.Field("Status", new CheckBox { Content = "Aktif", IsChecked = existing?.Active ?? true });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 repo.SaveLocation(new StockLocation
                 {
                     Id = existing?.Id ?? 0, Code = code.Text, Name = name.Text,
@@ -150,6 +154,7 @@ internal static partial class LocalFeaturePages
         d.Action("Ubah", () => { if (list.SelectedItem is StockLocation l) Edit(l); });
         d.Action("Aktif / Nonaktif", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not StockLocation l) throw new InvalidOperationException("Pilih lokasi terlebih dahulu.");
             repo.SetActive(l.Id, !l.Active); Load();
         });
@@ -163,7 +168,7 @@ internal static partial class LocalFeaturePages
         Load(); d.ShowDialog();
     }
 
-    private static void TransferStockDialog()
+    private static void TransferStockDialog(ViewModels.DialogService dialogs)
     {
         var repo = new StockLocationRepository();
         var locations = repo.GetLocations(includeInactive: false);
@@ -180,6 +185,7 @@ internal static partial class LocalFeaturePages
         var note = d.Field("Catatan", new HintBox { Hint = "Contoh: kirim ke gudang", MaxLength = 500 });
         d.Action("Simpan Transfer", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (products.SelectedItem is not Product p || from.SelectedItem is not StockLocation f || to.SelectedItem is not StockLocation t)
                 throw new InvalidOperationException("Pilih produk, lokasi asal, dan tujuan.");
             if (!Money.TryParse(qty.Text, out var n) || n <= 0) throw new InvalidOperationException("Jumlah transfer tidak valid.");
@@ -198,7 +204,7 @@ internal static partial class LocalFeaturePages
         new TextReportWindow("Riwayat Transfer Stok", string.Join("\n", rows.DefaultIfEmpty("Belum ada transfer stok.")), () => { }) { Owner = Owner }.ShowDialog();
     }
 
-    private static void ManageSupplierProducts()
+    private static void ManageSupplierProducts(ViewModels.DialogService dialogs)
     {
         var repo = new SupplierProductRepository();
         var suppliers = new SupplierRepository().GetAll();
@@ -224,6 +230,7 @@ internal static partial class LocalFeaturePages
             var note = e.Field("Catatan", new HintBox { Hint = "Opsional", Text = existing?.Note ?? "", MaxLength = 300 });
             e.Action("Simpan", () =>
             {
+                if (!RequireManager(dialogs)) return;
                 if (supplier.SelectedItem is not Supplier s || !Money.TryParse(cost.Text, out var c) || !int.TryParse(lead.Text, out var l))
                     throw new InvalidOperationException("Pilih pemasok dan isi harga/lead time yang valid.");
                 repo.Save(p.Id, s.Id, sku.Text, c, l, preferred.IsChecked == true, note.Text);
@@ -233,6 +240,7 @@ internal static partial class LocalFeaturePages
         });
         d.Action("Hapus", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (list.SelectedItem is not SupplierProduct sp) throw new InvalidOperationException("Pilih pemasok produk terlebih dahulu.");
             repo.Remove(sp.ProductId, sp.SupplierId); Load();
         });

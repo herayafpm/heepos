@@ -383,10 +383,10 @@ internal static partial class Program
 
         // Halaman fitur lokal dapat dibangun tanpa error.
         Check("Halaman fitur lokal tersedia",
-            LocalFeaturePages.PromoPage() is not null &&
-            LocalFeaturePages.StockNetworkPage() is not null &&
-            LocalFeaturePages.ExpiryPage() is not null &&
-            LocalFeaturePages.DataExchangePage(settings) is not null &&
-            LocalFeaturePages.SyncPage(settings) is not null);
+            LocalFeaturePages.PromoPage(dialogs) is not null &&
+            LocalFeaturePages.StockNetworkPage(dialogs) is not null &&
+            LocalFeaturePages.ExpiryPage(dialogs) is not null &&
+            LocalFeaturePages.DataExchangePage(settings, dialogs) is not null &&
+            LocalFeaturePages.SyncPage(settings, dialogs) is not null);
     }
 }
