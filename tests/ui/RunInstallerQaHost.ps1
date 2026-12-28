@@ -69,6 +69,10 @@ if ([string]::IsNullOrWhiteSpace($profile)) { $profile = $profileCandidate }
 $env:USERPROFILE = $profile
 $env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
 $env:APPDATA = Join-Path $profile 'AppData\Roaming'
+$env:PSModulePath = (@(
+    (Join-Path $PSHOME 'Modules'),
+    (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules')
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) -join ';'
 $temp = Join-Path $env:LOCALAPPDATA 'Temp'
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') | Out-Null
