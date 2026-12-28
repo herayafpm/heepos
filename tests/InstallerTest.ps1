@@ -13,13 +13,28 @@ Set-StrictMode -Version Latest
 # /DIR does not redirect the data path, registry or shortcuts. Refuse to start on
 # an account with any existing data, including the legacy installation.
 if (-not $DisposableMachine) { throw 'Jalankan hanya di VM/akun Windows uji sekali pakai dengan -DisposableMachine.' }
-$data = Join-Path $env:LOCALAPPDATA 'HeePOS'
-$app = Join-Path $env:LOCALAPPDATA 'Programs\HeePOS'
+$localAppData = $env:LOCALAPPDATA
+if ([string]::IsNullOrWhiteSpace($localAppData)) {
+    $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+}
+if ([string]::IsNullOrWhiteSpace($localAppData)) {
+    $userProfile = $env:USERPROFILE
+    if ([string]::IsNullOrWhiteSpace($userProfile)) { $userProfile = [Environment]::GetFolderPath('UserProfile') }
+    $localAppData = Join-Path $userProfile 'AppData\Local'
+}
+$data = Join-Path $localAppData 'HeePOS'
+$app = Join-Path $localAppData 'Programs\HeePOS'
 $startMenu = [Environment]::GetFolderPath('Programs')
+if ([string]::IsNullOrWhiteSpace($startMenu)) {
+    $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+}
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+if ([string]::IsNullOrWhiteSpace($desktop)) {
+    $desktop = Join-Path $env:USERPROFILE 'Desktop'
+}
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9C4E2A6B-7D3F-4B1E-8A5C-2F6D9E1B3C47}_is1'
-$protected = @($data, $app, (Join-Path $env:LOCALAPPDATA 'MinimarketPos'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\MinimarketPos'), (Join-Path $startMenu 'HeePOS.lnk'),
+$protected = @($data, $app, (Join-Path $localAppData 'MinimarketPos'),
+    (Join-Path $localAppData 'Programs\MinimarketPos'), (Join-Path $startMenu 'HeePOS.lnk'),
     (Join-Path $startMenu 'Uninstall HeePOS.lnk'), (Join-Path $desktop 'HeePOS.lnk'),
     (Join-Path $startMenu 'Minimarket POS'), (Join-Path $startMenu 'Minimarket POS.lnk'),
     (Join-Path $startMenu 'Uninstall Minimarket POS.lnk'), (Join-Path $desktop 'Minimarket POS.lnk'), $uninstallKey)

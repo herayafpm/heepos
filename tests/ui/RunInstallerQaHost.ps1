@@ -71,6 +71,8 @@ $env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
 $env:APPDATA = Join-Path $profile 'AppData\Roaming'
 $temp = Join-Path $env:LOCALAPPDATA 'Temp'
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $profile 'Desktop') | Out-Null
 $env:TEMP = $temp
 $env:TMP = $temp
 $testScript = Join-Path $PSScriptRoot 'InstallerTest.ps1'
