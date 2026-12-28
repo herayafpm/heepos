@@ -49,15 +49,57 @@ try {
     if ($hasPrevious) {
         Copy-Item -LiteralPath $PreviousInstaller -Destination (Join-Path $work 'HeePOS-Setup-previous.exe') -Force
     }
+    $bootstrap = @'
+param(
+    [string]$Installer,
+    [string]$FixtureDirectory,
+    [string]$OutputDirectory,
+    [string]$PreviousInstaller = ''
+)
+$ErrorActionPreference = 'Stop'
+$identityName = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$shortUser = $identityName.Split('\')[-1]
+$profileCandidate = Join-Path $env:SystemDrive ("Users\" + $shortUser)
+$profile = $null
+foreach ($candidate in @($profileCandidate, [Environment]::GetFolderPath('UserProfile'))) {
+    if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+    if (Test-Path -LiteralPath (Join-Path $candidate 'AppData\Local')) { $profile = $candidate; break }
+}
+if ([string]::IsNullOrWhiteSpace($profile)) { $profile = $profileCandidate }
+$env:USERPROFILE = $profile
+$env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
+$env:APPDATA = Join-Path $profile 'AppData\Roaming'
+$env:PSModulePath = (@(
+    (Join-Path $PSHOME 'Modules'),
+    (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules')
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) -join ';'
+$temp = Join-Path $env:LOCALAPPDATA 'Temp'
+New-Item -ItemType Directory -Force -Path $temp | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $profile 'Desktop') | Out-Null
+$env:TEMP = $temp
+$env:TMP = $temp
+$testScript = Join-Path $PSScriptRoot 'InstallerTest.ps1'
+if ($PreviousInstaller) {
+    & $testScript -Installer $Installer -FixtureDirectory $FixtureDirectory `
+        -OutputDirectory $OutputDirectory -PreviousInstaller $PreviousInstaller -DisposableMachine
+}
+else {
+    & $testScript -Installer $Installer -FixtureDirectory $FixtureDirectory `
+        -OutputDirectory $OutputDirectory -DisposableMachine
+}
+exit 0
+'@
+    Set-Content -LiteralPath (Join-Path $work 'run-installer-qa.ps1') -Value $bootstrap -Encoding UTF8
     & icacls.exe $work /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Gagal memberi izin folder kerja (exit $LASTEXITCODE)." }
 
     $secure = ConvertTo-SecureString $password -AsPlainText -Force
     $cred = New-Object System.Management.Automation.PSCredential($user, $secure)
-    $arguments = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + (Join-Path $work 'InstallerTest.ps1') + '" ' +
+    $arguments = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + (Join-Path $work 'run-installer-qa.ps1') + '" ' +
         '-Installer "' + (Join-Path $work 'HeePOS-Setup-candidate.exe') + '" ' +
         '-FixtureDirectory "' + (Join-Path $work 'fixtures') + '" ' +
-        '-OutputDirectory "' + $resultsLocal + '" -DisposableMachine'
+        '-OutputDirectory "' + $resultsLocal + '"'
     if ($hasPrevious) { $arguments += ' -PreviousInstaller "' + (Join-Path $work 'HeePOS-Setup-previous.exe') + '"' }
 
     $p = Start-Process -FilePath 'powershell.exe' -Credential $cred -LoadUserProfile -WorkingDirectory $work `
@@ -69,14 +111,30 @@ try {
     $p.Refresh()
     $exitCode = $p.ExitCode
     Write-Host "InstallerTest exit=$exitCode"
+    foreach ($file in @($stdout, $stderr)) {
+        if (Test-Path -LiteralPath $file) {
+            $text = Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue
+            if (-not [string]::IsNullOrWhiteSpace($text)) {
+                Write-Host ("--- " + (Split-Path $file -Leaf) + " ---")
+                Write-Host $text
+            }
+        }
+    }
 
-    if (-not (Test-Path -LiteralPath $resultsLocal)) { throw "Folder hasil tidak dibuat: $resultsLocal" }
+    $hasResults = Test-Path -LiteralPath $resultsLocal
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-    foreach ($item in @(Get-ChildItem -LiteralPath $resultsLocal -Force)) {
-        Copy-Item -LiteralPath $item.FullName -Destination $OutputDirectory -Recurse -Force
+    if ($hasResults) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $resultsLocal -Force)) {
+            Copy-Item -LiteralPath $item.FullName -Destination $OutputDirectory -Recurse -Force
+        }
     }
     foreach ($file in @($stdout, $stderr)) {
         if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $OutputDirectory -Force }
+    }
+    if (-not $hasResults) {
+        Write-Warning "Folder hasil tidak dibuat: $resultsLocal"
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        exit $exitCode
     }
     $resultPath = Join-Path $OutputDirectory 'installer-results.json'
     if (Test-Path -LiteralPath $resultPath) {
