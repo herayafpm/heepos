@@ -1,4 +1,4 @@
-# Otomasi rilis HeePOS: preflight, bump versi, verifikasi lokal, build installer,
+﻿# Otomasi rilis HeePOS: preflight, bump versi, verifikasi lokal, build installer,
 # QA Windows Sandbox, PR + merge, tag, GitHub Release, dan verifikasi aset.
 # Jalankan dari working tree bersih di branch main. Gunakan -DryRun untuk preflight saja.
 param(
@@ -126,7 +126,7 @@ if ($DryRun) {
 }
 
 $tempRoot = Join-Path $env:TEMP ("heepos-release-$Version-" + [Guid]::NewGuid().ToString('N'))
-Directory.CreateDirectory($tempRoot) | Out-Null
+[IO.Directory]::CreateDirectory($tempRoot) | Out-Null
 $fixturesRoot = Join-Path $tempRoot 'fixtures-root'
 $coverageDir = Join-Path $tempRoot 'coverage'
 $sandboxResults = Join-Path $tempRoot 'sandbox'
@@ -303,7 +303,7 @@ try {
 
     Step 'Verifikasi aset rilis yang diunduh'
     $downloadDir = Join-Path $tempRoot 'release-assets'
-    Directory.CreateDirectory($downloadDir) | Out-Null
+    [IO.Directory]::CreateDirectory($downloadDir) | Out-Null
     Run-External 'Unduh aset rilis' $ghExe @('release', 'download', "v$Version", '--repo', $Repository, '--dir', $downloadDir)
     $downloadedInstaller = Join-Path $downloadDir "HeePOS-Setup-$Version.exe"
     $downloadHash = (Get-FileHash -LiteralPath $downloadedInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
