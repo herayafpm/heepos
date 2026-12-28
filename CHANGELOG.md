@@ -6,7 +6,8 @@
 - **QA update dalam aplikasi:** `tests/ui/Start-AppUpdateSandbox.ps1` + `UiAppUpdateTest.ps1` memverifikasi update 1.12.0 -> 1.13.0 dari GitHub Releases di Windows Sandbox (32 pemeriksaan lulus: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh).
 - **CI QA installer:** `installer-qa.yml` kini berjalan di runner GitHub-hosted `windows-2025` sekali pakai dengan `tests/ui/RunInstallerQaHost.ps1` yang membuat dan menghapus user lokal standar sementara; dipicu otomatis pada tag `v*` dan manual.
 - **Dokumentasi:** daftar periksa uji fisik/lapangan [UJI-LAPANGAN.md](docs/UJI-LAPANGAN.md), checklist penyiapan sertifikat code signing produksi, dan catatan batasan secret scanning GitHub.
-- Tidak ada perubahan skema database (tetap skema 22); versi tetap 1.13.0 sampai rilis berikutnya.
+- **QA rilis 1.14.0:** QA installer Windows Sandbox 79 pemeriksaan lulus (termasuk upgrade 1.13.0 -> 1.14.0); uji upgrade UI 1.13.0 -> 1.14.0 lulus mode Advanced (118), OpenApp (113), Clean (94).
+- Tidak ada perubahan skema database (tetap skema 22).
 
 ## [1.13.0] - 28 Desember 2026
 
