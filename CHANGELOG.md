@@ -6,7 +6,7 @@
 - **Pemindai rahasia lokal:** `tools/CheckSecrets.ps1` + `tests/SecretScanSelfTest.ps1` memindai file ter-track untuk pola kunci/token umum dan nama berkas kunci/sertifikat; dijalankan di job `verify` dan self-test di job `package` sebagai pelengkap secret scanning GitHub (validity/non-provider patterns tetap butuh paket berbayar).
 - **Uji UI ekspor laporan:** `tests/ui/Start-ReportExportSandbox.ps1` + `UiReportExportTest.ps1` + `RunReportExportTest.ps1` menguji Pengaturan -> Backup -> ekspor laporan terjadwal di Windows Sandbox 1.14.0 (26 pemeriksaan lulus; Excel + PDF valid terbentuk).
 - **Uji UI backup + salin tujuan + restore:** `tests/ui/Start-BackupRestoreSandbox.ps1` + `UiBackupRestoreTest.ps1` + `RunBackupRestoreTest.ps1` menguji konfigurasi backup, salin otomatis ke folder tujuan dengan verifikasi hash, perubahan data, restore lewat dialog berkas, penutupan aplikasi, dan login ulang dengan data kembali di Windows Sandbox 1.14.0 (32 pemeriksaan lulus).
-- **Otomasi rilis:** `tools/Release.ps1` mengotomatiskan preflight, bump, verifikasi lokal, build installer, QA Windows Sandbox, PR + merge, tag, GitHub Release, unggah aset, dan verifikasi aset unduhan; mendukung `-DryRun`, `-SkipSandboxQa`, dan `-RequireSigned`.
+- **Otomasi rilis:** `tools/Release.ps1` mengotomatiskan preflight (termasuk `main` lokal sama dengan `origin/main`), bump, verifikasi lokal, build installer, QA Windows Sandbox (installer/upgrade, backup/restore, ekspor laporan), PR + merge, tag, GitHub Release, unggah aset, dan verifikasi aset unduhan; mendukung `-DryRun`, `-SkipSandboxQa`, dan `-RequireSigned`.
 
 ## [1.14.0] - 28 Desember 2026
 

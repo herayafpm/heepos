@@ -13,20 +13,27 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
+$gitExe = $null
+$ghExe = $null
 
 function Step([string]$Message) { Write-Host "`n== $Message" -ForegroundColor Cyan }
 function Fail([string]$Message) { throw $Message }
 function Quote-Ps([string]$Text) { return "'" + $Text.Replace("'", "''") + "'" }
 function Run-External([string]$Label, [string]$File, [string[]]$Arguments) {
-    Write-Host "> $File $($Arguments -join ' ')"
-    & $File @Arguments
+    $executable = $File
+    if (-not [IO.Path]::IsPathRooted($File) -and -not (Test-Path -LiteralPath $File -PathType Leaf)) {
+        $command = Get-Command $File -CommandType Application -ErrorAction Stop | Select-Object -First 1
+        $executable = $command.Source
+    }
+    Write-Host "> $executable $($Arguments -join ' ')"
+    & $executable @Arguments
     if ($LASTEXITCODE -ne 0) { Fail "$Label gagal (exit $LASTEXITCODE)." }
 }
 function Git([string]$Label, [string[]]$Arguments) {
-    Run-External "git $Label" 'git' (@('-C', $root) + $Arguments)
+    Run-External "git $Label" $gitExe (@('-C', $root) + $Arguments)
 }
 function Git-Out([string]$Label, [string[]]$Arguments) {
-    $output = & git -C $root @Arguments 2>$null
+    $output = & $gitExe -C $root @Arguments 2>$null
     if ($LASTEXITCODE -ne 0) { Fail "git $Label gagal (exit $LASTEXITCODE)." }
     return (($output | ForEach-Object { [string]$_ }) -join "`n").Trim()
 }
@@ -47,8 +54,10 @@ if (-not $ReleaseDate) {
 }
 if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Fail "Repositori tidak valid: $Repository" }
 foreach ($tool in @('pwsh', 'git', 'dotnet', 'gh')) {
-    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Fail "Alat wajib tidak ditemukan: $tool" }
+    if (-not (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue)) { Fail "Alat wajib tidak ditemukan: $tool" }
 }
+$gitExe = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+$ghExe = (Get-Command gh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 if (-not [string]::IsNullOrWhiteSpace($env:HEEPOS_DATA)) {
     Write-Warning 'HEEPOS_DATA diatur; skrip ini berjalan pada repo lokal dan tidak memakai variabel tersebut.'
 }
@@ -58,6 +67,12 @@ $branch = Git-Out 'branch' @('branch', '--show-current')
 if ($branch -ne 'main') { Fail "Jalankan skrip dari branch main (sekarang: '$branch')." }
 $dirty = Git-Out 'status' @('status', '--porcelain')
 if ($dirty) { Fail "Working tree tidak bersih. Commit/stash dulu:`n$dirty" }
+Git 'ambil origin' @('fetch', 'origin', '--prune')
+$headCommit = Git-Out 'HEAD' @('rev-parse', 'HEAD')
+$originMainCommit = Git-Out 'origin/main' @('rev-parse', 'origin/main')
+if ($headCommit -ne $originMainCommit) {
+    Fail "main lokal ($headCommit) belum sama dengan origin/main ($originMainCommit). Jalankan git pull --ff-only origin main dulu."
+}
 [xml]$props = [IO.File]::ReadAllText((Join-Path $root 'Directory.Build.props'))
 $currentVersion = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
 if ([version]$Version -le [version]$currentVersion) {
@@ -83,7 +98,7 @@ $sandboxExe = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
 if (-not $SkipSandboxQa -and -not (Test-Path -LiteralPath $sandboxExe)) {
     Fail 'WindowsSandbox.exe tidak ditemukan. Jalankan di Windows dengan Windows Sandbox atau pakai -SkipSandboxQa.'
 }
-$auth = & gh auth status 2>&1
+$auth = & $ghExe auth status 2>&1
 if ($LASTEXITCODE -ne 0) { Fail "gh belum terautentikasi: $($auth -join ' ')" }
 $releaseBranch = "release/v$Version"
 if (Git-Out 'cek branch' @('branch', '--list', $releaseBranch)) { Fail "Branch $releaseBranch sudah ada." }
@@ -99,7 +114,7 @@ if ($DryRun) {
         'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest',
         'Restore locked, build Release -warnaserror, xUnit + coverage, smoke test, PowerLossTest, matriks restore',
         'Commit kode rilis + build installer (manifest bertanda tangan)',
-        'QA Windows Sandbox (installer/upgrade + ekspor laporan)',
+        'QA Windows Sandbox (installer/upgrade, backup/restore, dan ekspor laporan)',
         'Commit metadata SHA256SUMS',
         "Push branch, buat PR, tunggu checks, merge PR, pull main",
         "Buat & push tag v$Version",
@@ -163,7 +178,7 @@ try {
     }
 
     if (-not $SkipSandboxQa) {
-        Step 'QA Windows Sandbox (installer/upgrade + ekspor laporan)'
+        Step 'QA Windows Sandbox (installer/upgrade, backup/restore, dan ekspor laporan)'
         $previous = $null
         $candidates = @(Get-ChildItem -LiteralPath (Join-Path $root 'installer\output') -Filter 'HeePOS-Setup-*.exe' -File |
             Where-Object { $_.Name -ne "HeePOS-Setup-$Version.exe" })
@@ -176,10 +191,15 @@ try {
             '-Installer', $installerPath,
             '-FixtureDirectory', (Join-Path $fixturesRoot 'fixtures'),
             '-OutputDirectory', (Join-Path $sandboxResults 'installer'),
-            '-TimeoutSeconds', '540'
+            '-TimeoutSeconds', '560'
         )
         if ($previous) { $installerArgs += @('-PreviousInstaller', $previous) }
         Run-Pwsh 'QA installer sandbox' (Join-Path $root 'tests\ui\Start-InstallerSandbox.ps1') $installerArgs
+        Run-Pwsh 'QA UI backup + restore' (Join-Path $root 'tests\ui\Start-BackupRestoreSandbox.ps1') @(
+            '-Installer', $installerPath,
+            '-OutputDirectory', (Join-Path $sandboxResults 'backup-restore'),
+            '-TimeoutSeconds', '540'
+        )
         Run-Pwsh 'QA UI ekspor laporan' (Join-Path $root 'tests\ui\Start-ReportExportSandbox.ps1') @(
             '-Installer', $installerPath,
             '-OutputDirectory', (Join-Path $sandboxResults 'report-export'),
@@ -198,17 +218,34 @@ try {
 
     Step 'Pull request dan merge'
     $prBody = "Rilis HeePOS $Version`n`n- Bump versi dan dokumentasi`n- Verifikasi lokal, build installer, QA Windows Sandbox`n- Installer: $(Split-Path $installerPath -Leaf), Authenticode: $($verification.authenticode), manifest bertanda tangan"
-    $prOut = & gh pr create --repo $Repository --base main --head $releaseBranch --title "Release $Version" --body $prBody 2>&1
+    $prOut = & $ghExe pr create --repo $Repository --base main --head $releaseBranch --title "Release $Version" --body $prBody 2>&1
     if ($LASTEXITCODE -ne 0) { Fail "gh pr create gagal: $($prOut -join ' ')" }
     $prUrl = ($prOut | Where-Object { $_ -match '/pull/\d+' } | Select-Object -Last 1)
     if (-not $prUrl -or $prUrl -notmatch '/pull/(\d+)') { Fail "URL PR tidak ditemukan: $($prOut -join ' ')" }
     $prNumber = $Matches[1]
     Write-Host "PR #${prNumber}: $prUrl"
-    Run-External 'Tunggu checks PR' 'gh' @('pr', 'checks', $prNumber, '--repo', $Repository, '--watch', '--interval', '20')
-    Run-External 'Merge PR' 'gh' @('pr', 'merge', $prNumber, '--repo', $Repository, '--merge', '--delete-branch')
+    $checksSeen = $false
+    $swChecks = [Diagnostics.Stopwatch]::StartNew()
+    while ($swChecks.Elapsed.TotalMinutes -lt 10) {
+        $rollup = & $ghExe pr view $prNumber --repo $Repository --json statusCheckRollup 2>$null
+        if ($LASTEXITCODE -eq 0 -and $rollup) {
+            $parsedRollup = $rollup | ConvertFrom-Json
+            if (@($parsedRollup.statusCheckRollup).Count -gt 0) { $checksSeen = $true; break }
+        }
+        Start-Sleep -Seconds 10
+    }
+    if (-not $checksSeen) { Fail "Checks CI tidak muncul untuk PR #$prNumber dalam 10 menit." }
+    Run-External 'Tunggu checks PR' $ghExe @('pr', 'checks', $prNumber, '--repo', $Repository, '--watch', '--interval', '20')
+    Run-External 'Merge PR' $ghExe @('pr', 'merge', $prNumber, '--repo', $Repository, '--merge')
     Git 'switch main' @('switch', 'main')
     Git 'pull main' @('pull', '--ff-only', 'origin', 'main')
     $mergeCommit = Git-Out 'commit merge' @('rev-parse', 'HEAD')
+    try {
+        $remoteBranch = Git-Out 'cek branch remote' @('ls-remote', '--heads', 'origin', "refs/heads/$releaseBranch")
+        if ($remoteBranch) { Git 'hapus branch remote' @('push', 'origin', '--delete', $releaseBranch) }
+        Git 'hapus branch lokal' @('branch', '-d', $releaseBranch)
+    }
+    catch { Write-Warning "Branch rilis $releaseBranch tidak terhapus otomatis: $($_.Exception.Message)" }
 
     Step 'Tag dan GitHub Release'
     Git 'buat tag' @('tag', '-a', "v$Version", '-m', "HeePOS $Version")
@@ -229,12 +266,12 @@ try {
         "- Installer ``HeePOS-Setup-$Version.exe`` dibangun dari commit kode ``$codeCommit`` (metadata ``$metaCommit``, merge ``$mergeCommit``, tag ``v$Version``).",
         "- Ukuran: $($verification.sizeBytes) byte. SHA256: ``$($verification.sha256)``.",
         "- Versi aplikasi/helper/installer: $Version.0. ``ProductVersion``: ``$($verification.appProductVersion)``.",
-        "- ``tools/VerifyRelease.ps1``: **22 pemeriksaan lulus**; manifest bertanda tangan; Authenticode: ``$($verification.authenticode)``.",
+        "- ``tools/VerifyRelease.ps1``: **$(@($verification.checks).Count) pemeriksaan lulus**; manifest bertanda tangan; Authenticode: ``$($verification.authenticode)``.",
         "- Manifest ``update.json`` dan ``update.json.sig`` disertakan.",
         ''
     )
     if (-not $SkipSandboxQa) {
-        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade dan ekspor laporan).'
+        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, backup/restore, dan ekspor laporan).'
         $notesLines += ''
     }
     $notesPath = Join-Path $tempRoot 'release-notes.md'
@@ -247,7 +284,7 @@ try {
         (Join-Path $root 'installer\output\update.json.sig'),
         (Join-Path $root 'SHA256SUMS.txt')
     )
-    $releaseOut = & gh @releaseArgs 2>&1
+    $releaseOut = & $ghExe @releaseArgs 2>&1
     if ($LASTEXITCODE -ne 0) { Fail "gh release create gagal: $($releaseOut -join ' ')" }
     $releaseUrl = ($releaseOut | Where-Object { $_ -match 'https?://' } | Select-Object -Last 1)
     Write-Host "Release: $releaseUrl"
@@ -255,7 +292,7 @@ try {
     Step 'Verifikasi aset rilis yang diunduh'
     $downloadDir = Join-Path $tempRoot 'release-assets'
     Directory.CreateDirectory($downloadDir) | Out-Null
-    Run-External 'Unduh aset rilis' 'gh' @('release', 'download', "v$Version", '--repo', $Repository, '--dir', $downloadDir)
+    Run-External 'Unduh aset rilis' $ghExe @('release', 'download', "v$Version", '--repo', $Repository, '--dir', $downloadDir)
     $downloadedInstaller = Join-Path $downloadDir "HeePOS-Setup-$Version.exe"
     $downloadHash = (Get-FileHash -LiteralPath $downloadedInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
     $sums = [IO.File]::ReadAllText((Join-Path $downloadDir 'SHA256SUMS.txt'))
