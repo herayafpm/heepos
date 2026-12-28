@@ -47,6 +47,8 @@ Hal-hal berikut adalah batasan desain yang telah didokumentasikan, bukan kerenta
 - **QRIS bersifat tampilan statis.** Tidak ada payment gateway; kasir memeriksa pembayaran secara manual. Aplikasi tidak memiliki server pusat maupun telemetri.
 - **`backup.key` dipegang pengguna.** Kehilangan kunci ini membuat database dan backup tidak dapat dibuka; ini disengaja dan bukan celah yang bisa dipulihkan pembuat aplikasi.
 - **Kunci privat tidak disimpan di repositori.** Kunci privat pembaruan dan reset PIN hanya disimpan di luar Git oleh pembuat aplikasi; CI menolak keberadaan kunci privat.
+- **Secret scanning GitHub.** Secret scanning dan push protection aktif untuk repo publik ini. Validity checks dan non-provider patterns memerlukan paket GitHub Secret Protection/GHAS dan tetap nonaktif pada akun/plan saat ini; jangan menganggap repo ini memindai pola rahasia non-provider secara otomatis.
+- **Repo arsip privat.** Repo lama `herayafpm/heepos-arsip-privat` dipertahankan privat dan diarsipkan (read-only) selama token otomatis belum memiliki izin `delete_repo`; jangan jadikan publik.
 
 ## Penanganan laporan
 

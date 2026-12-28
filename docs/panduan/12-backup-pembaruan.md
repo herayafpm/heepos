@@ -25,6 +25,15 @@ Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Sim
 - **Simpan Pengaturan Backup** pada **Pengaturan → Backup** juga menyimpan daftar folder tujuan tambahan (satu folder per baris) dan opsi **Salin otomatis backup terbaru ke semua folder tujuan setelah backup berhasil** (aktif secara bawaan). Status terakhir tiap tujuan (`OK`/`GAGAL`, waktu, pesan) ditampilkan di sana; folder tujuan juga dapat diatur di menu **Data & Ekspor**.
 - Backup yang berhasil disalin otomatis ke semua tujuan dengan verifikasi SHA-256. Bila satu folder (mis. USB lepas atau share offline) gagal, backup lokal tetap sukses dan peringatan ditampilkan; kegagalan tidak menghentikan salinan ke tujuan lain.
 
+## Ekspor laporan otomatis
+
+Di **Pengaturan → Backup**, kartu **EKSPOR LAPORAN OTOMATIS** dapat mengekspor workbook Excel laporan penjualan (Ringkasan, Harian, Produk Terlaris, Pembayaran) secara berkala ke folder lokal, USB, atau network share tanpa internet.
+
+- Centang **Aktifkan ekspor laporan otomatis**, pilih **Folder tujuan ekspor laporan**, isi **Interval ekspor (menit)** (15–10080, bawaan 1440) dan **Periode laporan (hari)** (1–365, bawaan 1; selalu hari lengkap yang berakhir kemarin), lalu klik **Simpan Pengaturan Ekspor**.
+- File bernama `Laporan-YYYYMMDD-YYYYMMDD.xlsx`; ekspor berjalan saat aplikasi dibuka, setiap menit saat jatuh tempo, dan saat aplikasi ditutup. Bila folder tujuan tidak tersedia, kegagalan dicatat dan file laporan lama tidak dihapus; ekspor dicoba lagi pada pemeriksaan berikutnya.
+- **Ekspor Laporan Sekarang** membuat workbook saat itu juga untuk periode yang dipilih, tanpa menunggu interval.
+- Status ekspor terakhir dan folder tujuan tampil di kartu tersebut; aktivitas sukses/gagal tercatat di audit.
+
 | Tombol | Fungsi |
 | --- | --- |
 | **Backup Sekarang** | Buat backup saat ini juga (dan salin otomatis ke tujuan bila aktif) |

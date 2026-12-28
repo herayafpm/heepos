@@ -34,6 +34,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly SettingsRepository _settings;
     private readonly BackupService _backup;
     private readonly BackupScheduler _backupScheduler;
+    private readonly ReportExportScheduler _reportExportScheduler;
     private NavItem? _selectedNav;
     private string _statusMessage = "";
     private bool _statusIsWarning;
@@ -143,6 +144,17 @@ public sealed class MainViewModel : ObservableObject
             _startupMessage = StatusIsWarning ? result.Message : "";
             OnPropertyChanged(nameof(StartupMessage)); OnPropertyChanged(nameof(HasStartupMessage));
         };
+        _reportExportScheduler = new ReportExportScheduler(new ScheduledReportExportService(_settings));
+        _reportExportScheduler.ExportCompleted += result =>
+        {
+            StatusMessage = result.Message.Split('\n')[0];
+            StatusIsWarning = result.Warning || !result.Success;
+            if (StatusIsWarning)
+            {
+                _startupMessage = result.Message;
+                OnPropertyChanged(nameof(StartupMessage)); OnPropertyChanged(nameof(HasStartupMessage));
+            }
+        };
         _todayLabel = FormatToday();
         _clock = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -154,6 +166,8 @@ public sealed class MainViewModel : ObservableObject
 
         _ = _backupScheduler.CheckNowAsync();
         _backupScheduler.Start();
+        _ = _reportExportScheduler.CheckNowAsync();
+        _reportExportScheduler.Start();
         _clock.Start();
         _syncStatusLabel = _settings.SyncMode switch
         {
@@ -434,6 +448,15 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLog.Error("backup", "Backup saat keluar gagal", ex);
+        }
+        try
+        {
+            _reportExportScheduler.Stop();
+            _reportExportScheduler.RunOnExit();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("report", "Ekspor laporan saat keluar gagal", ex);
         }
     }
 

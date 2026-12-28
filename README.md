@@ -32,7 +32,7 @@
 | [Member](docs/panduan/07-member-kasbon.md) | Poin belanja, kasbon pelanggan, pengingat lewat WhatsApp (dikirim manual) |
 | [Kas](docs/panduan/08-kas.md) | Shift, kas masuk/keluar, hitung pecahan, tutup kas buta, serah terima shift, selisih per operator |
 | [Riwayat](docs/panduan/09-riwayat-retur.md) | Cetak ulang, retur, pembatalan |
-| [Laporan](docs/panduan/10-laporan.md) | Penjualan, laba per produk, stok lambat, piutang, biaya; ekspor Excel dan PDF |
+| [Laporan](docs/panduan/10-laporan.md) | Penjualan, laba per produk, stok lambat, piutang, biaya; ekspor Excel dan PDF; ekspor laporan penjualan Excel terjadwal/otomatis |
 | [Sinkronisasi](docs/panduan/15-fitur-lokal-lan.md) | Host LAN + terminal local-first, sinkron penjualan/shift kas/produk/member/voucher/gift card/transfer stok/PO/faktur & pembayaran pemasok, TLS opsional, dasbor web pemilik, log konflik |
 | [Data & Ekspor](docs/panduan/15-fitur-lokal-lan.md) | Backup multi-tujuan + salin otomatis, paket sync penuh/delta, impor katalog Excel, riwayat penjualan Excel, CSV akuntansi, jurnal umum, jurnal import berkode akun |
 | [Outlet](docs/panduan/15-fitur-lokal-lan.md) | Host multi-outlet dengan database terpisah per outlet, laporan konsolidasi read-only lintas database outlet |
@@ -84,7 +84,7 @@ pwsh -NoProfile -File tests/CoverageCheckSelfTest.ps1
 
 Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).
 
-Panduan lain: [code signing](docs/CODE-SIGNING.md) · [migrasi & rollback](docs/MIGRASI-ROLLBACK.md) · [panduan pengguna](docs/panduan/README.md).
+Panduan lain: [code signing](docs/CODE-SIGNING.md) | [daftar periksa uji lapangan](docs/UJI-LAPANGAN.md) | [migrasi & rollback](docs/MIGRASI-ROLLBACK.md) | [panduan pengguna](docs/panduan/README.md).
 
 ## Kontribusi dan keamanan
 

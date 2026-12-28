@@ -175,6 +175,40 @@ internal static partial class Program
             settings.Set(BackupDestinationsService.AutoCopySettingKey, originalAuto);
         }
 
+        // Ekspor laporan terjadwal (manual force) ke folder lokal.
+        var reportKeys = new[] {
+            ScheduledReportExportService.EnabledSetting, ScheduledReportExportService.FolderSetting,
+            ScheduledReportExportService.IntervalSetting, ScheduledReportExportService.DaysSetting,
+            ScheduledReportExportService.LastUtcSetting, ScheduledReportExportService.LastFolderSetting,
+            ScheduledReportExportService.LastFileSetting };
+        var oldReportValues = reportKeys.ToDictionary(k => k, k => settings.Get(k, ""));
+        try
+        {
+            var reportFolder = Path.Combine(dataDir, "laporan-otomatis");
+            Directory.CreateDirectory(reportFolder);
+            settings.SetMany([
+                (ScheduledReportExportService.EnabledSetting, true),
+                (ScheduledReportExportService.FolderSetting, reportFolder),
+                (ScheduledReportExportService.IntervalSetting, 1440),
+                (ScheduledReportExportService.DaysSetting, 1),
+                (ScheduledReportExportService.LastUtcSetting, ""),
+                (ScheduledReportExportService.LastFolderSetting, ""),
+                (ScheduledReportExportService.LastFileSetting, "")
+            ], "uji ekspor laporan");
+            var reportResult = new ScheduledReportExportService(settings).ExportNow();
+            var reportOk = reportResult.Success && File.Exists(reportResult.FilePath);
+            if (reportOk)
+            {
+                using var reportBook = new ClosedXML.Excel.XLWorkbook(reportResult.FilePath);
+                reportOk = reportBook.Worksheets.Contains("Ringkasan") && reportBook.Worksheets.Contains("Harian");
+            }
+            Check("Ekspor laporan terjadwal membuat workbook Excel", reportOk, reportResult.Message);
+        }
+        finally
+        {
+            foreach (var key in reportKeys) settings.Set(key, oldReportValues[key]);
+        }
+
         // Fondasi sinkronisasi: device id, change log, outbox terminal.
         Check("Identitas perangkat sinkronisasi tersedia", !string.IsNullOrWhiteSpace(settings.InstallId) &&
             !string.IsNullOrWhiteSpace(new SyncRepository().EnsureDevice("standalone", settings.SyncDeviceName).Id));

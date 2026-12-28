@@ -11,6 +11,12 @@ public sealed class ReportRepository
         IProgress<OperationProgress>? progress = null)
     {
         OperatorSession.RequireManager();
+        return LoadSnapshotCore(from, to, cancellationToken, progress);
+    }
+
+    internal ReportSnapshot LoadSnapshotCore(DateTime from, DateTime to, CancellationToken cancellationToken = default,
+        IProgress<OperationProgress>? progress = null)
+    {
         from = from.Date; to = to.Date;
         if (to < from) throw new InvalidOperationException("Tanggal akhir laporan tidak boleh sebelum tanggal awal.");
         cancellationToken.ThrowIfCancellationRequested();
