@@ -59,6 +59,8 @@ pwsh -NoProfile -File tools/CheckVersionConsistency.ps1
 pwsh -NoProfile -File tools/CheckPowerShellScripts.ps1
 pwsh -NoProfile -File tests/VersioningSelfTest.ps1
 pwsh -NoProfile -File tests/CoverageCheckSelfTest.ps1
+pwsh -NoProfile -File tools/CheckSecrets.ps1
+pwsh -NoProfile -File tests/SecretScanSelfTest.ps1
 
 # Uji negatif verifikasi paket (memerlukan installer/output hasil build-installer)
 pwsh -NoProfile -File tests/PackagingVerificationSelfTest.ps1
@@ -85,11 +87,15 @@ pwsh -NoProfile -File tests/ui/Start-UiSandbox.ps1 -Mode Advanced `
 # Uji update dalam aplikasi dari GitHub Releases (butuh koneksi internet di guest)
 pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
   -OldInstaller <path-HeePOS-Setup-lama.exe>
+
+# Uji UI ekspor laporan terjadwal (Excel + PDF) di Windows Sandbox
+pwsh -NoProfile -File tests/ui/Start-ReportExportSandbox.ps1 `
+  -Installer installer/output/HeePOS-Setup-1.14.0.exe
 ```
 
 Workflow `installer-qa.yml` menjalankan `tests/InstallerTest.ps1` yang sama di VM GitHub-hosted `windows-2025` yang sekali pakai (tanpa self-hosted runner): `tests/ui/RunInstallerQaHost.ps1` membuat user lokal standar sementara, menjalankan installer test sebagai user tersebut (bukan admin), lalu menghapus user dan folder kerja. Workflow berjalan otomatis pada push tag `v*` dan dapat dijalankan manual lewat **Run workflow**.
 
-CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserror`, xUnit + coverage (dengan ambang minimal 50% baris dan 38% cabang), smoke test, simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`), dan matriks restore skema 2 sampai terkini untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump dan pemeriksa coverage, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Pada push ke `main`/manual, artefak installer diunggah dan provenance-nya diattestasi. Workflow terpisah: `codeql.yml` (CodeQL C# `security-extended`), `dependency-review.yml` (menolak perubahan dependency berisiko high), dan `installer-qa.yml` (otomatis pada tag `v*` / manual di runner GitHub-hosted sekali pakai; membuat user lokal standar sementara untuk menjalankan `tests/InstallerTest.ps1` instalasi/restore/uninstall/upgrade lalu menghapusnya). Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
+CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserror`, xUnit + coverage (dengan ambang minimal 50% baris dan 38% cabang), smoke test, simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`), pemindaian rahasia lokal (`tools/CheckSecrets.ps1`), dan matriks restore skema 2 sampai terkini untuk push dan pull request. Job `package` memeriksa sintaks skrip PowerShell, menjalankan uji versi/bump dan pemeriksa coverage, memasang Inno Setup 6.7.4 dengan verifikasi SHA256, membangun installer tanpa kunci privat pembaruan, memverifikasi paket dengan `tools/VerifyRelease.ps1 -AllowUnsignedManifest`, lalu menjalankan `tests/PackagingVerificationSelfTest.ps1` pada salinan installer sementara. Pada push ke `main`/manual, artefak installer diunggah dan provenance-nya diattestasi. Workflow terpisah: `codeql.yml` (CodeQL C# `security-extended`), `dependency-review.yml` (menolak perubahan dependency berisiko high), dan `installer-qa.yml` (otomatis pada tag `v*` / manual di runner GitHub-hosted sekali pakai; membuat user lokal standar sementara untuk menjalankan `tests/InstallerTest.ps1` instalasi/restore/uninstall/upgrade lalu menghapusnya). Uji beban tersedia lewat **Run workflow** dengan opsi `run_load_test`.
 
 ## Membuat installer
 
@@ -234,7 +240,7 @@ Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; 
 - Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
 - Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall. Sertifikat dapat dirotasi dari halaman Sinkronisasi; setelah rotasi, tekan **Hapus Pin Sertifikat Host** di setiap terminal agar fingerprint baru dipelajari ulang. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
 
-QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0; `tests/ui/UiAppUpdateTest.ps1` lulus **32 pemeriksaan** untuk update dalam aplikasi 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0 dari GitHub Releases (manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh; versi target dibaca dinamis dari `Directory.Build.props`).
+QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0; `tests/ui/UiAppUpdateTest.ps1` lulus **32 pemeriksaan** untuk update dalam aplikasi 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0 dari GitHub Releases (manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh; versi target dibaca dinamis dari `Directory.Build.props`); `tests/ui/UiReportExportTest.ps1` lulus **26 pemeriksaan** untuk UI ekspor laporan terjadwal 1.14.0 (aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file `.xlsx` dan `.pdf` valid).
 
 Daftar periksa uji perangkat fisik dan lapangan yang tetap wajib manual ada di [UJI-LAPANGAN.md](UJI-LAPANGAN.md). Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 
