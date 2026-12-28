@@ -7,7 +7,7 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
     <Compile Include="../../src/HeePOS/Data/Db.cs" Link="Shared/Db.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Files.cs" Link="Shared/Db.Files.cs" />

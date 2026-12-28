@@ -6,6 +6,13 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    ignore:
+      # PDFsharp 6.5+ beralih ke AGPL-3.0-only dan mewajibkan lisensi saat runtime.
+      - dependency-name: "PDFsharp"
+      # Major Microsoft.Data.Sqlite mengikuti rilis .NET berikutnya; aplikasi memakai .NET 10 LTS.
+      - dependency-name: "Microsoft.Data.Sqlite.Core"
+        update-types:
+          - "version-update:semver-major"
     groups:
       nuget-minor-patch:
         patterns:
