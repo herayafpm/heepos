@@ -73,14 +73,15 @@ $temp = Join-Path $env:LOCALAPPDATA 'Temp'
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 $env:TEMP = $temp
 $env:TMP = $temp
-$common = @(
-    '-Installer', $Installer,
-    '-FixtureDirectory', $FixtureDirectory,
-    '-OutputDirectory', $OutputDirectory,
-    '-DisposableMachine'
-)
-if ($PreviousInstaller) { $common += @('-PreviousInstaller', $PreviousInstaller) }
-& (Join-Path $PSScriptRoot 'InstallerTest.ps1') @common
+$testScript = Join-Path $PSScriptRoot 'InstallerTest.ps1'
+if ($PreviousInstaller) {
+    & $testScript -Installer $Installer -FixtureDirectory $FixtureDirectory `
+        -OutputDirectory $OutputDirectory -PreviousInstaller $PreviousInstaller -DisposableMachine
+}
+else {
+    & $testScript -Installer $Installer -FixtureDirectory $FixtureDirectory `
+        -OutputDirectory $OutputDirectory -DisposableMachine
+}
 exit 0
 '@
     Set-Content -LiteralPath (Join-Path $work 'run-installer-qa.ps1') -Value $bootstrap -Encoding UTF8
