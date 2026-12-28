@@ -148,9 +148,10 @@ internal static partial class Program
         Check("Paket sync terenkripsi dan impor idempoten", BackupCrypto.IsEncrypted(package) &&
             summaryPackage.Products >= 1 && products.GetAll(includeInactive: true).Count == productsBefore);
 
-        // Backup multi-tujuan.
+        // Backup multi-tujuan dan salin otomatis.
         var originalFolder = settings.BackupFolder;
         var originalDest = settings.Get(BackupDestinationsService.SettingKey);
+        var originalAuto = settings.Get(BackupDestinationsService.AutoCopySettingKey);
         try
         {
             var backupDir = Path.Combine(dataDir, "backup");
@@ -161,11 +162,17 @@ internal static partial class Program
             settings.Set(BackupDestinationsService.SettingKey, JsonSerializer.Serialize(new[] { usbDir }));
             var copied = BackupDestinationsService.CopyLatestToAll(settings);
             Check("Backup tersalin ke tujuan tambahan dan terverifikasi", backup.Success && copied.Count == 1 && copied[0].Success);
+            settings.Set(BackupDestinationsService.AutoCopySettingKey, true);
+            var autoBackup = new BackupService(settings).BackupNow();
+            Check("Backup otomatis menyalin ke semua tujuan tambahan",
+                autoBackup.Success && autoBackup.Destinations.Count == 1 && autoBackup.Destinations[0].Success,
+                autoBackup.Message);
         }
         finally
         {
             settings.SetMany([("backup.folder", originalFolder)]);
             settings.Set(BackupDestinationsService.SettingKey, originalDest);
+            settings.Set(BackupDestinationsService.AutoCopySettingKey, originalAuto);
         }
 
         // Fondasi sinkronisasi: device id, change log, outbox terminal.
@@ -312,6 +319,29 @@ internal static partial class Program
         Check("Host multi-outlet membuat database outlet terpisah dan menyalin master",
             File.Exists(separatePath) && registeredOutlet.HasSeparateDatabase && copiedInOutletDb > 0,
             $"path={registeredOutlet.DbPath} produk={copiedInOutletDb}");
+        using (Db.UseOutletDatabase(separatePath))
+        {
+            var branchProduct = new Product
+            {
+                Barcode = "SP-" + unique, Name = "Produk Konsolidasi " + unique,
+                SellPrice = 10_000, CostPrice = 4_000, Stock = 5
+            };
+            new ProductRepository().Save(branchProduct);
+            var branchSale = new Sale
+            {
+                Subtotal = 10_000, Total = 10_000, PaidAmount = 10_000, PaymentMethod = "QRIS",
+                Items = [new SaleItem { ProductId = branchProduct.Id, Barcode = branchProduct.Barcode,
+                    Name = branchProduct.Name, Qty = 1, UnitPrice = 10_000, UnitCost = 4_000,
+                    LineTotal = 10_000, UnitName = branchProduct.Unit }]
+            };
+            new SaleRepository().CreateSale(branchSale);
+        }
+        var consolidated = new OutletReportService().GetReport(DateTime.Today, DateTime.Today);
+        var consolidatedRow = consolidated.Rows.SingleOrDefault(r => r.OutletId == separateOutlet.Id);
+        Check("Laporan konsolidasi menggabungkan database outlet terpisah",
+            consolidatedRow is { HasError: false, Transactions: 1, NetSales: 10_000, Profit: 6_000 } &&
+            consolidated.Rows.Sum(r => r.NetSales) == consolidated.NetSales,
+            consolidatedRow?.Label ?? "baris outlet tidak ditemukan");
 
         // Halaman fitur lokal dapat dibangun tanpa error.
         Check("Halaman fitur lokal tersedia",

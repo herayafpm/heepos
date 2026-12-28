@@ -19,7 +19,7 @@ public sealed class SettingsRepository
         "scale.enabled", "scale.prefix", "scale.mode", "scale.value_digits", "scale.price_per",
         "update.source", "update.auto_check", "update.mode", "update.github_repo", "qris.payload", "qris.merchant", "payment.cash", "payment.qris",
         "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
-        "security.idle_lock_minutes", "backup.destinations",
+        "security.idle_lock_minutes", "backup.destinations", "backup.auto_copy",
         "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync",
         "sync.tls", "sync.outlet_code", "dashboard.enabled", "dashboard.port", "dashboard.tls"
     };

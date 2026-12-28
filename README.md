@@ -34,7 +34,8 @@
 | [Riwayat](docs/panduan/09-riwayat-retur.md) | Cetak ulang, retur, pembatalan |
 | [Laporan](docs/panduan/10-laporan.md) | Penjualan, laba per produk, stok lambat, piutang, biaya; ekspor Excel dan PDF |
 | [Sinkronisasi](docs/panduan/15-fitur-lokal-lan.md) | Host LAN + terminal local-first, sinkron penjualan/shift kas/produk/member/voucher/gift card/transfer stok/PO/faktur & pembayaran pemasok, TLS opsional, dasbor web pemilik, log konflik |
-| [Data & Ekspor](docs/panduan/15-fitur-lokal-lan.md) | Backup multi-tujuan, paket sync penuh/delta, impor katalog Excel, riwayat penjualan Excel, CSV akuntansi, jurnal umum, jurnal import berkode akun |
+| [Data & Ekspor](docs/panduan/15-fitur-lokal-lan.md) | Backup multi-tujuan + salin otomatis, paket sync penuh/delta, impor katalog Excel, riwayat penjualan Excel, CSV akuntansi, jurnal umum, jurnal import berkode akun |
+| [Outlet](docs/panduan/15-fitur-lokal-lan.md) | Host multi-outlet dengan database terpisah per outlet, laporan konsolidasi read-only lintas database outlet |
 
 QRIS ditampilkan dari kode toko Anda; pembayaran dicek sendiri oleh kasir (belum ada payment gateway).
 
@@ -67,7 +68,7 @@ Semua gambar memakai data contoh (toko fiktif).
 
 ## Status
 
-Rilis 1.7.0 dan 1.8.0 sudah diterbitkan; rilis 1.8.0 memakai skema database 19. Versi **1.12.0** (skema database 22, tanpa perubahan perilaku aplikasi) menandai pembukaan kode sumber HeePOS di bawah lisensi MIT, dengan panduan kontribusi dan keamanan, pembersihan dokumentasi internal, serta pembaruan dependensi. Versi **1.11.1** (skema database 22, tanpa perubahan skema) menyempurnakan antarmuka: sidebar ringkas dengan grup dropdown, mode Kasir layar penuh tanpa sidebar, dan layar pelanggan (monitor 2) yang dirombak. Versi **1.11.0** menambahkan host multi-outlet dengan database SQLCipher terpisah per outlet (satu host melayani banyak toko), sinkronisasi retur/refund pemasok dari terminal, dan antrean resolusi konflik manual (terapkan data terminal atau pertahankan host). Versi 1.10.0 menambahkan sinkronisasi faktur/pembayaran pemasok, log konflik, dan jurnal import berkode akun; 1.9.0 mencakup sinkronisasi master/PO, TLS/HTTPS opsional, multi-outlet dengan laporan per outlet, dan jurnal umum CSV. Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
+Rilis 1.7.0 dan 1.8.0 sudah diterbitkan; rilis 1.8.0 memakai skema database 19. Versi **1.12.0** (skema database 22) menandai pembukaan kode sumber HeePOS di bawah lisensi MIT, dengan panduan kontribusi dan keamanan, pembersihan dokumentasi internal, serta pembaruan dependensi; tindak lanjutnya menambahkan penguatan CI, hardening LAN (kode pasangan 12 karakter, rate limit/backoff, replay dedupe, rotasi sertifikat), laporan konsolidasi lintas database outlet, dan salin otomatis backup ke tujuan tambahan tanpa perubahan skema maupun versi. Versi **1.11.1** (skema database 22, tanpa perubahan skema) menyempurnakan antarmuka: sidebar ringkas dengan grup dropdown, mode Kasir layar penuh tanpa sidebar, dan layar pelanggan (monitor 2) yang dirombak. Versi **1.11.0** menambahkan host multi-outlet dengan database SQLCipher terpisah per outlet (satu host melayani banyak toko), sinkronisasi retur/refund pemasok dari terminal, dan antrean resolusi konflik manual (terapkan data terminal atau pertahankan host). Versi 1.10.0 menambahkan sinkronisasi faktur/pembayaran pemasok, log konflik, dan jurnal import berkode akun; 1.9.0 mencakup sinkronisasi master/PO, TLS/HTTPS opsional, multi-outlet dengan laporan per outlet, dan jurnal umum CSV. Lihat [panduan fitur lokal & LAN](docs/panduan/15-fitur-lokal-lan.md). Installer tetap **unsigned**; manifest pembaruan `update.json`/`update.json.sig` bertanda tangan kunci 1.6.1. Sumber update dapat langsung dari **GitHub Releases** (bawaan instalasi baru) atau folder lokal/USB/network. Uji perangkat fisik (printer, scanner, timbangan, laci kas, QRIS nyata) dan uji lapangan multi-PC dengan firewall tetap perlu dilakukan sebelum operasional penuh. Aplikasi tidak memakai payment gateway atau server internet; pembayaran QRIS tetap statis/manual.
 
 ## Untuk pengembang
 
@@ -77,6 +78,8 @@ C# · .NET 10 (SDK 10.0.403) · WPF (MVVM) · SQLite + SQLCipher 4 · xUnit · I
 dotnet restore HeePOS.slnx --locked-mode
 dotnet run --project src/HeePOS/HeePOS.csproj
 pwsh tests/RunUnitTests.ps1 -Configuration Release
+pwsh -NoProfile -File tests/PowerLossTest.ps1
+pwsh -NoProfile -File tests/CoverageCheckSelfTest.ps1
 ```
 
 Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).

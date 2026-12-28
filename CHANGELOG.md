@@ -8,6 +8,14 @@
 - Pembaruan dependensi: `Microsoft.Data.Sqlite.Core` 10.0.16, `QRCoder` 1.10.0, `Microsoft.NET.Test.Sdk` 18.13.0, `xunit.runner.visualstudio` 4.0.2, serta GitHub Actions `actions/checkout` 7.0.1 dan `actions/setup-dotnet` 6.1.0. `PDFsharp` tetap 6.1.1 (MIT) karena versi 6.5+ beralih ke AGPL-3.0-only.
 - Tidak ada perubahan skema database (tetap skema 22) dan tidak ada perubahan perilaku aplikasi.
 
+### Tindak lanjut pascapublikasi (tetap 1.12.0 / skema 22)
+
+- **CI & keamanan rantai pasok:** ambang coverage ditegakkan (`tools/CheckCoverage.ps1`, minimal 50% baris / 38% cabang), simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`) dijalankan di CI, ditambah CodeQL (security-extended), Dependency Review, provenance attestation + unggah artefak installer, serta workflow manual QA installer di VM sekali pakai (`installer-qa.yml`, runner self-hosted `heepos-installer-qa`).
+- **Hardening LAN:** kode pasangan baru dibuat 12 karakter (sekitar 60 bit) dengan kode lama 4-7 karakter tetap didukung dan diberi peringatan; percobaan kode pasangan salah dan token salah dibatasi dengan backoff eksponensial (batas 5 percobaan, jeda 30 detik-15 menit); permintaan `RequestId` yang sama dan payload identik dikembalikan dari cache replay (tanpa efek samping ganda); rotasi sertifikat TLS host dan hapus pin fingerprint tersedia di halaman Sinkronisasi.
+- **Laporan konsolidasi outlet:** `OutletReportService` menggabungkan laporan outlet pusat (database utama) dan outlet dengan database SQLCipher terpisah secara read-only, menampilkan total omzet/laba/biaya/kas shift terbuka, dan melaporkan database outlet yang hilang/rusak per baris tanpa membatalkan outlet lain.
+- **Backup otomatis ke tujuan tambahan:** backup terjadwal/manual yang berhasil otomatis disalin ke semua folder USB/network share tujuan dengan verifikasi SHA-256; kegagalan satu tujuan (folder offline/tidak valid) tidak membatalkan backup lokal, status terakhir per tujuan disimpan dan ditampilkan di Pengaturan → Backup serta Data & Ekspor. Opsi salin otomatis dapat dinonaktifkan.
+- Tidak ada perubahan skema database (tetap skema 22) dan versi tetap 1.12.0.
+
 ## [1.11.1] - 23 Desember 2026
 
 - Sidebar lebih ringkas: menu utama langsung terlihat, menu lain dikelompokkan dalam tiga grup dropdown (**Inventaris**, **Penjualan**, **Operasional**) dengan perilaku accordion yang otomatis terbuka saat halaman di dalamnya dipilih. Item menu dibuat satu baris, dan wheel-scroll kini bekerja di seluruh area sidebar (termasuk saat kursor berada di atas header/footer/grup).

@@ -354,6 +354,13 @@
                                 </StackPanel>
                                 <CheckBox Content="Enkripsi otomatis backup lama saat backup berikutnya"
                                           IsChecked="{Binding AutoEncryptLegacy}" Margin="0,12,0,0" />
+                                <CheckBox Content="Salin otomatis backup terbaru ke semua folder tujuan setelah backup berhasil"
+                                          IsChecked="{Binding BackupAutoCopy}" Margin="0,12,0,0" />
+                                <TextBlock Text="Folder tujuan tambahan (satu folder per baris: USB / network share)" Style="{StaticResource FieldLabelText}" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding BackupDestinationsText, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True" TextWrapping="Wrap" Height="72" />
+                                <TextBlock Text="{Binding BackupDestinationStatus}" Style="{StaticResource MutedText}"
+                                           TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,14,0,0">
                                     <Button Content="Simpan Pengaturan Backup" Command="{Binding SaveBackupSettingsCommand}" Margin="0,0,8,8" />
                                     <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,8,8" />

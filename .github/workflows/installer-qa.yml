@@ -1,0 +1,87 @@
+name: Installer QA (disposable VM)
+
+# Uji instalasi/uninstall/restore nyata hanya boleh berjalan di VM Windows sekali pakai
+# dengan akun non-administrator dan tanpa instalasi HeePOS. Jalankan manual pada runner
+# self-hosted berlabel heepos-installer-qa; jangan arahkan ke mesin kerja pengguna.
+on:
+  workflow_dispatch:
+    inputs:
+      previous_installer:
+        description: Path opsional installer versi sebelumnya di mesin runner (untuk uji upgrade)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  installer-qa:
+    runs-on: [self-hosted, windows, heepos-installer-qa]
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Install Inno Setup 6.7.4
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $expected) { throw "SHA256 Inno Setup tidak cocok: $hash" }
+          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Pemasangan Inno Setup gagal (exit $($process.ExitCode))." }
+      - name: Restore locked dependencies
+        run: dotnet restore HeePOS.slnx --locked-mode --nologo
+      - name: Build Release
+        run: dotnet build HeePOS.slnx --configuration Release --no-restore --nologo -warnaserror
+      - name: Generate synthetic restore fixtures
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP ('heepos-installer-fixtures-' + [guid]::NewGuid().ToString('N'))
+          & ./tests/RunSmokeTest.ps1 -Configuration Release -NoBuild -TestArguments @('--release-restore', $root)
+          if ($LASTEXITCODE -ne 0) { throw 'Pembuatan fixture restore gagal.' }
+          "HEEPOS_FIXTURES=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build installer without private update key
+        shell: pwsh
+        run: ./build-installer.ps1
+      - name: Run disposable-machine installer test
+        shell: pwsh
+        env:
+          HEEPOS_PREVIOUS_INSTALLER: ${{ inputs.previous_installer }}
+        run: |
+          $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $version = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
+          $installer = Join-Path $PWD "installer/output/HeePOS-Setup-$version.exe"
+          $results = Join-Path $env:RUNNER_TEMP ('heepos-installer-results-' + [guid]::NewGuid().ToString('N'))
+          $args = @('-NoProfile', '-STA', '-File', './tests/InstallerTest.ps1',
+            '-Installer', $installer, '-FixtureDirectory', (Join-Path $env:HEEPOS_FIXTURES 'fixtures'),
+            '-OutputDirectory', $results, '-DisposableMachine')
+          if ($env:HEEPOS_PREVIOUS_INSTALLER) { $args += @('-PreviousInstaller', $env:HEEPOS_PREVIOUS_INSTALLER) }
+          & pwsh @args
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { exit $code }
+      - name: Upload installer QA results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: heepos-installer-qa-results
+          retention-days: 14
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/heepos-installer-results-*/**

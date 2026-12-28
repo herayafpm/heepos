@@ -176,41 +176,7 @@ public sealed class OutletRepository
     }
 
     public List<OutletReportRow> GetReport(DateTime from, DateTime to)
-    {
-        if (to.Date < from.Date) throw new InvalidOperationException("Periode tidak valid.");
-        using var conn = Db.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT o.id,o.code,o.name,
-                COALESCE((SELECT COUNT(*) FROM sales s WHERE s.outlet_id=o.id AND s.status='Completed'
-                          AND s.created_at>=$f AND s.created_at<$t),0),
-                COALESCE((SELECT SUM(s.total) FROM sales s WHERE s.outlet_id=o.id AND s.status='Completed'
-                          AND s.created_at>=$f AND s.created_at<$t),0),
-                COALESCE((SELECT SUM(s.total-s.tax_amount-s.cost_total) FROM sales s WHERE s.outlet_id=o.id AND s.status='Completed'
-                          AND s.created_at>=$f AND s.created_at<$t),0),
-                COALESCE((SELECT SUM(CASE WHEN s.payment_method='Tunai' THEN s.total ELSE 0 END) FROM sales s
-                          WHERE s.outlet_id=o.id AND s.status='Completed' AND s.created_at>=$f AND s.created_at<$t),0),
-                COALESCE((SELECT SUM(e.amount) FROM operating_expenses e
-                          LEFT JOIN expense_cancellations x ON x.expense_id=e.id
-                          WHERE e.outlet_id=o.id AND x.id IS NULL AND e.created_at>=$f AND e.created_at<$t),0),
-                COALESCE((SELECT SUM(s.opening_cash + COALESCE((SELECT SUM(m.amount) FROM cash_movements m WHERE m.shift_id=s.id),0))
-                          FROM cash_shifts s WHERE s.outlet_id=o.id AND s.status='Open'),0)
-            FROM outlets o WHERE o.active=1 ORDER BY o.is_default DESC, o.name COLLATE NOCASE
-            """;
-        cmd.AddParam("$f", Db.Iso(from.Date)); cmd.AddParam("$t", Db.Iso(to.Date.AddDays(1)));
-        using var reader = cmd.ExecuteReader();
-        var list = new List<OutletReportRow>();
-        while (reader.Read())
-        {
-            list.Add(new OutletReportRow
-            {
-                OutletId = reader.GetInt64(0), Code = reader.GetString(1), Name = reader.GetString(2),
-                Transactions = reader.GetInt32(3), NetSales = reader.GetInt64(4), Profit = reader.GetInt64(5),
-                CashSales = reader.GetInt64(6), Expenses = reader.GetInt64(7), OpenShiftCash = reader.GetInt64(8)
-            });
-        }
-        return list;
-    }
+        => new OutletReportService().GetReport(from, to).Rows;
 
     private static Outlet? GetByIdInternal(SqliteConnection conn, SqliteTransaction tx, long id)
     {

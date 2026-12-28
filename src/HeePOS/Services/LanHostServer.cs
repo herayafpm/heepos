@@ -27,6 +27,9 @@ public sealed class LanHostServer : IDisposable
     private string _hostName = "";
     private bool _useTls;
     private X509Certificate2? _certificate;
+    private LanRateLimiter _rateLimiter = new();
+    private LanRateLimiter _authLimiter = new();
+    private LanReplayCache _replayCache = new();
 
     public int Port { get; private set; }
     public bool IsRunning => _listener is not null;
@@ -39,7 +42,14 @@ public sealed class LanHostServer : IDisposable
     {
         if (IsRunning) Stop();
         var listenPort = port ?? settings.SyncHostPort;
-        _pairCode = LanSyncService.EnsurePairCode(settings);
+        _pairCode = LanSyncService.EnsurePairCode(settings).Trim();
+        if (_pairCode.Length < LanSyncService.LegacyMinPairCodeLength)
+            throw new InvalidOperationException("Kode pasangan LAN minimal 4 karakter.");
+        if (LanSyncService.IsLegacyPairCode(_pairCode))
+            AppLog.Warning("lan", "Kode pasangan LAN lama (<8 karakter) masih diterima; ganti dengan kode baru agar lebih kuat.");
+        _rateLimiter = new LanRateLimiter();
+        _authLimiter = new LanRateLimiter();
+        _replayCache = new LanReplayCache();
         _hostName = string.IsNullOrWhiteSpace(settings.SyncDeviceName) ? Environment.MachineName : settings.SyncDeviceName;
         _hostDeviceId = new SyncRepository().EnsureDevice("host", _hostName).Id;
         _useTls = settings.SyncTls;
@@ -111,6 +121,14 @@ public sealed class LanHostServer : IDisposable
             try
             {
                 client.NoDelay = true;
+                var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
+                var remoteKey = LanRateLimiter.RemoteKey(remote);
+                if (_rateLimiter.IsBlocked(remoteKey, out var retryAfter))
+                {
+                    AppLog.Warning("lan", $"Koneksi LAN dari {remoteKey} ditahan sementara " +
+                        $"({Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))} detik).");
+                    return;
+                }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                 timeout.CancelAfter(TimeSpan.FromSeconds(60));
                 Stream stream = client.GetStream();
@@ -130,9 +148,19 @@ public sealed class LanHostServer : IDisposable
                         string json;
                         try { json = await LanCrypto.ReceiveAsync(stream, key, timeout.Token); }
                         catch (EndOfStreamException) { break; }
+                        catch (InvalidDataException ex)
+                        {
+                            var delay = _rateLimiter.RecordFailure(remoteKey);
+                            AppLog.Warning("lan", $"Pesan LAN ditolak dari {remoteKey}: {ex.Message}" +
+                                (delay > TimeSpan.Zero
+                                    ? $" Backoff {Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds))} detik."
+                                    : ""));
+                            break;
+                        }
+                        _rateLimiter.Reset(remoteKey);
                         var request = JsonSerializer.Deserialize<LanRequest>(json, JsonOptions);
                         if (request is null) break;
-                        var response = Process(request);
+                        var response = Process(request, remoteKey);
                         var reply = JsonSerializer.Serialize(response);
                         await LanCrypto.SendAsync(stream, reply, key, timeout.Token);
                     }
@@ -155,7 +183,7 @@ public sealed class LanHostServer : IDisposable
         }
     }
 
-    private LanResponse Process(LanRequest request)
+    private LanResponse Process(LanRequest request, string remoteKey)
     {
         var response = new LanResponse { HostDeviceId = _hostDeviceId, HostName = _hostName };
         IDisposable? outletScope = null;
@@ -179,7 +207,31 @@ public sealed class LanHostServer : IDisposable
             }
             var outletDatabasePath = OutletDatabaseService.ResolveDatabasePath(request.OutletCode);
             if (outletDatabasePath is not null) outletScope = Db.UseOutletDatabase(outletDatabasePath);
-            if (!Authorize(request, response)) return response;
+            var requestId = (request.RequestId ?? "").Trim();
+            var replayKey = $"{request.DeviceId.Trim().ToLowerInvariant()}|" +
+                            $"{(request.OutletCode ?? "").Trim().ToUpperInvariant()}|{requestId}|" +
+                            RequestFingerprint(request);
+            if (requestId.Length > 0 && _replayCache.TryGet(replayKey, out var cached) && cached is not null)
+            {
+                AppLog.Info("lan", $"Permintaan LAN duplikat {requestId} dari {remoteKey} dikembalikan dari cache.");
+                return cached;
+            }
+            var authKey = $"{remoteKey}|{request.DeviceId.Trim()}";
+            if (_authLimiter.IsBlocked(authKey, out var retryAfter))
+            {
+                response.Ok = false;
+                response.Error = $"Terlalu banyak percobaan token. Coba lagi dalam " +
+                                 $"{Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))} detik.";
+                return response;
+            }
+            if (!Authorize(request, response))
+            {
+                var delay = _authLimiter.RecordFailure(authKey);
+                if (delay > TimeSpan.Zero)
+                    response.Error += $" Coba lagi dalam {Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds))} detik.";
+                return response;
+            }
+            _authLimiter.Reset(authKey);
 
             var errors = new List<string>();
             var acceptedSales = new List<string>();
@@ -416,6 +468,7 @@ public sealed class LanHostServer : IDisposable
                     Payload = c.Payload, DeviceId = c.DeviceId, CreatedAt = c.CreatedAt
                 }).ToList();
             response.Ok = true;
+            if (requestId.Length > 0) _replayCache.Put(replayKey, response);
             return response;
         }
         catch (Exception ex)
@@ -494,6 +547,26 @@ public sealed class LanHostServer : IDisposable
 
     private static string Hash(string token)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private static string RequestFingerprint(LanRequest request)
+    {
+        // Token dan RequestId tidak ikut sidik jari agar pengiriman ulang oleh klien
+        // lama (yang memperbarui Token) tetap dikenali sebagai permintaan yang sama.
+        var token = request.Token;
+        var id = request.RequestId;
+        request.Token = "";
+        request.RequestId = "";
+        try
+        {
+            var json = JsonSerializer.Serialize(request);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        }
+        finally
+        {
+            request.Token = token;
+            request.RequestId = id;
+        }
+    }
 
     private static bool ConstantTimeEquals(string left, string right)
         => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));

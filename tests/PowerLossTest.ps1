@@ -23,8 +23,16 @@ function Check([string]$name, [bool]$ok, [string]$detail) {
     }
 }
 
+function Resolve-SqliteNative([string]$dir) {
+    $rootNative = Join-Path $dir "e_sqlcipher.dll"
+    if (Test-Path -LiteralPath $rootNative) { return $rootNative }
+    $ridNative = Join-Path $dir "runtimes/win-x64/native/e_sqlcipher.dll"
+    if (Test-Path -LiteralPath $ridNative) { return $ridNative }
+    throw "e_sqlcipher.dll tidak ditemukan di $dir."
+}
+
 function Load-Sqlite([string]$dir) {
-    [System.Runtime.InteropServices.NativeLibrary]::Load((Join-Path $dir "e_sqlcipher.dll")) | Out-Null
+    [System.Runtime.InteropServices.NativeLibrary]::Load((Resolve-SqliteNative $dir)) | Out-Null
     foreach ($name in @("SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlcipher.dll",
                         "SQLitePCLRaw.batteries_v2.dll", "Microsoft.Data.Sqlite.dll")) {
         [System.Reflection.Assembly]::LoadFrom((Join-Path $dir $name)) | Out-Null
@@ -93,7 +101,9 @@ param(
     [string]$SaleNumber
 )
 $ErrorActionPreference = "Stop"
-[System.Runtime.InteropServices.NativeLibrary]::Load((Join-Path $PublishDir "e_sqlcipher.dll")) | Out-Null
+$native = Join-Path $PublishDir "e_sqlcipher.dll"
+if (-not (Test-Path -LiteralPath $native)) { $native = Join-Path $PublishDir "runtimes/win-x64/native/e_sqlcipher.dll" }
+[System.Runtime.InteropServices.NativeLibrary]::Load($native) | Out-Null
 foreach ($name in @("SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlcipher.dll",
                     "SQLitePCLRaw.batteries_v2.dll", "Microsoft.Data.Sqlite.dll")) {
     [System.Reflection.Assembly]::LoadFrom((Join-Path $PublishDir $name)) | Out-Null

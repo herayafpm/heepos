@@ -24,6 +24,7 @@ public sealed class LanDashboardServer : IDisposable
     private string _pairCode = "";
     private bool _useTls;
     private X509Certificate2? _certificate;
+    private LanRateLimiter _rateLimiter = new();
 
     public int Port { get; private set; }
     public bool IsRunning => _listener is not null;
@@ -35,7 +36,11 @@ public sealed class LanDashboardServer : IDisposable
         if (IsRunning) Stop();
         var listenPort = port ?? settings.DashboardPort;
         _pairCode = settings.SyncPairCode.Trim();
-        if (_pairCode.Length < 4) throw new InvalidOperationException("Kode pasangan host minimal 4 karakter sebelum dasbor web diaktifkan.");
+        if (_pairCode.Length < LanSyncService.LegacyMinPairCodeLength)
+            throw new InvalidOperationException("Kode pasangan host minimal 4 karakter sebelum dasbor web diaktifkan.");
+        if (LanSyncService.IsLegacyPairCode(_pairCode))
+            AppLog.Warning("dashboard", "Kode pasangan dasbor lama (<8 karakter) masih diterima; ganti dengan kode baru.");
+        _rateLimiter = new LanRateLimiter();
         _useTls = settings.DashboardTls;
         _certificate = _useTls ? LanCertificate.GetOrCreate() : null;
         try
@@ -97,6 +102,7 @@ public sealed class LanDashboardServer : IDisposable
             try
             {
                 client.NoDelay = true;
+                var remoteKey = LanRateLimiter.RemoteKey((client.Client.RemoteEndPoint as IPEndPoint)?.Address);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                 timeout.CancelAfter(TimeSpan.FromSeconds(15));
                 Stream stream = client.GetStream();
@@ -112,7 +118,7 @@ public sealed class LanDashboardServer : IDisposable
                 {
                     var request = await ReadRequestAsync(stream, timeout.Token);
                     if (request is null) return;
-                    var (status, contentType, body) = Route(request);
+                    var (status, contentType, body) = Route(request, remoteKey);
                     var bytes = Encoding.UTF8.GetBytes(body);
                     var head = $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
                     var headBytes = Encoding.ASCII.GetBytes(head);
@@ -149,8 +155,11 @@ public sealed class LanDashboardServer : IDisposable
         return first.Length >= 2 && first[0].StartsWith("GET", StringComparison.OrdinalIgnoreCase) ? first[1] : null;
     }
 
-    private (string Status, string ContentType, string Body) Route(string target)
+    private (string Status, string ContentType, string Body) Route(string target, string remoteKey)
     {
+        if (_rateLimiter.IsBlocked(remoteKey, out var retryAfter))
+            return ("429 Too Many Requests", "text/html; charset=utf-8",
+                "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Terlalu banyak percobaan</h2><p>Coba lagi beberapa saat lagi.</p></body>");
         string path = target;
         string query = "";
         var q = target.IndexOf('?');
@@ -163,8 +172,12 @@ public sealed class LanDashboardServer : IDisposable
             parameters[Uri.UnescapeDataString(part[..eq])] = Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '));
         }
         if (!parameters.TryGetValue("code", out var code) || !FixedTimeEquals(code, _pairCode))
+        {
+            _rateLimiter.RecordFailure(remoteKey);
             return ("401 Unauthorized", "text/html; charset=utf-8",
                 "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Akses ditolak</h2><p>Kode pasangan dasbor tidak sesuai.</p></body>");
+        }
+        _rateLimiter.Reset(remoteKey);
         IDisposable? outletScope = null;
         try
         {

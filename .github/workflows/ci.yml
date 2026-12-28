@@ -59,8 +59,14 @@ jobs:
           $branch = [math]::Round([double]$xml.coverage.'branch-rate' * 100, 2)
           "## Unit test coverage`n`n- Line: $line%`n- Branch: $branch%" |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Check coverage thresholds
+        shell: pwsh
+        run: ./tools/CheckCoverage.ps1 -ResultsDirectory "${{ runner.temp }}/unit-coverage" -MinLine 50 -MinBranch 38
       - name: Run smoke tests (STA)
         run: pwsh -NoProfile -STA -File tests/RunSmokeTest.ps1 -Configuration Release -NoBuild
+      - name: Run power-loss SQLite durability test
+        shell: pwsh
+        run: ./tests/PowerLossTest.ps1 -PublishDir tests/SmokeTest/bin/Release/net10.0-windows
       - name: Run restore release matrix (synthetic schemas 2 to current)
         run: pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -Configuration Release -NoBuild -TestArguments @("--release-restore", (Join-Path $env:RUNNER_TEMP "heepos-release-restore"))'
       - name: Run optional load test
@@ -70,6 +76,10 @@ jobs:
   package:
     runs-on: windows-2025
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
@@ -90,6 +100,9 @@ jobs:
       - name: Test version checks and bump helper
         shell: pwsh
         run: ./tests/VersioningSelfTest.ps1
+      - name: Test coverage threshold checker
+        shell: pwsh
+        run: ./tests/CoverageCheckSelfTest.ps1
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1
@@ -133,3 +146,23 @@ jobs:
       - name: Test package verification negative cases
         shell: pwsh
         run: ./tests/PackagingVerificationSelfTest.ps1
+      - name: Attest build provenance for installer artifacts
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            installer/output/HeePOS-Setup-*.exe
+            SHA256SUMS.txt
+      - name: Upload installer artifacts
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: heepos-installer
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            installer/output/HeePOS-Setup-*.exe
+            installer/output/update.json
+            installer/output/update.json.sig
+            installer/output/verification-*.json
+            SHA256SUMS.txt

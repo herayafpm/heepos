@@ -47,6 +47,7 @@ public sealed partial class SettingsViewModel
             else
                 _dialogs.Error(result.Message, "Backup");
             UpdateBackupUsage();
+            OnPropertyChanged(nameof(BackupDestinationStatus));
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Backup"); }
     }
@@ -206,6 +207,7 @@ public sealed partial class SettingsViewModel
         try
         {
             SaveBackupSettings(); UpdateBackupUsage();
+            OnPropertyChanged(nameof(BackupDestinationStatus));
             Status = "Pengaturan backup disimpan.";
         }
         catch (Exception ex) { _dialogs.Error(ex.Message, "Pengaturan Backup"); }
@@ -226,8 +228,11 @@ public sealed partial class SettingsViewModel
             throw new InvalidOperationException("Pengingat salin backup harus 0 (nonaktif) sampai 365 hari.");
         _settings.SetMany([("backup.offsite_days", offsiteDays), ("backup.folder", BackupFolder.Trim()), ("backup.interval_minutes", interval), ("backup.quota_gb", quota),
             ("backup.retention_enabled", BackupRetentionEnabled), ("backup.retention_days", days),
+            ("backup.auto_copy", BackupAutoCopy),
             ("backup.auto_encrypt_legacy", AutoEncryptLegacy)],
             "Pengaturan backup diperbarui");
+        BackupDestinationsService.SaveDestinations(_settings,
+            BackupDestinationsText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
     }
 
     public string LegacyBackupStatus
@@ -258,5 +263,6 @@ public sealed partial class SettingsViewModel
             AppLog.Warning("backup", "Pemeriksaan backup lama gagal: " + ex.Message);
             LegacyBackupStatus = "";
         }
+        OnPropertyChanged(nameof(BackupDestinationStatus));
     }
 }
