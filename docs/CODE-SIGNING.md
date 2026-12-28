@@ -110,3 +110,39 @@ restore; `codeSigningRequired=true`; 25 pemeriksaan
 worktree, dan artefak bertanda tangan uji sudah dihapus; paket rilis 1.13.0
 tetap unsigned. Uji ini **tidak** menggantikan sertifikat CA publik/OV/EV dan
 uji SmartScreen di PC bersih.
+
+## 9. Checklist penyiapan sertifikat produksi
+
+Status saat ini: **belum ada sertifikat produksi**, sehingga rilis 1.13.0 dan
+sebelumnya bertanda tangan manifest tetapi Authenticode `NotSigned`. Jangan
+memakai sertifikat self-signed untuk rilis publik.
+
+1. Pilih jalur penerbitan:
+   - **OV/EV code signing** dari CA publik (mis. DigiCert, Sectigo, GlobalSign,
+     SSL.com) untuk sertifikat berkas `.pfx` atau token/HSM cloud; atau
+   - **Azure Trusted Signing** dengan akun terverifikasi dan identitas
+     penerbit yang sesuai; integrasikan ke mesin build/CI yang dilindungi
+     environment approval.
+2. Simpan `.pfx`/password atau kredensial cloud di secret store di luar
+   repositori. Pastikan `tools/UpdateKey/update-key.private.pem` juga hanya
+   ada di mesin build tepercaya; CI tidak boleh memuat kunci privat.
+3. Catat di runbook rilis: pemegang sertifikat, nomor seri/thumbprint, CA,
+   tanggal kedaluwarsa, kontak pencabutan, dan prosedur rotasi.
+4. Di mesin build bersih, atur `HEEPOS_SIGN_PFX` + `HEEPOS_SIGN_PFX_PASSWORD`
+   (atau `HEEPOS_SIGN_CERT_SHA1`), lalu jalankan:
+
+   ```powershell
+   pwsh -NoProfile -File build-installer.ps1 -RequireSigned
+   ```
+
+5. Pastikan `installer/output/verification-<versi>.json` mencatat
+   `authenticode`, `authenticodeApp`, `authenticodeHelper` = `Valid`,
+   `codeSigningRequired=true`, dan manifest bertanda tangan.
+6. Uji installer di PC bersih dengan Smart App Control/SmartScreen aktif.
+   Lampirkan hasil ke `docs/UJI-LAPANGAN.md` dan simpan laporan verifikasi
+   bersama artefak rilis. Bila sertifikat dicabut/diganti, tarik rilis lama
+   bila perlu dan ulangi langkah 4-6.
+
+Sampai sertifikat tersedia, jangan menandai rilis sebagai bertanda tangan
+produksi dan tetap cantumkan status `Authenticode: NotSigned` di catatan rilis
+serta `README.md`.

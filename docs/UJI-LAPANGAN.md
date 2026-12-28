@@ -1,0 +1,130 @@
+# Daftar periksa uji lapangan fisik dan rilis HeePOS
+
+Dokumen ini dipakai sebelum rilis dianggap siap produksi. Isi **Status**, **Penguji/Tanggal**, dan **Bukti** pada setiap baris. Jangan menandai lulus tanpa bukti yang bisa diperiksa ulang.
+
+## Hasil otomatis yang sudah lulus (28 Desember 2026)
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| xUnit + coverage | 369 lulus; baris 50,93%, cabang 38,2% |
+| Smoke test | 683 pemeriksaan lulus |
+| Matriks restore skema 2-22 | 172 pemeriksaan lulus |
+| Simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`) | Lulus |
+| QA installer Windows Sandbox (`tests/ui/Start-InstallerSandbox.ps1`) | 78 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0 |
+| Uji upgrade UI wizard (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus |
+| Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan: 1.12.0 -> 1.13.0, verifikasi manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
+| Verifikasi paket (`tools/VerifyRelease.ps1`) | 22 pemeriksaan; manifest bertanda tangan; Authenticode `NotSigned` |
+| Pipeline code signing `-RequireSigned` (sertifikat self-signed sementara) | 25 pemeriksaan; Authenticode `Valid` untuk installer/app/helper; artefak uji dihapus |
+
+Hal-hal di bawah ini **belum bisa dibuktikan** oleh QA otomatis dan wajib diuji manual di perangkat/PC nyata.
+
+## 1. Persiapan
+
+- [ ] Gunakan PC/VM bersih dengan akun Windows standar (bukan administrator) untuk instalasi per pengguna.
+- [ ] Siapkan salinan installer rilis, `SHA256SUMS.txt`, dan `backup.key` di media terpisah.
+- [ ] Catat versi rilis, hash installer, versi Windows, dan nama penguji.
+
+## 2. Printer thermal dan A4
+
+| No | Skenario | Hasil diharapkan | Status | Bukti |
+| --- | --- | --- | --- | --- |
+| 2.1 | Cetak struk 58 mm setelah penjualan tunai | Teks tidak terpotong, total/kembalian benar, logo/QRIS (bila ada) terbaca | | foto struk |
+| 2.2 | Cetak struk 80 mm dengan item banyak (minimal 20 baris) | Halaman lanjut rapi, footer tidak terpotong | | foto struk |
+| 2.3 | Cetak ulang struk | Bertanda SALINAN, nomor invoice sama, tidak mengubah data | | foto struk |
+| 2.4 | Cetak laporan penjualan PDF/A4 | Angka sama dengan layar, tidak ada kolom terpotong | | file PDF/foto |
+| 2.5 | Cetak PO dan dokumen opname A4 panjang | Multi-halaman rapi, total dan status benar | | file PDF/foto |
+
+## 3. Scanner barcode USB
+
+- [ ] Mode keyboard wedge + Enter: scan produk langsung menambah keranjang tanpa klik kolom scan.
+- [ ] Scan satuan tambahan (dus/pack) memotong stok dasar sesuai faktor konversi.
+- [ ] Scan barcode tidak dikenal menampilkan pesan jelas tanpa merusak keranjang.
+- [ ] Scan cepat beberapa produk berurutan tidak ada item hilang/tertukar; scanner dengan suffix Tab/Enter didukung.
+- [ ] Barcode duplikat/barang nonaktif ditolak dengan pesan yang bisa ditindaklanjuti.
+
+Bukti: catat merek/model scanner, jenis suffix, dan video singkat/log bila gagal.
+
+## 4. Timbangan dan barcode EAN-13
+
+- [ ] Barcode timbangan mode harga (prefix 2, digit nilai 5) menghitung harga dan jumlah sesuai label.
+- [ ] Barcode timbangan mode berat (gram) menghitung berat; uji juga harga per kg.
+- [ ] Produk non-timbangan dengan prefix berbeda tetap diproses sebagai barcode biasa.
+- [ ] Retur/void produk timbangan mengembalikan stok dan batch dengan benar.
+- [ ] Label timbangan yang rusak/prefix salah ditolak dengan pesan jelas.
+
+Bukti: foto label timbangan dan struk hasil scan.
+
+## 5. Laci kas
+
+- [ ] Pin laci 2 (umum) membuka laci saat pembayaran tunai; pin 5 diuji bila printer mendukung.
+- [ ] Pembayaran QRIS/transfer/kasbon tidak membuka laci.
+- [ ] Pembayaran campuran dengan komponen tunai membuka laci sekali.
+- [ ] Setelah restart aplikasi, printer laci yang dipilih tetap diingat.
+
+Bukti: video singkat atau catatan model printer/adaptor laci.
+
+## 6. QRIS dan pembayaran
+
+- [ ] QRIS statis toko valid, tampil di dialog pembayaran, dan dapat dipindai aplikasi bank/e-wallet.
+- [ ] Nominal kecil nyata (mis. Rp1.000) dibayar dan dikonfirmasi manual; status transaksi benar.
+- [ ] QRIS dinamis ditolak/diperingatkan; gambar QRIS kustom yang salah ditolak validasi.
+- [ ] Pembayaran campuran tunai + QRIS + transfer + kasbon + gift card tersimpan dan laporan pembayaran cocok.
+- [ ] Void dan retur mengembalikan stok, kas, poin, voucher, dan saldo gift card dengan benar.
+
+Bukti: screenshot QRIS (tutup data merchant sensitif) dan struk.
+
+## 7. Backup, restore, dan ekspor laporan
+
+- [ ] Backup otomatis/manual membuat file `.db` terenkripsi dan `backup.key` dapat diekspor.
+- [ ] Salin otomatis ke USB/network share berhasil; lepas USB saat backup berikutnya tetap menghasilkan backup lokal sukses dengan status `GAGAL` untuk tujuan USB.
+- [ ] Restore dari backup di PC lain (dengan `backup.key`) membuka data, akun, dan pengaturan yang sama.
+- [ ] Restore fixture lama/jarang valid dan backup invalid ditolak tanpa merusak data aktif.
+- [ ] Ekspor laporan terjadwal ke folder lokal/USB/network menghasilkan workbook Excel yang benar dan dapat dibuka; folder offline dilaporkan gagal tanpa menghapus laporan lama.
+- [ ] Ekspor laporan manual "Ekspor Laporan Sekarang" cocok dengan laporan layar.
+
+Bukti: nama file backup/laporan, lokasi tujuan, hash, dan hasil restore.
+
+## 8. Multi-PC LAN dan firewall
+
+- [ ] Host mode LAN di PC A, terminal di PC B pada Wi-Fi/LAN yang sama; port host dan dasbor diizinkan di Windows Firewall jaringan privat saja.
+- [ ] Terminal dapat menjual saat host mati, lalu antrean outbox terkirim otomatis saat host hidup.
+- [ ] Sinkronisasi penjualan, shift kas, produk, member, voucher, gift card, transfer stok, PO, faktur/pembayaran/retur/refund pemasok berjalan idempoten (kirim ulang tidak menggandakan data).
+- [ ] Mode TLS: fingerprint host dipin terminal; rotasi sertifikat host membuat terminal menolak sampai **Hapus Pin Sertifikat Host** ditekan.
+- [ ] Kode pasangan baru 12 karakter; kode lama 4-7 karakter tetap diterima dengan peringatan; percobaan kode/token salah berulang ditahan sementara lalu pulih setelah jeda.
+- [ ] Dasbor web pemilik (`http`/`https`) menampilkan ringkasan benar dan menolak kode salah berulang.
+- [ ] Host multi-outlet dengan database terpisah: terminal dirutekan ke `OutletCode` benar; **Laporan per Outlet** mengonsolidasikan outlet pusat + cabang dan menandai database hilang/rusak sebagai `GAGAL` tanpa menghentikan baris lain.
+
+Bukti: dua PC/VM, IP, port, log firewall, screenshot laporan konsolidasi.
+
+## 9. Pembaruan aplikasi
+
+- [ ] Update dalam aplikasi dari rilis sebelumnya ke rilis kandidat melalui GitHub Releases (Pengaturan -> Tentang -> Periksa Pembaruan -> Pasang Pembaruan) berhasil, aplikasi terbuka kembali, dan data utuh.
+- [ ] Mode folder lokal/USB untuk `update.json` + `update.json.sig` + installer berhasil.
+- [ ] Manifest tanpa tanda tangan, signature salah, atau checksum salah ditolak.
+- [ ] Installer wizard interaktif (Advanced/OpenApp/Clean) sesuai hasil uji otomatis; data akun/produk/transaksi/kas tetap ada.
+
+Bukti: versi sebelum/sesudah, hash installer, dan screenshot.
+
+## 10. Windows dan keandalan
+
+- [ ] Smart App Control aktif di PC bersih: installer unsigned saat ini dapat diblokir (dokumentasikan); bila sertifikat produksi tersedia, lakukan uji ulang dan pastikan SmartScreen menerima.
+- [ ] Matikan paksa listrik/proses saat transaksi belum commit dan sesudah commit: database lolos `integrity_check`, transaksi sesuai status.
+- [ ] Matikan paksa saat backup/ekspor laporan: tidak ada file parsial yang dianggap valid, backup/laporan terakhir tetap dapat dibuka.
+- [ ] Aplikasi tertutup saat backup/ekspor laporan terjadwal jatuh tempo: pengecekan saat keluar berjalan sesuai interval tanpa menggandakan file.
+- [ ] Penyimpanan penuh/hampir penuh: backup dan ekspor laporan gagal dengan pesan jelas dan tidak menimpa file valid terakhir.
+
+Bukti: hasil `PRAGMA integrity_check`, daftar file sebelum/sesudah, screenshot pesan.
+
+## 11. Tanda tangan rilis
+
+- [ ] Sertifikat code signing produksi (OV/EV atau Azure Trusted Signing) tersedia di secret store; kunci privat pembaruan tersedia di mesin build tepercaya.
+- [ ] `pwsh -NoProfile -File build-installer.ps1 -RequireSigned` lulus 25 pemeriksaan; Authenticode installer, aplikasi, dan mesin restore semuanya `Valid`.
+- [ ] Installer ditandatangani diuji di PC bersih dengan SmartScreen/Smart App Control dan tidak memicu peringatan tidak dikenal.
+- [ ] `SHA256SUMS.txt`, `update.json`, dan `update.json.sig` diunggah bersama installer; verifikasi unduhan publik cocok.
+
+Bukti: `verification-<versi>.json`, sidik sertifikat, tautan rilis.
+
+## Catatan keputusan
+
+- Rilis 1.13.0 tetap **unsigned** (Authenticode `NotSigned`) karena sertifikat CA publik belum tersedia; pipeline `-RequireSigned` sudah diverifikasi dengan sertifikat self-signed sementara yang sudah dihapus.
+- Uji otomatis tidak menggantikan uji perangkat fisik, jaringan toko nyata, atau SmartScreen di PC bersih.

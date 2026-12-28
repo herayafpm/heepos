@@ -61,6 +61,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     private bool _autoEncryptLegacy = true;
     private bool _backupAutoCopy = true;
     private string _backupDestinationsText = "";
+    private bool _reportExportEnabled;
+    private string _reportExportFolder = "";
+    private string _reportExportIntervalMinutes = "1440";
+    private string _reportExportDays = "1";
+    private string _reportExportStatus = "";
     private string _backupRetentionDays = "30";
     private string _offsiteDays = "7";
     private string _receiptLogoPath = "";
@@ -105,6 +110,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         EncryptLegacyBackupsCommand = new RelayCommand(EncryptLegacyBackups);
         ExportBackupKeyCommand = new RelayCommand(ExportBackupKey);
         SaveBackupSettingsCommand = new RelayCommand(SaveBackupConfiguration);
+        ChooseReportExportFolderCommand = new RelayCommand(ChooseReportExportFolder);
+        SaveReportExportSettingsCommand = new RelayCommand(SaveReportExportConfiguration);
+        ReportExportNowCommand = new RelayCommand(ExportReportNow);
         RestoreCommand = new RelayCommand(Restore);
         SavePaymentsCommand = new RelayCommand(SavePayments);
         AddAccountCommand = new RelayCommand(() => Accounts.Add(new PaymentAccount { Bank = "BCA" }));
@@ -151,6 +159,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand EncryptLegacyBackupsCommand { get; }
     public RelayCommand ExportBackupKeyCommand { get; }
     public RelayCommand SaveBackupSettingsCommand { get; }
+    public RelayCommand ChooseReportExportFolderCommand { get; }
+    public RelayCommand SaveReportExportSettingsCommand { get; }
+    public RelayCommand ReportExportNowCommand { get; }
     public RelayCommand RestoreCommand { get; }
     public RelayCommand SavePaymentsCommand { get; }
     public RelayCommand AddAccountCommand { get; }
@@ -242,6 +253,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public bool BackupAutoCopy { get => _backupAutoCopy; set => Set(ref _backupAutoCopy, value); }
     public string BackupDestinationsText { get => _backupDestinationsText; set => Set(ref _backupDestinationsText, value); }
     public string BackupDestinationStatus => BackupDestinationsService.StatusText(_settings);
+    public bool ReportExportEnabled { get => _reportExportEnabled; set => Set(ref _reportExportEnabled, value); }
+    public string ReportExportFolder { get => _reportExportFolder; set => Set(ref _reportExportFolder, value); }
+    public string ReportExportIntervalMinutes { get => _reportExportIntervalMinutes; set => Set(ref _reportExportIntervalMinutes, value); }
+    public string ReportExportDays { get => _reportExportDays; set => Set(ref _reportExportDays, value); }
+    public string ReportExportStatus { get => _reportExportStatus; set => Set(ref _reportExportStatus, value); }
     public string OffsiteDays { get => _offsiteDays; set => Set(ref _offsiteDays, value); }
     public string OffsiteStatus => OffsiteBackup.StatusText(_settings);
     public RelayCommand CopyToUsbCommand { get; }
@@ -429,6 +445,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         BackupRetentionDays = _settings.BackupRetentionDays.ToString();
         BackupAutoCopy = BackupDestinationsService.AutoCopyEnabled(_settings);
         BackupDestinationsText = string.Join(Environment.NewLine, BackupDestinationsService.GetDestinations(_settings));
+        ReportExportEnabled = _settings.GetBool(ScheduledReportExportService.EnabledSetting, false);
+        ReportExportFolder = _settings.Get(ScheduledReportExportService.FolderSetting, "");
+        ReportExportIntervalMinutes = _settings.Get(ScheduledReportExportService.IntervalSetting, "1440");
+        ReportExportDays = _settings.Get(ScheduledReportExportService.DaysSetting, "1");
+        ReportExportStatus = ScheduledReportExportService.StatusText(_settings);
         OffsiteDays = OffsiteBackup.ReminderDays(_settings).ToString();
         ReceiptLogoPath = _settings.ReceiptLogoPath;
         CashEnabled = _settings.CashEnabled;
