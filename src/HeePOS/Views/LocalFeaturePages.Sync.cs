@@ -1,0 +1,183 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using HeePOS.Data;
+using HeePOS.Infrastructure;
+using HeePOS.Models;
+using HeePOS.Services;
+
+namespace HeePOS.Views;
+
+internal static partial class LocalFeaturePages
+{
+    // ---------------- SINKRONISASI LAN ----------------
+    internal static FormPanel SyncPage(SettingsRepository settings)
+    {
+        var page = new FormPanel("Sinkronisasi LAN");
+        page.Hint("Mode Host: komputer ini menjadi pusat data lokal dan menerima penjualan terminal. Mode Terminal: database tetap lokal (local-first); penjualan disimpan saat offline lalu dikirim otomatis ke host saat terhubung. Komunikasi terenkripsi AES-256-GCM dengan kode pasangan.");
+        var mode = new ComboBox { ItemsSource = new[] { "Mandiri (offline lokal)", "Host LAN", "Terminal LAN" } };
+        var device = new HintBox { Hint = "Nama komputer ini", MaxLength = 60 };
+        var port = new HintBox { Hint = "Contoh: 47777", MaxLength = 5 };
+        var pairCode = new HintBox { Hint = "Kode pasangan host / terminal", MaxLength = 20 };
+        var address = new HintBox { Hint = "Contoh: 192.168.1.10:47777", MaxLength = 120 };
+        var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
+        var syncOutletCode = new HintBox { Hint = "Contoh: PUSAT atau CABANG2 (kosong = outlet aktif perangkat)", MaxLength = 20 };
+        var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
+        var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)" };
+        var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
+        var dashboardTls = new CheckBox { Content = "Gunakan HTTPS/TLS untuk dasbor web" };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, Margin = new Thickness(0, 10, 0, 0) };
+        var hostInfo = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        void Load()
+        {
+            mode.SelectedIndex = settings.SyncMode switch { "host" => 1, "terminal" => 2, _ => 0 };
+            device.Text = settings.SyncDeviceName;
+            port.Text = settings.SyncHostPort.ToString();
+            pairCode.Text = settings.SyncPairCode;
+            address.Text = settings.SyncHostAddress;
+            auto.IsChecked = settings.SyncAuto;
+            dashboardEnabled.IsChecked = settings.DashboardEnabled;
+            dashboardPort.Text = settings.DashboardPort.ToString();
+            syncTls.IsChecked = settings.SyncTls;
+            dashboardTls.IsChecked = settings.DashboardTls;
+            syncOutletCode.Text = settings.SyncOutletCode;
+            status.Text = string.IsNullOrWhiteSpace(settings.SyncLastStatus) ? "Belum ada sinkronisasi." : "Status: " + settings.SyncLastStatus;
+            UpdateHostInfo();
+        }
+        void UpdateHostInfo()
+        {
+            if (settings.SyncMode != "host")
+            {
+                hostInfo.Text = SyncRuntime.HostRunning
+                    ? $"Host LAN masih berjalan di port {SyncRuntime.HostPort}."
+                    : "Host LAN tidak aktif.";
+                return;
+            }
+            var addresses = SyncRuntime.LocalAddresses();
+            var dashboardText = "";
+            if (settings.DashboardEnabled)
+            {
+                var dport = SyncRuntime.DashboardRunning ? SyncRuntime.DashboardPort : settings.DashboardPort;
+                var ip = addresses.FirstOrDefault() ?? "127.0.0.1";
+                var scheme = SyncRuntime.DashboardRunning ? (SyncRuntime.DashboardTls ? "https" : "http") : (settings.DashboardTls ? "https" : "http");
+                dashboardText = SyncRuntime.DashboardRunning
+                    ? $" Dasbor web AKTIF: {scheme}://{ip}:{dport}/?code={settings.SyncPairCode} (buka dari ponsel di Wi-Fi yang sama)."
+                    : " Dasbor web belum aktif.";
+            }
+            var tlsText = SyncRuntime.HostRunning && SyncRuntime.HostTls
+                ? $" TLS aktif; fingerprint sertifikat host: {SyncRuntime.HostCertificateFingerprint}. "
+                : "";
+            hostInfo.Text = (SyncRuntime.HostRunning ? $"Host AKTIF di port {SyncRuntime.HostPort}. " : "Host belum aktif. ") +
+                $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " + tlsText +
+                "Izinkan port ini (dan port dasbor) di Windows Firewall jaringan privat." + dashboardText;
+        }
+        page.Field("Mode perangkat", mode);
+        page.Field("Nama perangkat", device);
+        page.Field("Port host LAN", port);
+        page.Field("Kode pasangan", pairCode);
+        page.Field("Alamat host (khusus terminal)", address);
+        page.Field("Kode outlet di host (khusus terminal; kosong = outlet aktif perangkat)", syncOutletCode);
+        page.Body.Children.Add(auto);
+        page.Body.Children.Add(syncTls);
+        page.Field("Port dasbor web pemilik", dashboardPort);
+        page.Body.Children.Add(dashboardEnabled);
+        page.Body.Children.Add(dashboardTls);
+        page.Body.Children.Add(hostInfo);
+        page.Body.Children.Add(status);
+        void Save()
+        {
+            OperatorSession.RequireOwner();
+            if (!int.TryParse(port.Text.Trim(), out var p) || p is < 1024 or > 65535)
+                throw new InvalidOperationException("Port host harus 1024-65535.");
+            if (!int.TryParse(dashboardPort.Text.Trim(), out var dp) || dp is < 1024 or > 65535)
+                throw new InvalidOperationException("Port dasbor web harus 1024-65535.");
+            if (dp == p) throw new InvalidOperationException("Port dasbor web harus berbeda dari port host LAN.");
+            var selectedMode = mode.SelectedIndex switch { 1 => "host", 2 => "terminal", _ => "standalone" };
+            var code = pairCode.Text.Trim().ToUpperInvariant();
+            if (selectedMode != "standalone" && code.Length < 4)
+                throw new InvalidOperationException("Kode pasangan minimal 4 karakter untuk mode Host/Terminal.");
+            if (selectedMode == "terminal" && address.Text.Trim().Length == 0)
+                throw new InvalidOperationException("Alamat host LAN wajib diisi untuk mode Terminal.");
+            settings.SetMany([
+                ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
+                ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
+                ("sync.tls", syncTls.IsChecked == true), ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
+                ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp),
+                ("dashboard.tls", dashboardTls.IsChecked == true)
+            ], "Pengaturan sinkronisasi LAN diperbarui");
+            SyncRuntime.Restart(settings);
+            page.Hint("Pengaturan sinkronisasi disimpan dan diterapkan.");
+            Load();
+        }
+        page.Action("Simpan & Terapkan", Save);
+        page.Action("Mulai / Ulangi Host", () =>
+        {
+            OperatorSession.RequireOwner();
+            settings.SyncMode = "host";
+            if (string.IsNullOrWhiteSpace(settings.SyncPairCode)) LanSyncService.EnsurePairCode(settings);
+            if (!int.TryParse(port.Text.Trim(), out var p) || p is < 1024 or > 65535) throw new InvalidOperationException("Port host tidak valid.");
+            if (!int.TryParse(dashboardPort.Text.Trim(), out var dp) || dp is < 1024 or > 65535) throw new InvalidOperationException("Port dasbor web tidak valid.");
+            if (dp == p) throw new InvalidOperationException("Port dasbor web harus berbeda dari port host LAN.");
+            settings.SyncHostPort = p;
+            settings.SyncDeviceName = device.Text.Trim();
+            settings.SyncTls = syncTls.IsChecked == true;
+            settings.DashboardEnabled = dashboardEnabled.IsChecked == true;
+            settings.DashboardPort = dp;
+            settings.DashboardTls = dashboardTls.IsChecked == true;
+            SyncRuntime.Restart(settings);
+            Load();
+        });
+        page.Action("Sinkronkan Sekarang", () =>
+        {
+            var result = SyncRuntime.SyncNowManual(settings);
+            if (result is null) throw new InvalidOperationException("Mode perangkat bukan Terminal atau sinkronisasi otomatis dimatikan.");
+            status.Text = "Sinkron selesai. Katalog diperbarui.";
+            Load();
+        });
+        page.Action("Tes Koneksi Host", () =>
+        {
+            var host = address.Text.Trim();
+            var code = pairCode.Text.Trim().ToUpperInvariant();
+            if (host.Length == 0 || code.Length == 0) throw new InvalidOperationException("Isi alamat dan kode pasangan host.");
+            var response = LanSyncService.SendRequest(host, code, new LanRequest { Type = "ping", DeviceName = device.Text.Trim() });
+            if (!response.Ok) throw new InvalidOperationException(response.Error);
+            page.Hint($"Host terhubung: {response.HostName} (perangkat {response.HostDeviceId}).");
+        });
+        page.Action("Hentikan Host / Sync", () =>
+        {
+            SyncRuntime.Stop();
+            Load();
+        });
+        page.Action("Riwayat Konflik Sinkronisasi", () => ShowSyncConflicts());
+        page.Action("Muat Ulang", Load);
+        page.Reload = Load;
+        Load();
+        return page;
+    }
+
+    private static void ShowSyncConflicts()
+    {
+        var repo = new SyncRepository();
+        var d = new TradingDialog("Antrean Konflik Sinkronisasi", 920, 620) { Owner = Owner };
+        d.Hint("Konflik terjadi bila perubahan master dari terminal lebih lama daripada data host. Pilih konflik lalu terapkan data terminal secara paksa atau pertahankan data host. Konflik yang selesai hilang dari daftar.");
+        var list = d.Field("Konflik belum selesai", new ListBox { Height = 360, DisplayMemberPath = "Label" });
+        void Load() => list.ItemsSource = repo.GetConflicts(300);
+        d.Action("Terapkan Data Terminal", () =>
+        {
+            if (list.SelectedItem is not SyncConflict c) throw new InvalidOperationException("Pilih konflik terlebih dahulu.");
+            if (AppMessageBox.Show(d, $"Terapkan paksa data terminal untuk {c.Entity} {c.EntityUuid}?\nData host saat ini akan ditimpa.", "Terapkan Data Terminal", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            LanSyncService.AcceptConflictPayload(c);
+            Load();
+        });
+        d.Action("Pertahankan Data Host", () =>
+        {
+            if (list.SelectedItem is not SyncConflict c) throw new InvalidOperationException("Pilih konflik terlebih dahulu.");
+            repo.DismissConflict(c.Id);
+            Load();
+        });
+        d.Action("Muat Ulang", Load);
+        d.Action("Tutup", () => d.Close());
+        Load(); d.ShowDialog();
+    }
+}

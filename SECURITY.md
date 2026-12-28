@@ -1,0 +1,53 @@
+# Kebijakan keamanan
+
+Terima kasih telah membantu menjaga HeePOS dan data toko penggunanya tetap aman.
+
+## Versi yang didukung
+
+Perbaikan keamanan disediakan untuk rilis stabil terbaru (seri versi minor saat ini). Pengguna dianjurkan memperbarui ke rilis terbaru sebelum melaporkan masalah yang mungkin sudah diperbaiki.
+
+## Melaporkan kerentanan
+
+**Jangan membuka issue publik untuk kerentanan keamanan.**
+
+Gunakan fitur pelaporan kerentanan privat GitHub di halaman Security repositori ini:
+
+- <https://github.com/herayafpm/heepos/security/advisories/new>
+
+Bila fitur tersebut tidak tersedia, hubungi pemelihara melalui GitHub [@herayafpm](https://github.com/herayafpm) tanpa membeberkan detail teknis di tempat publik, agar kanal privat bisa disiapkan.
+
+Sertakan sedapat mungkin:
+
+- versi HeePOS dan versi Windows yang dipakai;
+- mode operasi (satu PC, host LAN, atau terminal LAN);
+- langkah reproduksi atau proof-of-concept;
+- dampak yang mungkin terjadi;
+- saran perbaikan bila ada.
+
+Kami berusaha mengonfirmasi laporan dalam 7 hari kerja, menjelaskan rencana perbaikan, dan mengabarkan saat perbaikan dirilis. Mohon beri waktu yang wajar sebelum pengungkapan publik (usulan: 90 hari setelah laporan atau setelah perbaikan tersedia, mana yang lebih dahulu). Riset keamanan beritikad baik yang tidak merusak data, tidak mengakses data pihak lain, dan mengikuti panduan ini kami hargai.
+
+## Ruang lingkup
+
+Dalam cakupan antara lain:
+
+- aplikasi desktop HeePOS (autentikasi/PIN, enkripsi database SQLCipher, backup dan restore);
+- sinkronisasi LAN (protokol bingkai terenkripsi, pairing host–terminal, TLS opsional, API host, dasbor web pemilik);
+- mekanisme pembaruan dan verifikasi paket (`update.json`/`update.json.sig`, `tools/VerifyRelease.ps1`, installer);
+- alat bantu di `tools/` (mis. `PosRestoreTool`, `SupportTool`, skrip penandatanganan).
+
+Di luar cakupan: rekayasa sosial, serangan fisik tanpa lapisan perangkat lunak, kerentanan pada perangkat pihak ketiga (printer, driver, Windows), serta laporan hasil pemindaian otomatis tanpa dampak yang jelas.
+
+## Catatan model ancaman yang sudah diketahui
+
+Hal-hal berikut adalah batasan desain yang telah didokumentasikan, bukan kerentanan baru. Laporan tetap diterima bila Anda menemukan cara melewati batasan tersebut dengan dampak nyata.
+
+- **Sinkronisasi LAN dirancang untuk jaringan lokal yang tepercaya.** Setiap bingkai JSON dienkripsi AES-256-GCM dengan kunci turunan PBKDF2-SHA256 (100.000 iterasi) dari kode pasangan host 8 karakter (±40 bit) dan nonce acak per bingkai.
+- **Belum ada deteksi replay tingkat protokol.** Idempotensi berbasis `sync_uuid` serta outbox/inbox mencegah data ganda. Untuk jaringan yang tidak tepercaya gunakan VPN/tunnel, batasi port host lewat firewall, aktifkan TLS (`sync.tls`, sertifikat self-signed yang dipin saat pairing pertama), dan rotasi kode pasangan bila terminal hilang atau diganti. Jangan membuka port LAN host ke internet.
+- **Installer rilis saat ini belum ditandatangani secara digital (Authenticode).** Manifest pembaruan `update.json` ditandatangani RSA-PSS (kunci 1.6.1) dan diverifikasi aplikasi; checksum SHA256 installer dicantumkan di halaman rilis. Peringatan SmartScreen pada installer unsigned adalah perilaku yang diharapkan.
+- **QRIS bersifat tampilan statis.** Tidak ada payment gateway; kasir memeriksa pembayaran secara manual. Aplikasi tidak memiliki server pusat maupun telemetri.
+- **`backup.key` dipegang pengguna.** Kehilangan kunci ini membuat database dan backup tidak dapat dibuka; ini disengaja dan bukan celah yang bisa dipulihkan pembuat aplikasi.
+- **Kunci privat tidak disimpan di repositori.** Kunci privat pembaruan dan reset PIN hanya disimpan di luar Git oleh pembuat aplikasi; CI menolak keberadaan kunci privat.
+
+## Penanganan laporan
+
+Laporan yang valid akan ditangani secara privat, diperbaiki pada rilis berikutnya bila memungkinkan, dan dicatat di `CHANGELOG.md` tanpa mengungkap detail yang membahayakan pengguna. Terima kasih atas kontribusinya.

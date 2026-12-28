@@ -2,6 +2,15 @@
 
 Status pekerjaan: 25 Desember 2026. Versi 1.7.0 sampai 1.11.1 sudah diterbitkan; rilis terbaru 1.11.1 (skema 22). Riwayat rencana sampai rilis 1.5.4 diarsipkan di [docs/PLAN-ARCHIVE.md](docs/PLAN-ARCHIVE.md).
 
+## Pemeliharaan teknis (28 Desember 2026)
+
+- [x] Coverage xUnit diperbaiki: `coverlet.collector` 6.0.2 → 10.1.1 (lock file diperbarui) sehingga laporan Cobertura terisi; verifikasi lokal 358/358 tes lulus dengan line 50,8% / branch 38,1%.
+- [x] Berkas monolitik dipecah menjadi partial class per domain tanpa perubahan perilaku: `LanSyncService` (2.406 → 10 berkas), `Db.cs` (+ `Db.Files.cs`, `Db.Migrations.cs`, `Db.Schema.cs`), `LocalFeaturePages` (per halaman), serta `VoucherRepository`/`MemberTierRepository`/`GiftCardRepository` dan `StockLocationRepository`/`SupplierProductRepository` dipisah per kelas. `PosRestoreTool.csproj` diperbarui untuk berkas `Db.*` baru.
+- [x] `.editorconfig` ditambahkan mengikuti gaya kode yang ada; status sinkronisasi LAN dan model ancaman LAN diperbarui di `docs/PENGEMBANGAN.md`.
+- [x] Berkas komunitas open source ditambahkan: `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, template issue/PR di `.github/`, dan `.github/dependabot.yml`; README ditambah bagian kontribusi dan ringkasan Inggris.
+- [x] Verifikasi lokal: build Release 0 warning, 358/358 xUnit, 681/681 smoke, matriks restore skema 2–22, cek sintaks 20 skrip PowerShell, dan cek konsistensi versi lulus.
+- [ ] Masih menunggu pemilik: pemulihan kuota GitHub Actions untuk CI, sertifikat code signing produksi, serta uji lapangan perangkat fisik/LAN/restore.
+
 ## Kesiapan produksi P0 (25 Desember 2026)
 
 - [x] Tambah `LICENSE` MIT, salin ke folder publish, dan tautkan dari README.

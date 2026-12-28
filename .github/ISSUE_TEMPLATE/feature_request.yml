@@ -1,0 +1,46 @@
+name: Usulan fitur
+description: Usulkan fitur baru atau penyempurnaan untuk HeePOS.
+title: "[Fitur]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih atas usulannya. Jelaskan kebutuhan nyata di balik usulan agar mudah dipahami dan diprioritaskan. Jangan menyertakan data sensitif toko pelanggan.
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah atau kebutuhan
+      description: Kebutuhan apa yang belum terpenuhi saat ini?
+      placeholder: "Saat mengerjakan ..., saya kesulitan karena ..."
+    validations:
+      required: true
+  - type: textarea
+    id: solusi
+    attributes:
+      label: Usulan solusi
+      description: Bagaimana fitur ini sebaiknya bekerja?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: Alternatif yang dipertimbangkan
+      description: Opsional. Solusi lain atau cara kerja saat ini.
+    validations:
+      required: false
+  - type: textarea
+    id: konteks
+    attributes:
+      label: Konteks tambahan
+      description: Contoh penggunaan, mode satu PC/LAN, atau referensi lain.
+    validations:
+      required: false
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah mencari issue dan diskusi yang serupa.
+          required: true
+        - label: Usulan ini tidak berisi data sensitif atau kerentanan keamanan.
+          required: true

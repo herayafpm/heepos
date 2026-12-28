@@ -1,6 +1,6 @@
 # HeePOS untuk pengembang
 
-[README utama](../README.md) · [Panduan pengguna](panduan/README.md)
+[README utama](../README.md) · [Panduan pengguna](panduan/README.md) · [Kontribusi](../CONTRIBUTING.md) · [Keamanan](../SECURITY.md)
 
 Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.11.1**, skema data **22**.
 
@@ -189,7 +189,15 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 
 ## Status
 
-Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat untuk LAN. Checklist P0 ada di [P0-KESIAPAN-PRODUKSI.md](P0-KESIAPAN-PRODUKSI.md), [P0-UJI-PERANGKAT-LAN-RESTORE.md](P0-UJI-PERANGKAT-LAN-RESTORE.md), dan [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md). Sinkronisasi LAN 1.8.0 mencakup penjualan, shift kas, master produk (metadata), transfer stok, dan katalog host→terminal; pembelian/PO dan perubahan member/voucher dari terminal belum disinkronkan. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
+Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), laporan konsolidasi otomatis lintas database outlet, cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat CA untuk LAN. Checklist P0 ada di [P0-KESIAPAN-PRODUKSI.md](P0-KESIAPAN-PRODUKSI.md), [P0-UJI-PERANGKAT-LAN-RESTORE.md](P0-UJI-PERANGKAT-LAN-RESTORE.md), dan [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md).
+
+Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; stok host otoritatif), transfer stok, katalog host→terminal, member, voucher, gift card, pembelian/PO (termasuk penerimaan stok idempoten), serta faktur, pembayaran, retur, dan refund pemasok. Host multi-outlet 1.11.0 melayani database SQLCipher terpisah per outlet (`outlets/<KODE>/pos.db`). Konflik perubahan master dicatat di `sync_conflicts` dan dapat diselesaikan manual dari halaman Sinkronisasi. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
+
+### Model ancaman LAN
+
+- Protokol sinkronisasi ditujukan untuk **jaringan lokal toko yang tepercaya**. Setiap bingkai JSON dienkripsi AES-256-GCM dengan kunci turunan PBKDF2-SHA256 (100.000 iterasi) dari kode pasangan host (8 karakter, ±40 bit) dan nonce acak per bingkai.
+- Tidak ada deteksi replay tingkat protokol; idempotensi berbasis `sync_uuid` serta inbox/outbox mencegah data ganda. Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall.
+- Rotasi kode pasangan di Pengaturan → Sinkronisasi bila terminal hilang atau diganti. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
 
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

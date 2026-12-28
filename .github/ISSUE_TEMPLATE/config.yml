@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Laporan kerentanan keamanan (privat)
+    url: https://github.com/herayafpm/heepos/security/advisories/new
+    about: Laporkan celah keamanan secara privat sesuai SECURITY.md, jangan lewat issue publik.
+  - name: Panduan pengguna
+    url: https://github.com/herayafpm/heepos/blob/main/docs/panduan/README.md
+    about: Instalasi, backup, sinkronisasi LAN, dan pemecahan masalah umum.

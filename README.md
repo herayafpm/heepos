@@ -83,6 +83,14 @@ Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGE
 
 Kesiapan produksi: [checklist P0](docs/P0-KESIAPAN-PRODUKSI.md) · [uji perangkat/LAN/restore](docs/P0-UJI-PERANGKAT-LAN-RESTORE.md) · [code signing](docs/CODE-SIGNING.md) · [migrasi & rollback](docs/MIGRASI-ROLLBACK.md).
 
+## Kontribusi dan keamanan
+
+Kontribusi terbuka untuk siapa saja. Baca [CONTRIBUTING.md](CONTRIBUTING.md) untuk prasyarat, pedoman kode, dan daftar pemeriksaan sebelum membuat pull request. Laporkan kerentanan keamanan secara privat sesuai [SECURITY.md](SECURITY.md), bukan melalui issue publik. Partisipasi dalam proyek ini tunduk pada [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## English summary
+
+HeePOS is an offline-first point-of-sale desktop application for small minimarkets on Windows, built with C#/.NET 10 (WPF) and SQLCipher-encrypted SQLite. It supports single-PC use and host/terminal synchronization over a trusted local network. Primary documentation is in Indonesian; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for build, contribution, and security reporting guidelines.
+
 ## Lisensi
 
 HeePOS dilisensikan di bawah [MIT License](LICENSE). Salinan lisensi disertakan dalam paket aplikasi.

@@ -1,0 +1,89 @@
+name: Laporan bug
+description: Laporkan kesalahan perilaku, tampilan rusak, atau crash pada HeePOS.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. **Jangan pernah melampirkan** `backup.key`, file database/backup, PIN, kode pasangan, atau data pelanggan nyata. Samarkan data toko dan QRIS asli pada tangkapan layar.
+
+        Untuk celah keamanan, laporkan secara privat sesuai [SECURITY.md](https://github.com/herayafpm/heepos/blob/main/SECURITY.md), jangan lewat issue publik.
+  - type: input
+    id: versi
+    attributes:
+      label: Versi HeePOS
+      description: Terlihat di Pengaturan -> Tentang.
+      placeholder: "contoh: x.y.z"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Versi Windows
+      options:
+        - Windows 11
+        - Windows 10
+        - Lainnya (sebutkan di kolom tambahan)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode pemakaian
+      options:
+        - Satu PC (tanpa LAN)
+        - Host LAN
+        - Terminal LAN
+        - Lainnya (sebutkan di kolom tambahan)
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah reproduksi
+      description: Urutan tindakan yang memicu masalah.
+      placeholder: |
+        1. Buka halaman ...
+        2. Klik ...
+        3. Lihat ...
+    validations:
+      required: true
+  - type: textarea
+    id: hasil-diharapkan
+    attributes:
+      label: Hasil yang diharapkan
+    validations:
+      required: true
+  - type: textarea
+    id: hasil-aktual
+    attributes:
+      label: Hasil yang terjadi
+      description: Sertakan pesan kesalahan atau tangkapan layar bila ada (dengan data yang sudah disamarkan).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log aplikasi
+      description: 'Opsional. Folder log: %LOCALAPPDATA%\HeePOS\Logs (atau Logs di dalam folder HEEPOS_DATA).'
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: tambahan
+    attributes:
+      label: Konteks tambahan
+      description: Perangkat (printer/scanner), jumlah data, atau hal lain yang relevan.
+    validations:
+      required: false
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah mencari issue yang serupa dan membaca panduan pengguna.
+          required: true
+        - label: Saya sudah menghapus semua data sensitif (kunci, database, PIN, kode pasangan, data pelanggan, QRIS asli) dari laporan dan lampiran.
+          required: true
+        - label: Saya memahami laporan ini bersifat publik dan bukan kanal pelaporan kerentanan keamanan.
+          required: true

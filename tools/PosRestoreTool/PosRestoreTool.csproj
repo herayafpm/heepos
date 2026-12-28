@@ -10,6 +10,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.14" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
     <Compile Include="../../src/HeePOS/Data/Db.cs" Link="Shared/Db.cs" />
+    <Compile Include="../../src/HeePOS/Data/Db.Files.cs" Link="Shared/Db.Files.cs" />
+    <Compile Include="../../src/HeePOS/Data/Db.Migrations.cs" Link="Shared/Db.Migrations.cs" />
+    <Compile Include="../../src/HeePOS/Data/Db.Schema.cs" Link="Shared/Db.Schema.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Backup.cs" Link="Shared/Db.Backup.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Trading.cs" Link="Shared/Db.Trading.cs" />
     <Compile Include="../../src/HeePOS/Data/Db.Retail.cs" Link="Shared/Db.Retail.cs" />
