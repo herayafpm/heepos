@@ -2,7 +2,8 @@
 # (Pengaturan -> Tentang -> Periksa Pembaruan -> Pasang Pembaruan) dari GitHub Releases.
 param(
     [string]$Tag = 'appupdate',
-    [string]$OldVersion = '1.12.0'
+    [string]$OldVersion = '1.12.0',
+    [string]$NewVersion = ''
 )
 $ErrorActionPreference = 'Continue'
 $share = 'C:\QA'
@@ -10,7 +11,7 @@ $log = Join-Path $share 'guest-app-update-log.txt'
 function Log([string]$Message) {
     "$(Get-Date -Format o) $Message" | Add-Content -LiteralPath $script:log -Encoding UTF8
 }
-Log "begin app-update tag=$Tag versi=$OldVersion user=$(whoami)"
+Log "begin app-update tag=$Tag versi=$OldVersion->$NewVersion user=$(whoami)"
 $exitCode = 'not-run'
 $failures = ''
 try {
@@ -27,6 +28,7 @@ try {
     Log "kit copied; icacls exit=$LASTEXITCODE"
 
     $arguments = "-NoProfile -STA -ExecutionPolicy Bypass -File C:\qa-work\UiAppUpdateTest.ps1 -OldVersion $OldVersion"
+    if ($NewVersion) { $arguments += " -NewVersion $NewVersion" }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process powershell.exe -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\qa-work' `
         -ArgumentList $arguments -RedirectStandardOutput 'C:\qa-work\ui-out.txt' `

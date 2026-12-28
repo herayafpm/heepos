@@ -1,5 +1,9 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- **QA update dalam aplikasi:** `Start-AppUpdateSandbox.ps1` membaca versi target dari `Directory.Build.props` dan meneruskannya ke `UiAppUpdateTest.ps1`; pemeriksaan catatan rilis tidak lagi bergantung pada teks rilis tertentu. Diuji 1.13.0 -> 1.14.0 di Windows Sandbox (32 pemeriksaan lulus).
+
 ## [1.14.0] - 28 Desember 2026
 
 - **Ekspor laporan otomatis:** `ScheduledReportExportService` + `ReportExportScheduler` mengekspor laporan penjualan terjadwal (interval 15-10080 menit, periode 1-365 hari berakhir kemarin, folder lokal/USB/network) ke workbook Excel dan opsional PDF ringkasan A4, dengan retensi otomatis file `Laporan-YYYYMMDD-YYYYMMDD.xlsx/.pdf` (0 = simpan semua), status, audit, ekspor manual, dan pengujian. UI di **Pengaturan -> Backup**.

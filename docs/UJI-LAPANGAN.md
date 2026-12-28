@@ -12,7 +12,7 @@ Dokumen ini dipakai sebelum rilis dianggap siap produksi. Isi **Status**, **Peng
 | Simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`) | Lulus |
 | QA installer Windows Sandbox (`tests/ui/Start-InstallerSandbox.ps1`) | 79 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.13.0 -> 1.14.0 |
 | Uji upgrade UI wizard (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus pada upgrade 1.13.0 -> 1.14.0 |
-| Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan: 1.12.0 -> 1.13.0, verifikasi manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
+| Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan lulus untuk 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
 | Verifikasi paket (`tools/VerifyRelease.ps1`) | 22 pemeriksaan; manifest bertanda tangan; Authenticode `NotSigned` |
 | Pipeline code signing `-RequireSigned` (sertifikat self-signed sementara) | 25 pemeriksaan; Authenticode `Valid` untuk installer/app/helper; artefak uji dihapus |
 

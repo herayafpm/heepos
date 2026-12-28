@@ -1,6 +1,7 @@
 # Menjalankan uji update dalam aplikasi (GitHub Releases) di Windows Sandbox dari host.
 param(
     [Parameter(Mandatory = $true)][string]$OldInstaller,
+    [string]$NewVersion = '',
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'hasil\appupdate'),
     [int]$TimeoutSeconds = 560
 )
@@ -9,7 +10,13 @@ $OldInstaller = (Resolve-Path -LiteralPath $OldInstaller).Path
 $oldVer = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($OldInstaller).FileVersion
 if (-not $oldVer) { throw "Versi installer tidak terbaca: $OldInstaller" }
 $oldVer = ($oldVer.Trim() -replace '(\.0)+$', '')
-$root = Join-Path $env:TEMP ("heepos-appupdate-sandbox-{0}-{1}" -f $oldVer, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+if (-not $NewVersion) {
+    $propsPath = Join-Path $PSScriptRoot '..\..\Directory.Build.props'
+    [xml]$props = Get-Content -LiteralPath $propsPath -Raw
+    $NewVersion = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
+}
+if ($NewVersion -notmatch '^\d+\.\d+\.\d+$') { throw "Versi target tidak valid: $NewVersion" }
+$root = Join-Path $env:TEMP ("heepos-appupdate-sandbox-{0}-{1}-{2}" -f $oldVer, $NewVersion, (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $share = Join-Path $root 'share'
 New-Item -ItemType Directory -Force -Path $share | Out-Null
 foreach ($name in @('UiTestLib.ps1', 'UiAppUpdateTest.ps1', 'RunAppUpdateTest.ps1')) {
@@ -28,7 +35,7 @@ $wsb = @"
     </MappedFolder>
   </MappedFolders>
   <LogonCommand>
-    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunAppUpdateTest.ps1 -Tag appupdate -OldVersion $oldVer</Command>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunAppUpdateTest.ps1 -Tag appupdate -OldVersion $oldVer -NewVersion $NewVersion</Command>
   </LogonCommand>
 </Configuration>
 "@
