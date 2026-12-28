@@ -1,5 +1,13 @@
 # Riwayat Perubahan
 
+## [1.12.0] - 28 Desember 2026
+
+- Kode sumber HeePOS dibuka untuk umum di bawah lisensi MIT, dilengkapi panduan kontribusi, kode etik, kebijakan keamanan, template issue/pull request, dan ringkasan bahasa Inggris di README.
+- Dokumentasi pengembangan internal yang usang dan tangkapan layar lama dibersihkan; panduan pengguna serta seluruh pengujian otomatis dipertahankan.
+- Modul sinkronisasi LAN dan halaman fitur lokal dipecah menjadi berkas yang lebih fokus, cakupan pengujian ditambah, dan tes otorisasi dibuat tidak bergantung pada urutan eksekusi.
+- Pembaruan dependensi: `Microsoft.Data.Sqlite.Core` 10.0.16, `QRCoder` 1.10.0, `Microsoft.NET.Test.Sdk` 18.13.0, `xunit.runner.visualstudio` 4.0.2, serta GitHub Actions `actions/checkout` 7.0.1 dan `actions/setup-dotnet` 6.1.0. `PDFsharp` tetap 6.1.1 (MIT) karena versi 6.5+ beralih ke AGPL-3.0-only.
+- Tidak ada perubahan skema database (tetap skema 22) dan tidak ada perubahan perilaku aplikasi.
+
 ## [1.11.1] - 23 Desember 2026
 
 - Sidebar lebih ringkas: menu utama langsung terlihat, menu lain dikelompokkan dalam tiga grup dropdown (**Inventaris**, **Penjualan**, **Operasional**) dengan perilaku accordion yang otomatis terbuka saat halaman di dalamnya dipilih. Item menu dibuat satu baris, dan wheel-scroll kini bekerja di seluruh area sidebar (termasuk saat kursor berada di atas header/footer/grup).
