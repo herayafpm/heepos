@@ -223,6 +223,8 @@ Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; 
 - Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
 - Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall. Sertifikat dapat dirotasi dari halaman Sinkronisasi; setelah rotasi, tekan **Hapus Pin Sertifikat Host** di setiap terminal agar fingerprint baru dipelajari ulang. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
 
+QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0.
+
 Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 
 Sebelum dipakai produksi: uji instalasi di PC toko, uji printer dan scanner, uji QRIS nominal kecil, uji backup/restore, dan uji impor dengan data nyata.
