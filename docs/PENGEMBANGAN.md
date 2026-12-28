@@ -182,14 +182,16 @@ pwsh -File tools/SupportTool.ps1 -Command issue -KeyDir tools/SupportKey -Reques
 - Keluar sesi operator dan kunci otomatis karena idle dicatat di audit; kegagalan audit tidak membiarkan sesi tetap terbuka.
 - Migrasi skema otomatis dengan backup pra-migrasi; skema yang lebih baru dari aplikasi ditolak.
 
-## Dokumen rilis dan fitur
+## Dokumen terkait
 
-- [RELEASE-1.6.0.md](RELEASE-1.6.0.md), [RELEASE-1.5.4.md](RELEASE-1.5.4.md), [RELEASE-1.5.3.md](RELEASE-1.5.3.md), [RELEASE-1.5.2.md](RELEASE-1.5.2.md), [RELEASE-1.5.1.md](RELEASE-1.5.1.md), [RELEASE-1.5.0.md](RELEASE-1.5.0.md), [RELEASE-1.4.0.md](RELEASE-1.4.0.md), [RELEASE-1.2.8.md](RELEASE-1.2.8.md), [CHANGELOG](../CHANGELOG.md)
-- [Fitur perdagangan](TRADING-FEATURES.md), [akun, label, harga](RETAIL-FEATURES.md), [fitur bisnis](BUSINESS-FEATURES.md), [operasional](OPERATIONS-FEATURES.md)
+- [CHANGELOG](../CHANGELOG.md)
+- [CODE-SIGNING.md](CODE-SIGNING.md)
+- [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md)
+- [Panduan pengguna](panduan/README.md)
 
 ## Status
 
-Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), laporan konsolidasi otomatis lintas database outlet, cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat CA untuk LAN. Checklist P0 ada di [P0-KESIAPAN-PRODUKSI.md](P0-KESIAPAN-PRODUKSI.md), [P0-UJI-PERANGKAT-LAN-RESTORE.md](P0-UJI-PERANGKAT-LAN-RESTORE.md), dan [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md).
+Belum dikerjakan: sertifikat code signing produksi (pipeline `-RequireSigned` sudah siap; lihat [CODE-SIGNING.md](CODE-SIGNING.md)), laporan konsolidasi otomatis lintas database outlet, cloud/multi-outlet pusat, payment gateway otomatis, dan TLS bersertifikat CA untuk LAN. Runbook migrasi dan rollback ada di [MIGRASI-ROLLBACK.md](MIGRASI-ROLLBACK.md).
 
 Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; stok host otoritatif), transfer stok, katalog host→terminal, member, voucher, gift card, pembelian/PO (termasuk penerimaan stok idempoten), serta faktur, pembayaran, retur, dan refund pemasok. Host multi-outlet 1.11.0 melayani database SQLCipher terpisah per outlet (`outlets/<KODE>/pos.db`). Konflik perubahan master dicatat di `sync_conflicts` dan dapat diselesaikan manual dari halaman Sinkronisasi. Uji lapangan multi-PC dengan firewall dan perangkat nyata tetap diperlukan.
 

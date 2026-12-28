@@ -81,7 +81,7 @@ pwsh tests/RunUnitTests.ps1 -Configuration Release
 
 Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).
 
-Kesiapan produksi: [checklist P0](docs/P0-KESIAPAN-PRODUKSI.md) · [uji perangkat/LAN/restore](docs/P0-UJI-PERANGKAT-LAN-RESTORE.md) · [code signing](docs/CODE-SIGNING.md) · [migrasi & rollback](docs/MIGRASI-ROLLBACK.md).
+Panduan lain: [code signing](docs/CODE-SIGNING.md) · [migrasi & rollback](docs/MIGRASI-ROLLBACK.md) · [panduan pengguna](docs/panduan/README.md).
 
 ## Kontribusi dan keamanan
 

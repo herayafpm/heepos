@@ -3,7 +3,7 @@ name: Build and smoke tests
 on:
   push:
     branches: [main, 'codex/**']
-    paths-ignore: ['plan.md', 'README.md', 'docs/**']
+    paths-ignore: ['README.md', 'docs/**']
   pull_request:
     branches: [main]
   workflow_dispatch:

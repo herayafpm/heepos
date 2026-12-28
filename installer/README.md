@@ -122,9 +122,9 @@ manifest serta verifikasi rilis. CI menjalankan build ini di job `package` denga
 - `backup.key` membuka database utama SQLCipher dan backup terenkripsi. Cadangkan file itu terpisah dari folder data; tanpa kunci, data tidak dapat dipulihkan.
 - Installer per pengguna tidak meminta hak administrator. Jika ingin memasang untuk semua pengguna, perlu penyesuaian kebijakan instalasi dan hak akses.
 
-Rilis 1.11.1 masih memerlukan pengujian perangkat (laci kas, USB, timbangan) dan VM bersih; acuan checklist terakhir (1.6.0):
-[checklist rilis](../docs/RELEASE-CHECKLIST-1.6.0.md). Signature manifest memverifikasi
-penerbit update; ini terpisah dari Authenticode Windows.
+Rilis 1.11.1 masih memerlukan pengujian perangkat (laci kas, USB, timbangan) dan VM bersih.
+Runner uji installer tersedia di [`tests/InstallerTest.ps1`](../tests/InstallerTest.ps1).
+Signature manifest memverifikasi penerbit update; ini terpisah dari Authenticode Windows.
 
 Build normal memakai `installer/build-stage/<id>` yang baru untuk aplikasi/helper;
 file sisa publish lama tidak ikut paket. `installer/output/build-info.json` menunjuk
