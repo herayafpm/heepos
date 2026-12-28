@@ -1,8 +1,8 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.14.0] - 28 Desember 2026
 
-- **Ekspor laporan otomatis:** `ScheduledReportExportService` + `ReportExportScheduler` mengekspor workbook Excel laporan penjualan terjadwal (interval 15-10080 menit, periode 1-365 hari berakhir kemarin, folder lokal/USB/network, file `Laporan-YYYYMMDD-YYYYMMDD.xlsx`, atomik) lewat **Pengaturan -> Backup**, lengkap dengan status, audit, ekspor manual, dan pengujian.
+- **Ekspor laporan otomatis:** `ScheduledReportExportService` + `ReportExportScheduler` mengekspor laporan penjualan terjadwal (interval 15-10080 menit, periode 1-365 hari berakhir kemarin, folder lokal/USB/network) ke workbook Excel dan opsional PDF ringkasan A4, dengan retensi otomatis file `Laporan-YYYYMMDD-YYYYMMDD.xlsx/.pdf` (0 = simpan semua), status, audit, ekspor manual, dan pengujian. UI di **Pengaturan -> Backup**.
 - **QA update dalam aplikasi:** `tests/ui/Start-AppUpdateSandbox.ps1` + `UiAppUpdateTest.ps1` memverifikasi update 1.12.0 -> 1.13.0 dari GitHub Releases di Windows Sandbox (32 pemeriksaan lulus: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh).
 - **CI QA installer:** `installer-qa.yml` kini berjalan di runner GitHub-hosted `windows-2025` sekali pakai dengan `tests/ui/RunInstallerQaHost.ps1` yang membuat dan menghapus user lokal standar sementara; dipicu otomatis pada tag `v*` dan manual.
 - **Dokumentasi:** daftar periksa uji fisik/lapangan [UJI-LAPANGAN.md](docs/UJI-LAPANGAN.md), checklist penyiapan sertifikat code signing produksi, dan catatan batasan secret scanning GitHub.

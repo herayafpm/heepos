@@ -180,7 +180,8 @@ internal static partial class Program
             ScheduledReportExportService.EnabledSetting, ScheduledReportExportService.FolderSetting,
             ScheduledReportExportService.IntervalSetting, ScheduledReportExportService.DaysSetting,
             ScheduledReportExportService.LastUtcSetting, ScheduledReportExportService.LastFolderSetting,
-            ScheduledReportExportService.LastFileSetting };
+            ScheduledReportExportService.LastFileSetting, ScheduledReportExportService.PdfSetting,
+            ScheduledReportExportService.KeepDaysSetting };
         var oldReportValues = reportKeys.ToDictionary(k => k, k => settings.Get(k, ""));
         try
         {
@@ -191,18 +192,21 @@ internal static partial class Program
                 (ScheduledReportExportService.FolderSetting, reportFolder),
                 (ScheduledReportExportService.IntervalSetting, 1440),
                 (ScheduledReportExportService.DaysSetting, 1),
+                (ScheduledReportExportService.PdfSetting, true),
+                (ScheduledReportExportService.KeepDaysSetting, 30),
                 (ScheduledReportExportService.LastUtcSetting, ""),
                 (ScheduledReportExportService.LastFolderSetting, ""),
                 (ScheduledReportExportService.LastFileSetting, "")
             ], "uji ekspor laporan");
             var reportResult = new ScheduledReportExportService(settings).ExportNow();
-            var reportOk = reportResult.Success && File.Exists(reportResult.FilePath);
+            var reportPdf = Path.ChangeExtension(reportResult.FilePath, ".pdf");
+            var reportOk = reportResult.Success && File.Exists(reportResult.FilePath) && File.Exists(reportPdf);
             if (reportOk)
             {
                 using var reportBook = new ClosedXML.Excel.XLWorkbook(reportResult.FilePath);
                 reportOk = reportBook.Worksheets.Contains("Ringkasan") && reportBook.Worksheets.Contains("Harian");
             }
-            Check("Ekspor laporan terjadwal membuat workbook Excel", reportOk, reportResult.Message);
+            Check("Ekspor laporan terjadwal membuat workbook Excel dan PDF", reportOk, reportResult.Message);
         }
         finally
         {

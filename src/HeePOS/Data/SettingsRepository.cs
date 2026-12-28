@@ -21,6 +21,7 @@ public sealed class SettingsRepository
         "payment.transfer", "transfer.accounts", "cash.rounding_step", "display.customer",
         "security.idle_lock_minutes", "backup.destinations", "backup.auto_copy",
         "report.export_enabled", "report.export_folder", "report.export_interval_minutes", "report.export_days",
+        "report.export_pdf", "report.export_keep_days",
         "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync",
         "sync.tls", "sync.outlet_code", "dashboard.enabled", "dashboard.port", "dashboard.tls"
     };

@@ -1,6 +1,6 @@
 # Code signing produksi HeePOS
 
-Status: **pipeline siap, sertifikat produksi belum tersedia**. Rilis 1.13.0 dan
+Status: **pipeline siap, sertifikat produksi belum tersedia**. Rilis 1.14.0 dan
 sebelumnya masih `Authenticode: NotSigned`. Dokumen ini menjelaskan cara
 menghasilkan paket produksi yang ditandatangani dan cara memverifikasinya.
 

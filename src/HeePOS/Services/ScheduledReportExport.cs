@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows.Threading;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
+using HeePOS.Models;
 
 namespace HeePOS.Services;
 
@@ -25,6 +26,17 @@ public static class ReportExportSchedule
     public const int MinDays = 1;
     public const int MaxDays = 365;
     public const int DefaultDays = 1;
+    public const int MinKeepDays = 0;
+    public const int MaxKeepDays = 3650;
+    public const int DefaultKeepDays = 30;
+
+    public static int ParseKeepDays(string text)
+    {
+        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var keepDays) ||
+            keepDays is < MinKeepDays or > MaxKeepDays)
+            throw new InvalidOperationException("Retensi ekspor laporan harus 0 (semua) sampai 3650 hari.");
+        return keepDays;
+    }
 
     public static int ParseInterval(string text)
     {
@@ -77,6 +89,8 @@ public sealed class ScheduledReportExportService
     public const string LastUtcSetting = "report.export_last_utc";
     public const string LastFolderSetting = "report.export_last_folder";
     public const string LastFileSetting = "report.export_last_file";
+    public const string PdfSetting = "report.export_pdf";
+    public const string KeepDaysSetting = "report.export_keep_days";
     private static readonly object Gate = new();
     private readonly SettingsRepository _settings;
     private readonly TimeProvider _clock;
@@ -135,6 +149,8 @@ public sealed class ScheduledReportExportService
         var folder = Read(FolderSetting).Trim();
         if (folder.Length == 0) throw new InvalidOperationException("Folder ekspor laporan belum diatur.");
         var days = ReportExportSchedule.ParseDays(Read(DaysSetting, "1"));
+        var keepDays = ReportExportSchedule.ParseKeepDays(Read(KeepDaysSetting, "30"));
+        var includePdf = !bool.TryParse(Read(PdfSetting, "true"), out var pdfSetting) || pdfSetting;
         Directory.CreateDirectory(folder);
         var nowUtc = _clock.GetUtcNow();
         var localToday = TimeZoneInfo.ConvertTime(nowUtc, _clock.LocalTimeZone).Date;
@@ -147,6 +163,11 @@ public sealed class ScheduledReportExportService
         var path = Path.Combine(folder, fileName);
         ReportExcelExporter.Export(path, storeName, from, to, snapshot.Summary, snapshot.Daily,
             snapshot.TopProducts, snapshot.Payments);
+        var pdfPath = Path.ChangeExtension(path, ".pdf");
+        if (includePdf)
+            PdfExportService.SaveText("LAPORAN PENJUALAN", BuildReportText(storeName, from, to, snapshot), pdfPath);
+        var pruned = PruneOldReports(folder, keepDays, nowUtc, [path, pdfPath]);
+        var files = includePdf ? path + "\n" + pdfPath : path;
         try
         {
             _settings.SetMany([
@@ -159,12 +180,76 @@ public sealed class ScheduledReportExportService
         {
             AppLog.Warning("report", "File laporan tersimpan tetapi status jadwal gagal disimpan: " + ex.Message);
         }
-        Audit("report.export.success", path);
+        Audit("report.export.success", path + (includePdf ? " (+PDF)" : "") +
+            (pruned > 0 ? $" (retensi: {pruned} file lama dihapus)" : ""));
         return new ReportExportResult
         {
-            Performed = true, Success = true, Message = $"Laporan diekspor: {path}",
+            Performed = true, Success = true,
+            Message = $"Laporan diekspor: {files}" +
+                      (pruned > 0 ? $"\n{pruned:N0} file laporan lama dihapus sesuai retensi {keepDays:N0} hari." : ""),
             FilePath = path, PeriodFrom = from, PeriodTo = to
         };
+    }
+
+    private static string BuildReportText(string storeName, DateTime from, DateTime to, ReportSnapshot snapshot)
+    {
+        var summary = snapshot.Summary;
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine(storeName);
+        builder.AppendLine($"Periode: {from:dd/MM/yyyy} - {to:dd/MM/yyyy}");
+        builder.AppendLine($"Dibuat: {DateTime.Now:dd/MM/yyyy HH:mm}");
+        builder.AppendLine();
+        builder.AppendLine($"Transaksi          : {summary.Transactions:N0}");
+        builder.AppendLine($"Penjualan kotor    : {Money.Format(summary.GrossSales)}");
+        builder.AppendLine($"Diskon             : {Money.Format(summary.Discounts)}");
+        builder.AppendLine($"Pajak              : {Money.Format(summary.Tax)}");
+        builder.AppendLine($"Penjualan bersih   : {Money.Format(summary.NetSales)}");
+        builder.AppendLine($"Laba kotor         : {Money.Format(summary.Profit)}");
+        builder.AppendLine($"Retur              : {summary.Returns:N0} transaksi, {Money.Format(summary.Refunds)}");
+        builder.AppendLine();
+        builder.AppendLine("RINCIAN HARIAN");
+        foreach (var day in snapshot.Daily)
+            builder.AppendLine($"{day.Date:dd/MM/yyyy}  {day.Transactions,4} trx  {Money.Format(day.Total)}  laba {Money.Format(day.Profit)}");
+        if (!snapshot.Daily.Any()) builder.AppendLine("(belum ada transaksi)");
+        if (snapshot.Payments.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine("METODE PEMBAYARAN");
+            foreach (var payment in snapshot.Payments)
+                builder.AppendLine($"{payment.Method,-14} {payment.Transactions,4} trx  {Money.Format(payment.Total)}");
+        }
+        if (snapshot.TopProducts.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine("PRODUK TERLARIS");
+            var number = 1;
+            foreach (var product in snapshot.TopProducts)
+                builder.AppendLine($"{number++,2}. {product.Name}  {product.Qty:N0} x  {Money.Format(product.Revenue)}");
+        }
+        return builder.ToString();
+    }
+
+    private static int PruneOldReports(string folder, int keepDays, DateTimeOffset nowUtc, string[] keepPaths)
+    {
+        if (keepDays <= 0) return 0;
+        var cutoff = nowUtc.UtcDateTime.AddDays(-keepDays);
+        var keep = new HashSet<string>(keepPaths.Select(p => Path.GetFullPath(p)), StringComparer.OrdinalIgnoreCase);
+        var deleted = 0;
+        try
+        {
+            foreach (var file in Directory.GetFiles(folder, "Laporan-*"))
+            {
+                var name = Path.GetFileName(file);
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^Laporan-\d{8}-\d{8}\.(xlsx|pdf)$",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                if (keep.Contains(Path.GetFullPath(file))) continue;
+                if (File.GetLastWriteTimeUtc(file) >= cutoff) continue;
+                try { File.Delete(file); deleted++; }
+                catch (Exception ex) { AppLog.Warning("report", "Retensi laporan gagal menghapus " + file + ": " + ex.Message); }
+            }
+        }
+        catch (Exception ex) { AppLog.Warning("report", "Retensi laporan gagal: " + ex.Message); }
+        return deleted;
     }
 
     public static string StatusText(SettingsRepository settings)
@@ -173,8 +258,11 @@ public sealed class ScheduledReportExportService
         var folder = settings.Get(FolderSetting, "").Trim();
         var intervalText = settings.Get(IntervalSetting, "1440");
         var daysText = settings.Get(DaysSetting, "1");
+        var keepText = settings.Get(KeepDaysSetting, "30");
+        var pdf = !bool.TryParse(settings.Get(PdfSetting, "true"), out var pdfSetting) || pdfSetting;
         var interval = int.TryParse(intervalText, out var parsedInterval) ? parsedInterval : ReportExportSchedule.DefaultIntervalMinutes;
         var days = int.TryParse(daysText, out var parsedDays) ? parsedDays : ReportExportSchedule.DefaultDays;
+        var keepDays = int.TryParse(keepText, out var parsedKeep) ? parsedKeep : ReportExportSchedule.DefaultKeepDays;
         var lines = new List<string>();
         if (!enabled)
         {
@@ -187,7 +275,8 @@ public sealed class ScheduledReportExportService
         else
         {
             lines.Add($"Ekspor otomatis aktif setiap {interval:N0} menit untuk {days:N0} hari terakhir " +
-                      $"(berakhir kemarin) ke {folder}.");
+                      $"(berakhir kemarin) ke {folder}; PDF: {(pdf ? "ya" : "tidak")}; " +
+                      $"retensi {(keepDays <= 0 ? "semua file" : keepDays.ToString("N0") + " hari")}.");
         }
         var stamp = settings.Get(LastUtcSetting, "");
         if (!string.IsNullOrWhiteSpace(stamp) &&

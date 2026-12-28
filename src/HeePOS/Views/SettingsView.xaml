@@ -401,6 +401,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="180" />
                                         <ColumnDefinition Width="180" />
+                                        <ColumnDefinition Width="180" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="Interval ekspor (menit)" Style="{StaticResource FieldLabelText}" />
@@ -414,7 +415,15 @@
                                                  infra:Placeholder.Text="1" />
                                         <TextBlock Text="1-365 hari, berakhir kemarin." Style="{StaticResource MutedText}" />
                                     </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="18,0,0,0">
+                                        <TextBlock Text="Retensi laporan (hari)" Style="{StaticResource FieldLabelText}" />
+                                        <TextBox Text="{Binding ReportExportKeepDays, UpdateSourceTrigger=PropertyChanged}"
+                                                 infra:Placeholder.Text="30" />
+                                        <TextBlock Text="0 = simpan semua." Style="{StaticResource MutedText}" />
+                                    </StackPanel>
                                 </Grid>
+                                <CheckBox Content="Sertakan PDF ringkasan di samping Excel"
+                                          IsChecked="{Binding ReportExportPdf}" Margin="0,10,0,0" />
                                 <WrapPanel Margin="0,12,0,0">
                                     <Button Content="Simpan Pengaturan Ekspor" Command="{Binding SaveReportExportSettingsCommand}" Margin="0,0,8,8" />
                                     <Button Content="Ekspor Laporan Sekarang" Command="{Binding ReportExportNowCommand}" Margin="0,0,8,8" />

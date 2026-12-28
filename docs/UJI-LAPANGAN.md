@@ -128,3 +128,4 @@ Bukti: `verification-<versi>.json`, sidik sertifikat, tautan rilis.
 
 - Rilis 1.13.0 tetap **unsigned** (Authenticode `NotSigned`) karena sertifikat CA publik belum tersedia; pipeline `-RequireSigned` sudah diverifikasi dengan sertifikat self-signed sementara yang sudah dihapus.
 - Uji otomatis tidak menggantikan uji perangkat fisik, jaringan toko nyata, atau SmartScreen di PC bersih.
+- Rilis 1.14.0 tetap unsigned (Authenticode `NotSigned`); sertifikat CA produksi belum tersedia.

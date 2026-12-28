@@ -23,7 +23,8 @@ public sealed class ScheduledReportExportTests
         ScheduledReportExportService.EnabledSetting, ScheduledReportExportService.FolderSetting,
         ScheduledReportExportService.IntervalSetting, ScheduledReportExportService.DaysSetting,
         ScheduledReportExportService.LastUtcSetting, ScheduledReportExportService.LastFolderSetting,
-        ScheduledReportExportService.LastFileSetting
+        ScheduledReportExportService.LastFileSetting, ScheduledReportExportService.PdfSetting,
+        ScheduledReportExportService.KeepDaysSetting
     ];
 
     private static Dictionary<string, string> Save(SettingsRepository settings)
@@ -46,11 +47,19 @@ public sealed class ScheduledReportExportTests
         var clock = new FakeClock(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero));
         try
         {
+            var oldReport = Path.Combine(folder, "Laporan-20260101-20260107.xlsx");
+            var oldPdf = Path.Combine(folder, "Laporan-20260101-20260107.pdf");
+            var oldUserFile = Path.Combine(folder, "catatan-penting.txt");
+            foreach (var file in new[] { oldReport, oldPdf, oldUserFile }) File.WriteAllText(file, "lama");
+            foreach (var file in new[] { oldReport, oldPdf, oldUserFile })
+                File.SetLastWriteTimeUtc(file, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc));
             settings.SetMany([
                 (ScheduledReportExportService.EnabledSetting, true),
                 (ScheduledReportExportService.FolderSetting, folder),
                 (ScheduledReportExportService.IntervalSetting, 60),
                 (ScheduledReportExportService.DaysSetting, 1),
+                (ScheduledReportExportService.PdfSetting, true),
+                (ScheduledReportExportService.KeepDaysSetting, 30),
                 (ScheduledReportExportService.LastUtcSetting, ""),
                 (ScheduledReportExportService.LastFolderSetting, ""),
                 (ScheduledReportExportService.LastFileSetting, "")
@@ -64,6 +73,13 @@ public sealed class ScheduledReportExportTests
             Assert.Equal(new DateTime(2026, 12, 27), first.PeriodTo);
             Assert.Equal(Path.Combine(folder, "Laporan-20261227-20261227.xlsx"), first.FilePath);
             Assert.True(File.Exists(first.FilePath));
+            var firstPdf = Path.ChangeExtension(first.FilePath, ".pdf");
+            Assert.True(File.Exists(firstPdf));
+            Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(firstPdf).AsSpan(0, 4)));
+            Assert.Contains("Laporan-20261227-20261227.pdf", first.Message);
+            Assert.False(File.Exists(oldReport));
+            Assert.False(File.Exists(oldPdf));
+            Assert.True(File.Exists(oldUserFile));
             using (var workbook = new XLWorkbook(first.FilePath))
             {
                 Assert.True(workbook.Worksheets.Contains("Ringkasan"));
@@ -113,6 +129,8 @@ public sealed class ScheduledReportExportTests
                 (ScheduledReportExportService.FolderSetting, fileAsFolder),
                 (ScheduledReportExportService.IntervalSetting, 60),
                 (ScheduledReportExportService.DaysSetting, 1),
+                (ScheduledReportExportService.PdfSetting, false),
+                (ScheduledReportExportService.KeepDaysSetting, 30),
                 (ScheduledReportExportService.LastUtcSetting, ""),
                 (ScheduledReportExportService.LastFolderSetting, ""),
                 (ScheduledReportExportService.LastFileSetting, "")
@@ -129,16 +147,21 @@ public sealed class ScheduledReportExportTests
             Assert.Throws<InvalidOperationException>(() => ReportExportSchedule.ParseInterval("10081"));
             Assert.Throws<InvalidOperationException>(() => ReportExportSchedule.ParseDays("0"));
             Assert.Throws<InvalidOperationException>(() => ReportExportSchedule.ParseDays("366"));
+            Assert.Throws<InvalidOperationException>(() => ReportExportSchedule.ParseKeepDays("-1"));
+            Assert.Throws<InvalidOperationException>(() => ReportExportSchedule.ParseKeepDays("3651"));
 
             settings.SetMany([
                 (ScheduledReportExportService.EnabledSetting, false),
                 (ScheduledReportExportService.FolderSetting, temp),
+                (ScheduledReportExportService.PdfSetting, false),
+                (ScheduledReportExportService.KeepDaysSetting, 0),
                 (ScheduledReportExportService.LastUtcSetting, "")
             ], "uji ekspor manual");
             Assert.False(new ScheduledReportExportService(settings, clock).RunIfNeeded().Performed);
             var manual = new ScheduledReportExportService(settings, clock).ExportNow();
             Assert.True(manual.Success, manual.Message);
             Assert.True(File.Exists(manual.FilePath));
+            Assert.False(File.Exists(Path.ChangeExtension(manual.FilePath, ".pdf")));
             Assert.Contains("nonaktif", ScheduledReportExportService.StatusText(settings));
         }
         finally

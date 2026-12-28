@@ -41,16 +41,21 @@ public sealed partial class SettingsViewModel
             throw new InvalidOperationException("Folder tujuan ekspor laporan wajib diisi bila ekspor otomatis diaktifkan.");
         var interval = ReportExportSchedule.ParseInterval(ReportExportIntervalMinutes.Trim());
         var days = ReportExportSchedule.ParseDays(ReportExportDays.Trim());
+        var keepDays = ReportExportSchedule.ParseKeepDays(ReportExportKeepDays.Trim());
         _settings.SetMany([
             (ScheduledReportExportService.EnabledSetting, ReportExportEnabled),
             (ScheduledReportExportService.FolderSetting, folder),
             (ScheduledReportExportService.IntervalSetting, interval),
-            (ScheduledReportExportService.DaysSetting, days)
+            (ScheduledReportExportService.DaysSetting, days),
+            (ScheduledReportExportService.PdfSetting, ReportExportPdf),
+            (ScheduledReportExportService.KeepDaysSetting, keepDays)
         ], "Pengaturan ekspor laporan otomatis diperbarui");
         ReportExportEnabled = _settings.GetBool(ScheduledReportExportService.EnabledSetting, false);
         ReportExportFolder = _settings.Get(ScheduledReportExportService.FolderSetting, "");
         ReportExportIntervalMinutes = interval.ToString();
         ReportExportDays = days.ToString();
+        ReportExportPdf = !bool.TryParse(_settings.Get(ScheduledReportExportService.PdfSetting, "true"), out var savedPdf) || savedPdf;
+        ReportExportKeepDays = keepDays.ToString();
         ReportExportStatus = ScheduledReportExportService.StatusText(_settings);
     }
 
