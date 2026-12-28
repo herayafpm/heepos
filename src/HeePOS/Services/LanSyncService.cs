@@ -327,10 +327,14 @@ public sealed partial class LanSyncService
     {
         var (host, port) = ParseHost(hostAddress, 47777);
         using var cts = new CancellationTokenSource(timeoutMs);
+        using var client = new TcpClient();
+        using var cancelClose = cts.Token.Register(() =>
+        {
+            try { client.Close(); } catch { }
+        });
         SslStream? ssl = null;
         try
         {
-            using var client = new TcpClient();
             client.ConnectAsync(host, port, cts.Token).AsTask().GetAwaiter().GetResult();
             using var raw = client.GetStream();
             Stream stream = raw;
@@ -355,13 +359,21 @@ public sealed partial class LanSyncService
                 stream = ssl;
             }
             var key = LanCrypto.DeriveKey(pairCode);
+            if (string.IsNullOrWhiteSpace(request.IssuedAtUtc))
+                request.IssuedAtUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             var json = JsonSerializer.Serialize(request);
             LanCrypto.SendAsync(stream, json, key, cts.Token).GetAwaiter().GetResult();
             var reply = LanCrypto.ReceiveAsync(stream, key, cts.Token).GetAwaiter().GetResult();
-            return JsonSerializer.Deserialize<LanResponse>(reply, JsonOptions)
-                   ?? throw new InvalidOperationException("Balasan host kosong.");
+            var response = JsonSerializer.Deserialize<LanResponse>(reply, JsonOptions)
+                           ?? throw new InvalidOperationException("Balasan host kosong.");
+            if (!string.Equals(response.RequestId, request.RequestId, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Balasan host tidak cocok dengan permintaan (kemungkinan replay). Perbarui host dan terminal ke versi yang sama.");
+            return response;
         }
         catch (OperationCanceledException) { throw new InvalidOperationException("Host LAN tidak merespons (timeout). Periksa alamat, port, firewall, dan host aktif."); }
+        catch (SocketException) when (cts.IsCancellationRequested) { throw new InvalidOperationException("Host LAN tidak merespons (timeout). Periksa alamat, port, firewall, dan host aktif."); }
+        catch (IOException) when (cts.IsCancellationRequested) { throw new InvalidOperationException("Host LAN tidak merespons (timeout). Periksa alamat, port, firewall, dan host aktif."); }
+        catch (ObjectDisposedException) when (cts.IsCancellationRequested) { throw new InvalidOperationException("Host LAN tidak merespons (timeout). Periksa alamat, port, firewall, dan host aktif."); }
         catch (SocketException ex) { throw new InvalidOperationException("Tidak dapat terhubung ke host LAN: " + ex.Message); }
         catch (AuthenticationException ex) { throw new InvalidOperationException("TLS LAN gagal: " + ex.Message + ". Periksa pengaturan TLS host/terminal dan fingerprint sertifikat host."); }
         catch (InvalidDataException ex) { throw new InvalidOperationException(ex.Message); }

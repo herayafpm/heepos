@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Security;
@@ -167,7 +168,11 @@ public sealed class LanHostServer : IDisposable
                 }
                 finally
                 {
-                    if (ssl is not null) await ssl.DisposeAsync();
+                    if (ssl is not null)
+                    {
+                        try { ssl.Dispose(); }
+                        catch (Exception ex) { AppLog.Warning("lan", "Gagal menutup koneksi TLS LAN: " + ex.Message); }
+                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -185,7 +190,12 @@ public sealed class LanHostServer : IDisposable
 
     private LanResponse Process(LanRequest request, string remoteKey)
     {
-        var response = new LanResponse { HostDeviceId = _hostDeviceId, HostName = _hostName };
+        var response = new LanResponse
+        {
+            RequestId = request.RequestId ?? "",
+            HostDeviceId = _hostDeviceId,
+            HostName = _hostName
+        };
         IDisposable? outletScope = null;
         try
         {
@@ -205,17 +215,24 @@ public sealed class LanHostServer : IDisposable
                 response.Error = "Identitas perangkat terminal kosong.";
                 return response;
             }
+            if (!string.IsNullOrWhiteSpace(request.IssuedAtUtc))
+            {
+                if (!DateTimeOffset.TryParse(request.IssuedAtUtc, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issuedAt))
+                {
+                    response.Error = "Waktu permintaan LAN tidak valid.";
+                    return response;
+                }
+                var age = DateTimeOffset.UtcNow - issuedAt;
+                if (age > TimeSpan.FromMinutes(5) || age < TimeSpan.FromMinutes(-1))
+                {
+                    response.Error = "Permintaan LAN kedaluwarsa. Periksa jam komputer lalu coba lagi.";
+                    return response;
+                }
+            }
             var outletDatabasePath = OutletDatabaseService.ResolveDatabasePath(request.OutletCode);
             if (outletDatabasePath is not null) outletScope = Db.UseOutletDatabase(outletDatabasePath);
             var requestId = (request.RequestId ?? "").Trim();
-            var replayKey = $"{request.DeviceId.Trim().ToLowerInvariant()}|" +
-                            $"{(request.OutletCode ?? "").Trim().ToUpperInvariant()}|{requestId}|" +
-                            RequestFingerprint(request);
-            if (requestId.Length > 0 && _replayCache.TryGet(replayKey, out var cached) && cached is not null)
-            {
-                AppLog.Info("lan", $"Permintaan LAN duplikat {requestId} dari {remoteKey} dikembalikan dari cache.");
-                return cached;
-            }
             var authKey = $"{remoteKey}|{request.DeviceId.Trim()}";
             if (_authLimiter.IsBlocked(authKey, out var retryAfter))
             {
@@ -232,6 +249,14 @@ public sealed class LanHostServer : IDisposable
                 return response;
             }
             _authLimiter.Reset(authKey);
+            var replayKey = $"{request.DeviceId.Trim().ToLowerInvariant()}|" +
+                            $"{(request.OutletCode ?? "").Trim().ToUpperInvariant()}|{requestId}|" +
+                            RequestFingerprint(request);
+            if (requestId.Length > 0 && _replayCache.TryGet(replayKey, out var cached) && cached is not null)
+            {
+                AppLog.Info("lan", $"Permintaan LAN duplikat {requestId} dari {remoteKey} dikembalikan dari cache.");
+                return cached;
+            }
 
             var errors = new List<string>();
             var acceptedSales = new List<string>();
@@ -554,8 +579,10 @@ public sealed class LanHostServer : IDisposable
         // lama (yang memperbarui Token) tetap dikenali sebagai permintaan yang sama.
         var token = request.Token;
         var id = request.RequestId;
+        var issued = request.IssuedAtUtc;
         request.Token = "";
         request.RequestId = "";
+        request.IssuedAtUtc = "";
         try
         {
             var json = JsonSerializer.Serialize(request);
@@ -565,6 +592,7 @@ public sealed class LanHostServer : IDisposable
         {
             request.Token = token;
             request.RequestId = id;
+            request.IssuedAtUtc = issued;
         }
     }
 

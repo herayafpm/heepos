@@ -46,6 +46,11 @@ public static class UiNative {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessageString(IntPtr hWnd, uint msg, IntPtr w, string l);
+    public static bool SetControlText(IntPtr h, string text) {
+        return SendMessageString(h, 0x000C, IntPtr.Zero, text ?? "") != IntPtr.Zero;
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, StringBuilder lParam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int X, int Y);

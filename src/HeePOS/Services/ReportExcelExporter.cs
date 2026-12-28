@@ -42,7 +42,7 @@ public static class ReportExcelExporter
         summarySheet.Cell(1, 1).Value = "LAPORAN PENJUALAN";
         summarySheet.Range(1, 1, 1, 4).Merge();
         StyleTitle(summarySheet.Cell(1, 1));
-        summarySheet.Cell(2, 1).Value = string.IsNullOrWhiteSpace(storeName) ? "HeePOS" : storeName;
+        summarySheet.Cell(2, 1).Value = SpreadsheetText.Safe(string.IsNullOrWhiteSpace(storeName) ? "HeePOS" : storeName);
         summarySheet.Range(2, 1, 2, 4).Merge();
         summarySheet.Cell(2, 1).Style.Font.Bold = true;
         summarySheet.Cell(3, 1).Value = $"Periode: {from:dd/MM/yyyy} — {to:dd/MM/yyyy}";
@@ -105,7 +105,7 @@ public static class ReportExcelExporter
         {
             cancellationToken.ThrowIfCancellationRequested();
             topSheet.Cell(row, 1).Value = number++;
-            topSheet.Cell(row, 2).Value = product.Name;
+            topSheet.Cell(row, 2).Value = SpreadsheetText.Safe(product.Name);
             topSheet.Cell(row, 3).Value = product.Qty;
             topSheet.Cell(row, 4).Value = product.Revenue;
             topSheet.Cell(row, 4).Style.NumberFormat.Format = "#,##0";
@@ -120,7 +120,7 @@ public static class ReportExcelExporter
         foreach (var payment in payments)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            paymentSheet.Cell(row, 1).Value = payment.Method;
+            paymentSheet.Cell(row, 1).Value = SpreadsheetText.Safe(payment.Method);
             paymentSheet.Cell(row, 2).Value = payment.Transactions;
             paymentSheet.Cell(row, 3).Value = payment.Total;
             paymentSheet.Cell(row, 3).Style.NumberFormat.Format = "#,##0";

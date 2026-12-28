@@ -28,6 +28,13 @@ public sealed partial class SettingsViewModel
         Status = "Folder pembaruan disimpan.";
     }
 
+    private void SaveUpdateSettings()
+    {
+        if (!_dialogs.RequireOwner()) return;
+        PersistUpdateSettings();
+        Status = "Pengaturan pembaruan disimpan.";
+    }
+
     private void PersistUpdateSettings()
     {
         var source = UpdateSource.Trim();

@@ -6,6 +6,7 @@ public sealed class LanRequest
 {
     public string Type { get; set; } = "";
     public string RequestId { get; set; } = Guid.NewGuid().ToString("N");
+    public string IssuedAtUtc { get; set; } = "";
     public string DeviceId { get; set; } = "";
     public string DeviceName { get; set; } = "";
     public string OutletCode { get; set; } = "";
@@ -27,6 +28,7 @@ public sealed class LanRequest
 
 public sealed class LanResponse
 {
+    public string RequestId { get; set; } = "";
     public bool Ok { get; set; }
     public string Error { get; set; } = "";
     public string Token { get; set; } = "";

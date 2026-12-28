@@ -216,29 +216,33 @@ internal static partial class Program
         var originalAutoCheck = settings.UpdateAutoCheck;
         var originalUseGitHub = settings.UpdateUseGitHub;
         var originalRepository = settings.UpdateGitHubRepository;
+        var pinWasEnabled = settings.PinEnabled;
         try
         {
+            // Test sebelumnya meninggalkan PIN aktif; uji simpan tanpa jendela PIN.
+            if (pinWasEnabled) settings.Set("pin.enabled", false);
             var auth = new AuthService(settings);
             var dialogs = new DialogService(auth, new ReceiptService(settings), settings);
             var viewModel = new SettingsViewModel(settings, auth, new BackupService(settings), dialogs);
 
             viewModel.UpdateAutoCheck = !originalAutoCheck;
-            Check("Perubahan pemeriksaan pembaruan langsung tersimpan",
-                settings.UpdateAutoCheck == !originalAutoCheck);
-
             viewModel.UpdateUseGitHub = !originalUseGitHub;
-            Check("Perubahan sumber GitHub pembaruan langsung tersimpan",
-                settings.UpdateUseGitHub == !originalUseGitHub);
-
             viewModel.UpdateGitHubRepository = "contoh/repo";
-            Check("Perubahan repositori GitHub pembaruan langsung tersimpan",
-                settings.UpdateGitHubRepository == "contoh/repo");
-
-            viewModel.UpdateUseGitHub = false;
             var source = Path.Combine(Path.GetTempPath(), "heepos-update-setting-" + Guid.NewGuid().ToString("N"));
             viewModel.UpdateSource = source;
-            Check("Perubahan folder pembaruan langsung tersimpan",
-                settings.UpdateSourceFolder == source.Trim() && !settings.UpdateUseGitHub);
+            Check("Perubahan pengaturan pembaruan belum tersimpan otomatis",
+                settings.UpdateAutoCheck == originalAutoCheck &&
+                settings.UpdateUseGitHub == originalUseGitHub &&
+                settings.UpdateGitHubRepository == originalRepository &&
+                settings.UpdateSourceFolder == originalSource);
+
+            viewModel.UpdateUseGitHub = false;
+            viewModel.SaveUpdateSettingsCommand.Execute(null);
+            Check("Pengaturan pembaruan tersimpan lewat aksi Simpan",
+                settings.UpdateAutoCheck == !originalAutoCheck &&
+                settings.UpdateUseGitHub == false &&
+                settings.UpdateGitHubRepository == "contoh/repo" &&
+                settings.UpdateSourceFolder == source.Trim());
         }
         finally
         {
@@ -246,6 +250,7 @@ internal static partial class Program
             settings.UpdateAutoCheck = originalAutoCheck;
             settings.UpdateGitHubRepository = originalRepository;
             settings.UpdateUseGitHub = originalUseGitHub;
+            if (pinWasEnabled) settings.Set("pin.enabled", true);
         }
     }
 

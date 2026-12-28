@@ -41,19 +41,19 @@ public static class LanCrypto
         nonce.CopyTo(frame, 4);
         cipher.CopyTo(frame, 4 + NonceSize);
         tag.CopyTo(frame, 4 + NonceSize + cipher.Length);
-        await stream.WriteAsync(frame, cancellation);
-        await stream.FlushAsync(cancellation);
+        await stream.WriteAsync(frame, cancellation).ConfigureAwait(false);
+        await stream.FlushAsync(cancellation).ConfigureAwait(false);
     }
 
     public static async Task<string> ReceiveAsync(Stream stream, byte[] key, CancellationToken cancellation = default)
     {
         var header = new byte[4];
-        await ReadExactAsync(stream, header, cancellation);
+        await ReadExactAsync(stream, header, cancellation).ConfigureAwait(false);
         var length = BinaryPrimitives.ReadInt32BigEndian(header);
         if (length < NonceSize + TagSize || length > MaxFrame)
             throw new InvalidDataException("Ukuran frame LAN tidak valid.");
         var body = new byte[length];
-        await ReadExactAsync(stream, body, cancellation);
+        await ReadExactAsync(stream, body, cancellation).ConfigureAwait(false);
         var nonce = body.AsSpan(0, NonceSize);
         var cipherLength = length - NonceSize - TagSize;
         var cipher = body.AsSpan(NonceSize, cipherLength);
@@ -76,7 +76,7 @@ public static class LanCrypto
         var offset = 0;
         while (offset < buffer.Length)
         {
-            var read = await stream.ReadAsync(buffer.AsMemory(offset), cancellation);
+            var read = await stream.ReadAsync(buffer.AsMemory(offset), cancellation).ConfigureAwait(false);
             if (read == 0) throw new EndOfStreamException("Koneksi LAN ditutup.");
             offset += read;
         }

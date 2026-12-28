@@ -378,7 +378,7 @@ public sealed class LocalDataExchangeService
                     var cell = sales.Cell(row, col + 1);
                     if (r.IsDBNull(col)) cell.Value = "";
                     else if (r.GetFieldType(col) == typeof(long)) cell.Value = r.GetInt64(col);
-                    else cell.Value = r.GetValue(col)?.ToString() ?? "";
+                    else cell.Value = SpreadsheetText.Safe(r.GetValue(col)?.ToString());
                 }
                 row++;
             }
@@ -399,11 +399,11 @@ public sealed class LocalDataExchangeService
             var row = 2;
             while (r.Read())
             {
-                items.Cell(row, 1).Value = r.GetString(0);
-                items.Cell(row, 2).Value = r.GetString(1);
-                items.Cell(row, 3).Value = r.GetString(2);
+                items.Cell(row, 1).Value = SpreadsheetText.Safe(r.GetString(0));
+                items.Cell(row, 2).Value = SpreadsheetText.Safe(r.GetString(1));
+                items.Cell(row, 3).Value = SpreadsheetText.Safe(r.GetString(2));
                 items.Cell(row, 4).Value = r.GetInt64(3);
-                items.Cell(row, 5).Value = r.GetString(4);
+                items.Cell(row, 5).Value = SpreadsheetText.Safe(r.GetString(4));
                 items.Cell(row, 6).Value = r.GetInt64(5);
                 items.Cell(row, 7).Value = r.GetInt64(6);
                 items.Cell(row, 8).Value = r.GetInt64(7);
@@ -427,11 +427,11 @@ public sealed class LocalDataExchangeService
             var row = 2;
             while (r.Read())
             {
-                payments.Cell(row, 1).Value = r.GetString(0);
-                payments.Cell(row, 2).Value = r.GetString(1);
-                payments.Cell(row, 3).Value = r.GetString(2);
+                payments.Cell(row, 1).Value = SpreadsheetText.Safe(r.GetString(0));
+                payments.Cell(row, 2).Value = SpreadsheetText.Safe(r.GetString(1));
+                payments.Cell(row, 3).Value = SpreadsheetText.Safe(r.GetString(2));
                 payments.Cell(row, 4).Value = r.GetInt64(3);
-                payments.Cell(row, 5).Value = r.GetString(4);
+                payments.Cell(row, 5).Value = SpreadsheetText.Safe(r.GetString(4));
                 row++;
             }
         }
@@ -665,8 +665,11 @@ public sealed class LocalDataExchangeService
     }
 
     private static string Escape(string value)
-        => value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r')
+    {
+        value = SpreadsheetText.Safe(value);
+        return value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r')
             ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
+    }
 
     private static void Header(IXLCell cell, string text)
     {

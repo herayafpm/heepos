@@ -12,7 +12,7 @@ namespace HeePOS.Views;
 internal static partial class LocalFeaturePages
 {
     // ---------------- DATA, BACKUP MULTI-TUJUAN, IMPOR/EKSPOR ----------------
-    internal static FormPanel DataExchangePage(SettingsRepository settings)
+    internal static FormPanel DataExchangePage(SettingsRepository settings, ViewModels.DialogService dialogs)
     {
         var page = new FormPanel("Data & Ekspor");
         page.Hint("Backup terenkripsi dapat disalin otomatis ke beberapa folder USB/network share. Paket sinkronisasi (.heeposync) berisi master data produk, member, pemasok, voucher, dan gift card yang terenkripsi dengan kunci backup lokal.");
@@ -39,12 +39,14 @@ internal static partial class LocalFeaturePages
         }
         page.Action("Simpan Tujuan", () =>
         {
+            if (!RequireManager(dialogs)) return;
             BackupDestinationsService.SetAutoCopy(settings, autoCopy.IsChecked == true);
             BackupDestinationsService.SaveDestinations(settings, destinations.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
             status.Text = "Daftar folder tujuan backup disimpan.\n" + BackupDestinationsService.StatusText(settings);
         });
         page.Action("Backup & Salin ke Semua", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var backup = new BackupService(settings).BackupNow();
             if (!backup.Success) throw new InvalidOperationException(backup.Message);
             var results = backup.Destinations.Count > 0
@@ -56,6 +58,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Ekspor Paket Sync", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Paket HeePOS (*.heeposync)|*.heeposync", FileName = $"heepos-sync-{DateTime.Today:yyyyMMdd}.heeposync" };
             if (dialog.ShowDialog() != true) return;
             var summary = new SyncPackageService().Export(dialog.FileName);
@@ -63,6 +66,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Ekspor Paket Delta (7 hari)", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Paket HeePOS (*.heeposync)|*.heeposync", FileName = $"heepos-delta-{DateTime.Today:yyyyMMdd}.heeposync" };
             if (dialog.ShowDialog() != true) return;
             var summary = new SyncPackageService().Export(dialog.FileName, DateTime.Now.AddDays(-7));
@@ -70,6 +74,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Impor Paket Sync", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Paket HeePOS (*.heeposync)|*.heeposync|Semua file (*.*)|*.*" };
             if (dialog.ShowDialog() != true) return;
             var summary = new SyncPackageService().Import(dialog.FileName);
@@ -77,6 +82,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Impor Katalog Produk + Satuan (Excel)", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var open = new Microsoft.Win32.OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx" };
             if (open.ShowDialog() != true) return;
             var result = new LocalDataExchangeService().ImportCatalog(open.FileName);
@@ -92,16 +98,18 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Ekspor Riwayat Penjualan (Excel)", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var save = new Microsoft.Win32.SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = $"riwayat-penjualan-{DateTime.Today:yyyyMMdd}.xlsx" };
             if (save.ShowDialog() != true) return;
             new LocalDataExchangeService().ExportSalesHistory(save.FileName, DateTime.Today.AddDays(-30), DateTime.Today);
             status.Text = "Riwayat penjualan 30 hari (sheet Penjualan, Item, Pembayaran) disimpan: " + save.FileName;
         });
-        page.Action("Impor Member (Excel)", () => ImportWithTemplate("Member", LocalDataExchangeService.WriteMemberTemplate, path => new LocalDataExchangeService().ImportMembers(path), status));
-        page.Action("Impor Pemasok (Excel)", () => ImportWithTemplate("Pemasok", LocalDataExchangeService.WriteSupplierTemplate, path => new LocalDataExchangeService().ImportSuppliers(path), status));
-        page.Action("Impor Satuan Produk (Excel)", () => ImportWithTemplate("Satuan", LocalDataExchangeService.WriteUnitTemplate, path => new LocalDataExchangeService().ImportUnits(path), status));
+        page.Action("Impor Member (Excel)", () => ImportWithTemplate("Member", LocalDataExchangeService.WriteMemberTemplate, path => new LocalDataExchangeService().ImportMembers(path), status, dialogs));
+        page.Action("Impor Pemasok (Excel)", () => ImportWithTemplate("Pemasok", LocalDataExchangeService.WriteSupplierTemplate, path => new LocalDataExchangeService().ImportSuppliers(path), status, dialogs));
+        page.Action("Impor Satuan Produk (Excel)", () => ImportWithTemplate("Satuan", LocalDataExchangeService.WriteUnitTemplate, path => new LocalDataExchangeService().ImportUnits(path), status, dialogs));
         page.Action("Ekspor CSV Akuntansi", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var folder = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder ekspor CSV akuntansi 30 hari terakhir" };
             if (folder.ShowDialog() != true) return;
             var files = new LocalDataExchangeService().ExportAccountingCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -109,6 +117,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Ekspor Jurnal Umum (CSV)", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var folder = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder ekspor jurnal umum 30 hari terakhir" };
             if (folder.ShowDialog() != true) return;
             var path = new LocalDataExchangeService().ExportGeneralLedgerCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -116,6 +125,7 @@ internal static partial class LocalFeaturePages
         });
         page.Action("Ekspor Jurnal Format Import Akuntansi", () =>
         {
+            if (!RequireManager(dialogs)) return;
             var folder = new Microsoft.Win32.OpenFolderDialog { Title = "Pilih folder ekspor jurnal berkode akun (30 hari terakhir)" };
             if (folder.ShowDialog() != true) return;
             var path = new LocalDataExchangeService().ExportCodedJournalCsv(folder.FolderName, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -126,7 +136,7 @@ internal static partial class LocalFeaturePages
         return page;
     }
 
-    private static void ImportWithTemplate(string name, Action<string> writeTemplate, Func<string, ImportResult> import, TextBlock status)
+    private static void ImportWithTemplate(string name, Action<string> writeTemplate, Func<string, ImportResult> import, TextBlock status, ViewModels.DialogService dialogs)
     {
         var d = new TradingDialog("Impor " + name, 520, 260) { Owner = Owner };
         d.Hint($"Pilih file Excel berisi data {name}, atau unduh template terlebih dahulu.");
@@ -147,6 +157,7 @@ internal static partial class LocalFeaturePages
         });
         d.Action("Impor", () =>
         {
+            if (!RequireManager(dialogs)) return;
             if (selected is null) throw new InvalidOperationException("Pilih file Excel terlebih dahulu.");
             var result = import(selected);
             status.Text = $"Impor {name}: {result.Added} ditambah, {result.Updated} diperbarui, {result.Skipped} dilewati." +

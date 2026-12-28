@@ -92,8 +92,18 @@ pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
 pwsh -NoProfile -File tests/ui/Start-ReportExportSandbox.ps1 `
   -Installer installer/output/HeePOS-Setup-1.14.0.exe
 
-# Uji UI backup + salin otomatis ke tujuan + restore di Windows Sandbox
+# Uji UI backup + kunci + backup lama + restore di Windows Sandbox
 pwsh -NoProfile -File tests/ui/Start-BackupRestoreSandbox.ps1 `
+  -Installer installer/output/HeePOS-Setup-1.14.0.exe `
+  -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures")
+
+# Uji UI wizard restore installer (backup terenkripsi + backup.key lintas komputer)
+pwsh -NoProfile -File tests/ui/Start-InstallerRestoreSandbox.ps1 `
+  -Installer installer/output/HeePOS-Setup-1.14.0.exe `
+  -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures")
+
+# Uji UI LAN end-to-end (host + terminal + TLS + rotasi sertifikat)
+pwsh -NoProfile -File tests/ui/Start-LanSyncSandbox.ps1 `
   -Installer installer/output/HeePOS-Setup-1.14.0.exe
 ```
 
@@ -103,7 +113,7 @@ CI (`.github/workflows/ci.yml`) menjalankan restore terkunci, build `-warnaserro
 
 ## Otomasi rilis
 
-`tools/Release.ps1` mengotomatiskan alur rilis dari branch `main` yang bersih dan sama dengan `origin/main`: preflight (versi, changelog `## Belum dirilis`, kunci privat manifest, `gh`, Windows Sandbox), bump versi, pemeriksaan statis/rahasia/versi, restore terkunci + build `-warnaserror`, xUnit + ambang coverage, smoke, PowerLoss, matriks restore, build installer bertanda tangan manifest, QA Windows Sandbox (installer/upgrade, backup/restore, dan ekspor laporan), commit metadata `SHA256SUMS.txt`, push branch + PR + tunggu checks + merge, tag, GitHub Release, unggah aset, lalu unduh ulang dan verifikasi checksum + `VerifyRelease.ps1`.
+`tools/Release.ps1` mengotomatiskan alur rilis dari branch `main` yang bersih dan sama dengan `origin/main`: preflight (versi, changelog `## Belum dirilis`, kunci privat manifest, `gh`, Windows Sandbox), bump versi, pemeriksaan statis/rahasia/versi, restore terkunci + build `-warnaserror`, xUnit + ambang coverage, smoke, PowerLoss, matriks restore, build installer bertanda tangan manifest, QA Windows Sandbox (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, ekspor laporan), commit metadata `SHA256SUMS.txt`, push branch + PR + tunggu checks + merge, tag, GitHub Release, unggah aset, lalu unduh ulang dan verifikasi checksum + `VerifyRelease.ps1`.
 
 ```powershell
 # Preflight saja tanpa mengubah apa pun
@@ -255,10 +265,11 @@ Sinkronisasi LAN 1.11.1 mencakup penjualan, shift kas, master produk (metadata; 
 
 - Protokol sinkronisasi ditujukan untuk **jaringan lokal toko yang tepercaya**. Setiap bingkai JSON dienkripsi AES-256-GCM dengan kunci turunan PBKDF2-SHA256 (100.000 iterasi) dari kode pasangan host dan nonce acak per bingkai. Kode pasangan baru dibuat acak 12 karakter (sekitar 60 bit); kode lama 4-7 karakter tetap diterima agar terminal yang sudah dipasang tidak terputus dan diberi peringatan untuk diganti.
 - Host membatasi percobaan kode pasangan salah dan token perangkat salah per alamat IP/perangkat: setelah 5 kegagalan dalam 5 menit, koneksi ditahan dengan backoff eksponensial 30 detik hingga 15 menit. Dasbor web juga membatasi percobaan `code` salah dengan mekanisme serupa.
-- Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
+- Permintaan `sync` dengan `RequestId` dan payload identik dalam jendela 10 menit dikembalikan dari cache jawaban tanpa menjalankan ulang efek samping (proteksi replay); cache diperiksa setelah autentikasi. Klien mengisi `IssuedAtUtc` dan host menolak permintaan lebih tua dari 5 menit (atau >1 menit di masa depan); respons host menggemakan `RequestId` dan klien menolak respons yang tidak cocok. Upgrade host dan terminal bersamaan untuk perlindungan penuh. Idempotensi berbasis `sync_uuid` serta inbox/outbox tetap menjadi lapisan kedua. Klien lama yang memakai ulang `RequestId` untuk payload berbeda tetap dilayani sebagai permintaan baru.
+- Panggilan jaringan sinkron dari UI memakai timeout yang benar-benar menutup socket dan `ConfigureAwait(false)` di `LanCrypto`, sehingga kode pasangan salah / server tidak membalas tidak membekukan UI. Kunci otomatis idle menutup dialog modal yang terbuka lalu mengunci sesi. Aksi tulis sensitif di halaman fitur lokal, stok masuk, dan pengaturan pembaruan meminta PIN Pemilik (step-up) bila PIN aktif.
 - Aktifkan `sync.tls` (TLS 1.2/1.3, sertifikat self-signed yang dipin terminal pada pairing pertama) dan batasi port host lewat firewall. Sertifikat dapat dirotasi dari halaman Sinkronisasi; setelah rotasi, tekan **Hapus Pin Sertifikat Host** di setiap terminal agar fingerprint baru dipelajari ulang. Untuk jaringan yang tidak tepercaya atau lintas lokasi, gunakan VPN/tunnel dan jangan membuka port LAN ke internet.
 
-QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0; `tests/ui/UiAppUpdateTest.ps1` lulus **32 pemeriksaan** untuk update dalam aplikasi 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0 dari GitHub Releases (manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh; versi target dibaca dinamis dari `Directory.Build.props`); `tests/ui/UiReportExportTest.ps1` lulus **26 pemeriksaan** untuk UI ekspor laporan terjadwal 1.14.0 (aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file `.xlsx` dan `.pdf` valid); `tests/ui/UiBackupRestoreTest.ps1` lulus **32 pemeriksaan** untuk backup UI, salin otomatis + verifikasi hash ke folder tujuan, ubah data, restore lewat file picker, dan login ulang dengan data kembali.
+QA otomatis 28 Desember 2026 di Windows Sandbox (user lokal standar `qa`, tanpa .NET SDK di guest): `tests/InstallerTest.ps1` lulus **78 pemeriksaan** (instalasi, restore v2-v22, fixture invalid, uninstall, upgrade 1.12.0 -> 1.13.0); `tests/ui/UiUpgradeTest.ps1` lulus untuk mode **Advanced** (118 pemeriksaan), **OpenApp** (113), dan **Clean** (94) pada upgrade UI 1.12.0 -> 1.13.0; `tests/ui/UiAppUpdateTest.ps1` lulus **32 pemeriksaan** untuk update dalam aplikasi 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0 dari GitHub Releases (manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh; versi target dibaca dinamis dari `Directory.Build.props`); `tests/ui/UiReportExportTest.ps1` lulus **26 pemeriksaan** untuk UI ekspor laporan terjadwal 1.14.0 (aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file `.xlsx` dan `.pdf` valid); `tests/ui/UiBackupRestoreTest.ps1` lulus **49 pemeriksaan** untuk ekspor `backup.key`, deteksi + enkripsi backup lama, konfigurasi backup, salin otomatis + verifikasi hash ke folder tujuan, ubah data, restore lewat file picker, dan login ulang dengan data kembali; `tests/ui/UiInstallerRestoreTest.ps1` lulus **39 pemeriksaan** untuk wizard restore installer dengan backup terenkripsi + `backup.key` lintas komputer (kunci salah ditolak, data toko/produk kembali); `tests/ui/UiLanSyncTest.ps1` lulus **68 pemeriksaan** untuk dua instance host/terminal dengan data terpisah (kode salah ditolak, TLS + pin, sinkron katalog dua arah, rotasi sertifikat + hapus pin, sinkron otomatis).
 
 Daftar periksa uji perangkat fisik dan lapangan yang tetap wajib manual ada di [UJI-LAPANGAN.md](UJI-LAPANGAN.md). Belum diuji pada perangkat nyata: printer thermal dan A4 fisik, scanner dan timbangan fisik, laci kas, QRIS lintas bank, restore lintas mesin, Smart App Control aktif, dan pemutusan listrik fisik.
 

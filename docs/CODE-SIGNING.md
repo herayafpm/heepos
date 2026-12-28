@@ -35,6 +35,15 @@ Authenticode Windows. Paket produksi membutuhkan keduanya.
 Jangan menaruh `.pfx`, password, atau kunci privat di repositori, log, artefak
 rilis, atau pesan commit.
 
+**Penyimpanan kunci privat pembaruan (operasional):** `tools/UpdateKey/update-key.private.pem`
+diabaikan Git tetapi tetap berada di folder kerja repo pada mesin build. Siapa pun
+yang mendapat salinan folder kerja (backup/arsip/cache) dapat menandatangani manifest
+palsu yang dipercaya aplikasi. Batasi akses folder, jangan menyalin folder repo ke
+lokasi bersama/CI, simpan cadangan terenkripsi terpisah, dan pertimbangkan memindahkan
+kunci ke secret store/removable terenkripsi. Rotasi kunci memerlukan koordinasi karena
+aplikasi yang sudah terpasang memverifikasi manifest dengan public key tertanam;
+jangan menghapus/mengganti kunci tanpa rencana migrasi update.
+
 ## 3. Membangun paket produksi bertanda tangan
 
 ```powershell

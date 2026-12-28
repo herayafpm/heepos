@@ -5,7 +5,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Installer,
     [Parameter(Mandatory = $true)][string]$BackupFolder,
-    [Parameter(Mandatory = $true)][string]$DestinationFolder
+    [Parameter(Mandatory = $true)][string]$DestinationFolder,
+    [string]$LegacyBackupFile = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -168,7 +169,7 @@ function Wait-ProcessDialog([int]$ProcessId, [int]$TimeoutMs = 15000) {
     } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
     return $null
 }
-function Submit-RestoreFileDialog([IntPtr]$Hwnd, [string]$Path) {
+function Submit-FileDialog([IntPtr]$Hwnd, [string]$Path, [string]$ActionPattern) {
     $root = Uia-Root -Hwnd $Hwnd
     $all = Get-UiaAll -Root $root
     $edit = $null
@@ -179,9 +180,9 @@ function Submit-RestoreFileDialog([IntPtr]$Hwnd, [string]$Path) {
             $ct = [string]$el.Current.ControlType.ProgrammaticName
             $name = [string]$el.Current.Name
             if ($ct -match 'ComboBox') {
-                if ($aid -eq '1148' -or $name -match '(?i)file name|nama berkas') { $combo = $el }
+                if ($aid -eq '1148' -or $aid -eq '1001' -or $name -match '(?i)file name|nama berkas') { $combo = $el }
             }
-            if ($aid -eq '1148') {
+            if ($aid -eq '1148' -or $aid -eq '1001') {
                 if ($ct -match 'Edit') { $edit = $el; break }
                 $desc = @(Get-UiaAll -Root $el -ControlType ([System.Windows.Automation.ControlType]::Edit))
                 if ($desc.Count -gt 0) { $edit = $desc[0]; break }
@@ -202,8 +203,8 @@ function Submit-RestoreFileDialog([IntPtr]$Hwnd, [string]$Path) {
             Set-UiaValue -Element $combo -Value $Path
             Start-Sleep -Milliseconds 300
             Log "filedlg combo nilai='$($combo.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value)'"
-            $open = Find-UiaRegex -Root $root -Pattern '^(Open|Buka|&Open|&Buka)$' -TimeoutMs 1500 -ControlType ([System.Windows.Automation.ControlType]::Button)
-            if ($null -ne $open) { Invoke-Element -Element $open; return }
+            $action = Find-UiaRegex -Root $root -Pattern $ActionPattern -TimeoutMs 1500 -ControlType ([System.Windows.Automation.ControlType]::Button)
+            if ($null -ne $action) { Invoke-Element -Element $action; return }
         } catch { Log "filedlg combo gagal: $($_.Exception.Message)" }
     }
     if ($null -eq $edit) {
@@ -224,17 +225,36 @@ function Submit-RestoreFileDialog([IntPtr]$Hwnd, [string]$Path) {
         Log ("filedlg edits=" + (($edits | ForEach-Object { try { "$($_.Current.AutomationId)/$($_.Current.Name)" } catch { '?' } }) -join ' | '))
         if ($edits.Count -gt 0) { $edit = $edits[$edits.Count - 1] }
     }
-    if ($null -eq $edit) { throw 'Edit nama berkas pada dialog Pulihkan tidak ditemukan.' }
+    if ($null -eq $edit) { throw 'Edit nama berkas pada dialog berkas tidak ditemukan.' }
     Log "filedlg memakai edit aid='$($edit.Current.AutomationId)' name='$($edit.Current.Name)'"
     Set-UiaValue -Element $edit -Value $Path
     Start-Sleep -Milliseconds 300
     Log "filedlg nilai='$($edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value)'"
-    $open = Find-UiaRegex -Root $root -Pattern '^(Open|Buka|&Open|&Buka)$' -TimeoutMs 1500 -ControlType ([System.Windows.Automation.ControlType]::Button)
-    if ($null -ne $open) {
-        try { Invoke-Element -Element $open; return } catch { }
+    $action = Find-UiaRegex -Root $root -Pattern $ActionPattern -TimeoutMs 1500 -ControlType ([System.Windows.Automation.ControlType]::Button)
+    if ($null -ne $action) {
+        try { Invoke-Element -Element $action; return } catch { }
     }
     [UiNative]::Activate($Hwnd)
     [UiNative]::SendKey(0x0D)
+}
+function Submit-RestoreFileDialog([IntPtr]$Hwnd, [string]$Path) {
+    Submit-FileDialog -Hwnd $Hwnd -Path $Path -ActionPattern '^(Open|Buka|&Open|&Buka)$'
+}
+function Submit-SaveFileDialog([IntPtr]$Hwnd, [string]$Path) {
+    Submit-FileDialog -Hwnd $Hwnd -Path $Path -ActionPattern '^(Save|Simpan|&Save|&Simpan)$'
+}
+function Wait-MatchingDialog([int]$ProcessId, [scriptblock]$Predicate, [int]$TimeoutMs = 15000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        foreach ($d in @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $ProcessId -and $_.Class -eq '#32770' })) {
+            $buttons = [UiNative]::DialogButtonTexts($d.Handle)
+            $ok = $false
+            try { $ok = [bool](& $Predicate $d $buttons) } catch { }
+            if ($ok) { return $d }
+        }
+        Start-Sleep -Milliseconds 250
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    return $null
 }
 function Login-Owner([int]$ProcessId) {
     $login = Wait-AppWindow -ProcessId $ProcessId -Title 'Masuk operator' -TimeoutMs 20000
@@ -256,8 +276,10 @@ function Login-Owner([int]$ProcessId) {
 $fatal = $null
 try {
     $appExe = Join-Path $env:LOCALAPPDATA 'Programs\HeePOS\HeePOS.exe'
+    $keyFolder = Join-Path (Split-Path $BackupFolder -Parent) 'kunci'
     [IO.Directory]::CreateDirectory($BackupFolder) | Out-Null
     [IO.Directory]::CreateDirectory($DestinationFolder) | Out-Null
+    [IO.Directory]::CreateDirectory($keyFolder) | Out-Null
     Check 'installer tersedia' (Test-Path -LiteralPath $Installer) $Installer
     $install = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=' -PassThru -Wait
     Check 'instalasi senyap berhasil' ($install.ExitCode -eq 0) "exit=$($install.ExitCode)"
@@ -296,6 +318,73 @@ try {
     Invoke-Button -Root $mainRoot -Name 'Simpan Pengaturan Backup' -TimeoutMs 5000
     Start-Sleep -Milliseconds 700
     Shot 'backup-terkonfigurasi'
+
+    $legacyPath = Join-Path $BackupFolder 'pos-20200101-010101.db'
+    Check 'fixture backup lama tersedia' ($LegacyBackupFile -and (Test-Path -LiteralPath $LegacyBackupFile)) $LegacyBackupFile
+    Copy-Item -LiteralPath $LegacyBackupFile -Destination $legacyPath -Force
+    $legacyBytes = [IO.File]::ReadAllBytes($legacyPath)
+    $legacyHeader = [Text.Encoding]::ASCII.GetString($legacyBytes, 0, [Math]::Min(15, $legacyBytes.Length))
+    $legacyOldHash = (Get-FileHash -LiteralPath $legacyPath -Algorithm SHA256).Hash
+    Check 'backup lama berformat SQLite plaintext' ($legacyHeader -eq 'SQLite format 3') $legacyHeader
+
+    Invoke-Button -Root $mainRoot -Name 'Simpan Pengaturan Backup' -TimeoutMs 5000
+    Start-Sleep -Milliseconds 700
+    $legacyWarn = Find-UiaRegex -Root $mainRoot -Pattern '1 backup lama belum terenkripsi' -TimeoutMs 4000
+    Check 'peringatan backup lama belum terenkripsi tampil' ($null -ne $legacyWarn) ''
+    Shot 'backup-lama-terdeteksi'
+    Invoke-Button -Root $mainRoot -Name 'Enkripsi Backup Lama' -TimeoutMs 5000
+    $encConfirm = Wait-MatchingDialog -ProcessId $app.Id -TimeoutMs 15000 -Predicate {
+        param($d, $b) $d.Title -match 'Enkripsi Backup Lama' -and $b -match 'Ya|Yes'
+    }
+    Check 'konfirmasi enkripsi backup lama muncul' ($null -ne $encConfirm) ''
+    $encConfirmText = if ($encConfirm) { Get-DialogText -Hwnd $encConfirm.Handle } else { '' }
+    Check 'konfirmasi enkripsi menyebut validasi sebelum dan sesudah' ($encConfirmText -match 'divalidasi sebelum dan sesudah') $encConfirmText
+    [void](Close-DialogButton -Hwnd $encConfirm.Handle -Kind YES)
+    [void](Wait-WindowGone -Hwnd $encConfirm.Handle -TimeoutMs 5000)
+    $encInfo = Wait-MatchingDialog -ProcessId $app.Id -TimeoutMs 60000 -Predicate {
+        param($d, $b) $d.Title -match 'Enkripsi Backup Lama' -and $b -match '^OK$|Oke'
+    }
+    Check 'dialog hasil enkripsi backup lama muncul' ($null -ne $encInfo) ''
+    $encText = if ($encInfo) { Get-DialogText -Hwnd $encInfo.Handle } else { '' }
+    Check 'hasil enkripsi menyebut 1 backup dienkripsi tanpa gagal' ($encText -match '1 backup dienkripsi' -and $encText -match '0 tidak valid/gagal') $encText
+    [void](Close-DialogButton -Hwnd $encInfo.Handle -Kind OK)
+    [void](Wait-WindowGone -Hwnd $encInfo.Handle -TimeoutMs 5000)
+    Start-Sleep -Milliseconds 600
+    $legacyNewBytes = [IO.File]::ReadAllBytes($legacyPath)
+    $legacyNewHeader = [Text.Encoding]::ASCII.GetString($legacyNewBytes, 0, [Math]::Min(15, $legacyNewBytes.Length))
+    $legacyNewHash = (Get-FileHash -LiteralPath $legacyPath -Algorithm SHA256).Hash
+    Check 'backup lama berubah menjadi terenkripsi' ($legacyNewHash -ne $legacyOldHash -and $legacyNewHeader -ne 'SQLite format 3') $legacyNewHeader
+    $legacyWarnAfter = Find-UiaRegex -Root $mainRoot -Pattern 'backup lama belum terenkripsi' -TimeoutMs 1500
+    Check 'peringatan backup lama hilang setelah enkripsi' ($null -eq $legacyWarnAfter) ''
+    Shot 'backup-lama-terenkripsi'
+
+    $keyStatusBefore = Find-UiaRegex -Root $mainRoot -Pattern 'Kunci backup BELUM diekspor' -TimeoutMs 4000
+    Check 'status kunci backup awal menunjukkan belum diekspor' ($null -ne $keyStatusBefore) ''
+    Invoke-Button -Root $mainRoot -Name 'Ekspor Kunci Backup' -TimeoutMs 5000
+    $keySave = Wait-MatchingDialog -ProcessId $app.Id -TimeoutMs 15000 -Predicate {
+        param($d, $b) $d.Title -match 'Ekspor Kunci Backup' -and $b -match 'Save|Simpan'
+    }
+    Check 'dialog simpan kunci backup muncul' ($null -ne $keySave) ''
+    $exportedKey = Join-Path $keyFolder 'backup.key'
+    Submit-SaveFileDialog -Hwnd $keySave.Handle -Path $exportedKey
+    $keyInfo = Wait-MatchingDialog -ProcessId $app.Id -TimeoutMs 20000 -Predicate {
+        param($d, $b) $d.Title -match 'Ekspor Kunci Backup' -and $b -match '^OK$|Oke'
+    }
+    Check 'dialog hasil ekspor kunci backup muncul' ($null -ne $keyInfo) ''
+    $keyInfoText = if ($keyInfo) { Get-DialogText -Hwnd $keyInfo.Handle } else { '' }
+    Check 'dialog ekspor kunci menyebut salinan terverifikasi' ($keyInfoText -match 'Kunci backup disimpan dan salinannya sudah diverifikasi') $keyInfoText
+    Check 'dialog ekspor kunci memperingatkan lokasi satu drive' ($keyInfoText -match 'satu drive dengan data HeePOS') $keyInfoText
+    [void](Close-DialogButton -Hwnd $keyInfo.Handle -Kind OK)
+    [void](Wait-WindowGone -Hwnd $keyInfo.Handle -TimeoutMs 5000)
+    Start-Sleep -Milliseconds 500
+    Check 'file kunci backup hasil ekspor tersimpan' (Test-Path -LiteralPath $exportedKey) $exportedKey
+    $appKeyPath = Join-Path $env:LOCALAPPDATA 'HeePOS\backup.key'
+    $appKeyHash = (Get-FileHash -LiteralPath $appKeyPath -Algorithm SHA256).Hash
+    $exportedKeyHash = (Get-FileHash -LiteralPath $exportedKey -Algorithm SHA256).Hash
+    Check 'isi kunci hasil ekspor sama dengan kunci aplikasi' ($appKeyHash -eq $exportedKeyHash) ''
+    $keyStatusAfter = Find-UiaRegex -Root $mainRoot -Pattern 'Kunci backup terakhir diekspor:' -TimeoutMs 4000
+    Check 'status kunci backup berubah menjadi sudah diekspor' ($null -ne $keyStatusAfter) ''
+    Shot 'kunci-backup-diekspor'
 
     Invoke-Button -Root $mainRoot -Name 'Backup Sekarang' -TimeoutMs 5000
     $dlg = Wait-ProcessDialog -ProcessId $app.Id -TimeoutMs 60000

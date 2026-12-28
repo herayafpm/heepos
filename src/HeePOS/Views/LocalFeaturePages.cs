@@ -13,4 +13,6 @@ namespace HeePOS.Views;
 internal static partial class LocalFeaturePages
 {
     private static Window Owner => AppWindows.Owner!;
+    private static bool RequireManager(ViewModels.DialogService dialogs) => dialogs.RequireManager();
+    private static bool RequireOwner(ViewModels.DialogService dialogs) => dialogs.RequireOwner();
 }

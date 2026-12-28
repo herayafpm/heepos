@@ -114,7 +114,7 @@ if ($DryRun) {
         'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest',
         'Restore locked, build Release -warnaserror, xUnit + coverage, smoke test, PowerLossTest, matriks restore',
         'Commit kode rilis + build installer (manifest bertanda tangan)',
-        'QA Windows Sandbox (installer/upgrade, backup/restore, dan ekspor laporan)',
+        'QA Windows Sandbox (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, ekspor laporan)',
         'Commit metadata SHA256SUMS',
         "Push branch, buat PR, tunggu checks, merge PR, pull main",
         "Buat & push tag v$Version",
@@ -178,7 +178,7 @@ try {
     }
 
     if (-not $SkipSandboxQa) {
-        Step 'QA Windows Sandbox (installer/upgrade, backup/restore, dan ekspor laporan)'
+        Step 'QA Windows Sandbox (installer/upgrade, restore wizard, backup/restore + kunci, LAN, ekspor laporan)'
         $previous = $null
         $candidates = @(Get-ChildItem -LiteralPath (Join-Path $root 'installer\output') -Filter 'HeePOS-Setup-*.exe' -File |
             Where-Object { $_.Name -ne "HeePOS-Setup-$Version.exe" })
@@ -195,9 +195,21 @@ try {
         )
         if ($previous) { $installerArgs += @('-PreviousInstaller', $previous) }
         Run-Pwsh 'QA installer sandbox' (Join-Path $root 'tests\ui\Start-InstallerSandbox.ps1') $installerArgs
-        Run-Pwsh 'QA UI backup + restore' (Join-Path $root 'tests\ui\Start-BackupRestoreSandbox.ps1') @(
+        Run-Pwsh 'QA UI wizard restore installer' (Join-Path $root 'tests\ui\Start-InstallerRestoreSandbox.ps1') @(
             '-Installer', $installerPath,
+            '-FixtureDirectory', (Join-Path $fixturesRoot 'fixtures'),
+            '-OutputDirectory', (Join-Path $sandboxResults 'installer-restore'),
+            '-TimeoutSeconds', '540'
+        )
+        Run-Pwsh 'QA UI backup + restore + kunci' (Join-Path $root 'tests\ui\Start-BackupRestoreSandbox.ps1') @(
+            '-Installer', $installerPath,
+            '-FixtureDirectory', (Join-Path $fixturesRoot 'fixtures'),
             '-OutputDirectory', (Join-Path $sandboxResults 'backup-restore'),
+            '-TimeoutSeconds', '540'
+        )
+        Run-Pwsh 'QA UI LAN host + terminal' (Join-Path $root 'tests\ui\Start-LanSyncSandbox.ps1') @(
+            '-Installer', $installerPath,
+            '-OutputDirectory', (Join-Path $sandboxResults 'lan-sync'),
             '-TimeoutSeconds', '540'
         )
         Run-Pwsh 'QA UI ekspor laporan' (Join-Path $root 'tests\ui\Start-ReportExportSandbox.ps1') @(
@@ -271,7 +283,7 @@ try {
         ''
     )
     if (-not $SkipSandboxQa) {
-        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, backup/restore, dan ekspor laporan).'
+        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, ekspor laporan).'
         $notesLines += ''
     }
     $notesPath = Join-Path $tempRoot 'release-notes.md'
