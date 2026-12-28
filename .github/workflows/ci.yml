@@ -41,6 +41,9 @@ jobs:
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1
+      - name: Scan tracked files for secrets
+        shell: pwsh
+        run: ./tools/CheckSecrets.ps1
       - name: Restore locked dependencies
         run: dotnet restore HeePOS.slnx --locked-mode --nologo
       - name: Build Release
@@ -103,6 +106,9 @@ jobs:
       - name: Test coverage threshold checker
         shell: pwsh
         run: ./tests/CoverageCheckSelfTest.ps1
+      - name: Test local secret scanner
+        shell: pwsh
+        run: ./tests/SecretScanSelfTest.ps1
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1
