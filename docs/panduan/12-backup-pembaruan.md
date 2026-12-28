@@ -29,8 +29,8 @@ Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Sim
 
 Di **Pengaturan → Backup**, kartu **EKSPOR LAPORAN OTOMATIS** dapat mengekspor workbook Excel laporan penjualan (Ringkasan, Harian, Produk Terlaris, Pembayaran) secara berkala ke folder lokal, USB, atau network share tanpa internet.
 
-- Centang **Aktifkan ekspor laporan otomatis**, pilih **Folder tujuan ekspor laporan**, isi **Interval ekspor (menit)** (15–10080, bawaan 1440) dan **Periode laporan (hari)** (1–365, bawaan 1; selalu hari lengkap yang berakhir kemarin), lalu klik **Simpan Pengaturan Ekspor**.
-- File bernama `Laporan-YYYYMMDD-YYYYMMDD.xlsx`; ekspor berjalan saat aplikasi dibuka, setiap menit saat jatuh tempo, dan saat aplikasi ditutup. Bila folder tujuan tidak tersedia, kegagalan dicatat dan file laporan lama tidak dihapus; ekspor dicoba lagi pada pemeriksaan berikutnya.
+- Centang **Aktifkan ekspor laporan otomatis**, pilih **Folder tujuan ekspor laporan**, isi **Interval ekspor (menit)** (15–10080, bawaan 1440), **Periode laporan (hari)** (1–365, bawaan 1; selalu hari lengkap yang berakhir kemarin), dan **Retensi laporan (hari)** (0 = simpan semua, bawaan 30). Centang **Sertakan PDF ringkasan di samping Excel** untuk menghasilkan PDF A4 selain workbook Excel. Klik **Simpan Pengaturan Ekspor**.
+- File Excel bernama `Laporan-YYYYMMDD-YYYYMMDD.xlsx` dan PDF ringkasan bernama `Laporan-YYYYMMDD-YYYYMMDD.pdf`; ekspor berjalan saat aplikasi dibuka, setiap menit saat jatuh tempo, dan saat aplikasi ditutup. File laporan lama yang dibuat aplikasi dan melewati masa retensi dihapus otomatis; file lain di folder tidak disentuh. Bila folder tujuan tidak tersedia, kegagalan dicatat dan file laporan lama tidak dihapus; ekspor dicoba lagi pada pemeriksaan berikutnya.
 - **Ekspor Laporan Sekarang** membuat workbook saat itu juga untuk periode yang dipilih, tanpa menunggu interval.
 - Status ekspor terakhir dan folder tujuan tampil di kartu tersebut; aktivitas sukses/gagal tercatat di audit.
 

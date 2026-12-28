@@ -65,6 +65,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     private string _reportExportFolder = "";
     private string _reportExportIntervalMinutes = "1440";
     private string _reportExportDays = "1";
+    private bool _reportExportPdf = true;
+    private string _reportExportKeepDays = "30";
     private string _reportExportStatus = "";
     private string _backupRetentionDays = "30";
     private string _offsiteDays = "7";
@@ -257,6 +259,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public string ReportExportFolder { get => _reportExportFolder; set => Set(ref _reportExportFolder, value); }
     public string ReportExportIntervalMinutes { get => _reportExportIntervalMinutes; set => Set(ref _reportExportIntervalMinutes, value); }
     public string ReportExportDays { get => _reportExportDays; set => Set(ref _reportExportDays, value); }
+    public bool ReportExportPdf { get => _reportExportPdf; set => Set(ref _reportExportPdf, value); }
+    public string ReportExportKeepDays { get => _reportExportKeepDays; set => Set(ref _reportExportKeepDays, value); }
     public string ReportExportStatus { get => _reportExportStatus; set => Set(ref _reportExportStatus, value); }
     public string OffsiteDays { get => _offsiteDays; set => Set(ref _offsiteDays, value); }
     public string OffsiteStatus => OffsiteBackup.StatusText(_settings);
@@ -449,6 +453,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         ReportExportFolder = _settings.Get(ScheduledReportExportService.FolderSetting, "");
         ReportExportIntervalMinutes = _settings.Get(ScheduledReportExportService.IntervalSetting, "1440");
         ReportExportDays = _settings.Get(ScheduledReportExportService.DaysSetting, "1");
+        ReportExportPdf = !bool.TryParse(_settings.Get(ScheduledReportExportService.PdfSetting, "true"), out var exportPdf) || exportPdf;
+        ReportExportKeepDays = _settings.Get(ScheduledReportExportService.KeepDaysSetting, "30");
         ReportExportStatus = ScheduledReportExportService.StatusText(_settings);
         OffsiteDays = OffsiteBackup.ReminderDays(_settings).ToString();
         ReceiptLogoPath = _settings.ReceiptLogoPath;

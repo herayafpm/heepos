@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md) · [Kontribusi](../CONTRIBUTING.md) · [Keamanan](../SECURITY.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.13.0**, skema data **22**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.14.0**, skema data **22**.
 
 ## Menyiapkan
 
@@ -74,13 +74,13 @@ pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -Configuration Release
 
 # Uji installer/restore/uninstall/upgrade sebagai user non-admin
 pwsh -NoProfile -File tests/ui/Start-InstallerSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.13.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.14.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures") `
   -PreviousInstaller <path-HeePOS-Setup-sebelumnya.exe>
 
 # Uji upgrade UI interaktif (Advanced/OpenApp/Clean)
 pwsh -NoProfile -File tests/ui/Start-UiSandbox.ps1 -Mode Advanced `
-  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.13.0.exe
+  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.14.0.exe
 
 # Uji update dalam aplikasi dari GitHub Releases (butuh koneksi internet di guest)
 pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
@@ -98,7 +98,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.13.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.14.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Bila `tools/UpdateKey/update-key.private.pem` tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -109,7 +109,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.13.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.14.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -165,9 +165,9 @@ Restore senyap:
 - Layar pelanggan (`CustomerDisplayWindow`) dirombak: kartu header toko dengan jam dan tanggal real-time, daftar belanja responsif dengan kolom proporsional dan scroll otomatis, ringkasan subtotal/diskon/pajak/pembulatan, jumlah item dan pcs, banner member, QRIS 240 px, tampilan kosong, serta `Viewbox` agar total panjang tetap muat.
 - Tidak ada perubahan skema database (tetap 22); tes smoke mencakup mode Kasir layar penuh dan elemen layar pelanggan.
 
-## Tindak lanjut pascarilis 1.13.0 (Belum dirilis)
+## Tindak lanjut pascarilis 1.13.0 (1.14.0)
 
-- `ScheduledReportExportService`, `ReportExportSchedule`, dan `ReportExportScheduler` mengekspor workbook Excel laporan penjualan (Ringkasan, Harian, Produk Terlaris, Pembayaran) secara berkala ke folder lokal/USB/network share tanpa internet. Periode adalah `report.export_days` hari lengkap yang berakhir kemarin (bawaan 1 hari), interval 15-10080 menit (bawaan 1440), file `Laporan-YYYYMMDD-YYYYMMDD.xlsx` ditulis atomik. Status disimpan di `report.export_last_utc`/`report.export_last_folder`/`report.export_last_file`; kegagalan folder dilaporkan dan diaudit tanpa menghapus laporan lama maupun memajukan timestamp sukses. UI ada di **Pengaturan -> Backup** (aktifkan, folder, interval, periode, simpan, ekspor manual). `ReportRepository.LoadSnapshotCore` dipakai agar ekspor latar tidak bergantung pada sesi operator.
+- `ScheduledReportExportService`, `ReportExportSchedule`, dan `ReportExportScheduler` mengekspor laporan penjualan secara berkala ke folder lokal/USB/network share tanpa internet: workbook Excel (Ringkasan, Harian, Produk Terlaris, Pembayaran) dan opsional PDF ringkasan A4 (`report.export_pdf`, bawaan aktif). Periode adalah `report.export_days` hari lengkap yang berakhir kemarin (bawaan 1 hari), interval 15-10080 menit (bawaan 1440), retensi `report.export_keep_days` 0-3650 hari (bawaan 30; 0 = simpan semua) hanya menghapus file berpola `Laporan-YYYYMMDD-YYYYMMDD.xlsx/.pdf` yang melewati batas. File ditulis atomik dengan nama `Laporan-YYYYMMDD-YYYYMMDD.xlsx`/`.pdf`. Status disimpan di `report.export_last_utc`/`report.export_last_folder`/`report.export_last_file`; kegagalan folder dilaporkan dan diaudit tanpa menghapus laporan lama maupun memajukan timestamp sukses. UI ada di **Pengaturan -> Backup** (aktifkan, folder, interval, periode, retensi, PDF, simpan, ekspor manual). `ReportRepository.LoadSnapshotCore` dipakai agar ekspor latar tidak bergantung pada sesi operator.
 - `tests/ui/Start-AppUpdateSandbox.ps1` + `UiAppUpdateTest.ps1` menguji update dalam aplikasi dari GitHub Releases di Windows Sandbox; `installer-qa.yml` kini memakai runner GitHub-hosted sekali pakai dengan `tests/ui/RunInstallerQaHost.ps1`.
 - Checklist uji lapangan manual: [UJI-LAPANGAN.md](UJI-LAPANGAN.md).
 
@@ -177,8 +177,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid dan SHA256.
 
 ```json
 {
-  "version": "1.13.0",
-  "file": "HeePOS-Setup-1.13.0.exe",
+  "version": "1.14.0",
+  "file": "HeePOS-Setup-1.14.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }
