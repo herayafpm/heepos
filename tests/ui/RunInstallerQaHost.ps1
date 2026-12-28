@@ -69,14 +69,30 @@ try {
     $p.Refresh()
     $exitCode = $p.ExitCode
     Write-Host "InstallerTest exit=$exitCode"
+    foreach ($file in @($stdout, $stderr)) {
+        if (Test-Path -LiteralPath $file) {
+            $text = Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue
+            if (-not [string]::IsNullOrWhiteSpace($text)) {
+                Write-Host ("--- " + (Split-Path $file -Leaf) + " ---")
+                Write-Host $text
+            }
+        }
+    }
 
-    if (-not (Test-Path -LiteralPath $resultsLocal)) { throw "Folder hasil tidak dibuat: $resultsLocal" }
+    $hasResults = Test-Path -LiteralPath $resultsLocal
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-    foreach ($item in @(Get-ChildItem -LiteralPath $resultsLocal -Force)) {
-        Copy-Item -LiteralPath $item.FullName -Destination $OutputDirectory -Recurse -Force
+    if ($hasResults) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $resultsLocal -Force)) {
+            Copy-Item -LiteralPath $item.FullName -Destination $OutputDirectory -Recurse -Force
+        }
     }
     foreach ($file in @($stdout, $stderr)) {
         if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $OutputDirectory -Force }
+    }
+    if (-not $hasResults) {
+        Write-Warning "Folder hasil tidak dibuat: $resultsLocal"
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        exit $exitCode
     }
     $resultPath = Join-Path $OutputDirectory 'installer-results.json'
     if (Test-Path -LiteralPath $resultPath) {
