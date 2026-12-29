@@ -277,6 +277,8 @@ $fatal = $null
 try {
     $appExe = Join-Path $env:LOCALAPPDATA 'Programs\HeePOS\HeePOS.exe'
     $keyFolder = Join-Path (Split-Path $BackupFolder -Parent) 'kunci'
+    $invalidDestination = Join-Path (Split-Path $DestinationFolder -Parent) 'tujuan-tidak-ada'
+    if (Test-Path -LiteralPath $invalidDestination) { Remove-Item -LiteralPath $invalidDestination -Recurse -Force }
     [IO.Directory]::CreateDirectory($BackupFolder) | Out-Null
     [IO.Directory]::CreateDirectory($DestinationFolder) | Out-Null
     [IO.Directory]::CreateDirectory($keyFolder) | Out-Null
@@ -313,7 +315,7 @@ try {
     Set-UiaValue -Element $backupEdit -Value $BackupFolder
     $destEdit = Find-EditNearLabel -Root $mainRoot -Label 'Folder tujuan tambahan (satu folder per baris: USB / network share)'
     Check 'field folder tujuan tambahan ditemukan' ($null -ne $destEdit) ''
-    Set-UiaValue -Element $destEdit -Value $DestinationFolder
+    Set-UiaValue -Element $destEdit -Value ($DestinationFolder + "`r`n" + $invalidDestination)
     Check 'centang salin otomatis ke tujuan tambahan' (Set-Check -Root $mainRoot -Name 'Salin otomatis backup terbaru ke semua folder tujuan setelah backup berhasil' -Want $true) ''
     Invoke-Button -Root $mainRoot -Name 'Simpan Pengaturan Backup' -TimeoutMs 5000
     Start-Sleep -Milliseconds 700
@@ -392,9 +394,16 @@ try {
     $backupText = if ($dlg) { Get-DialogText -Hwnd $dlg.Handle } else { '' }
     Log "dialog backup: title='$($dlg.Title)' text='$backupText'"
     Check 'dialog backup menyebut backup tersimpan' ($backupText -match 'Backup tersimpan') $backupText
+    Check 'dialog backup melaporkan tujuan gagal tanpa menggagalkan backup lokal' ($backupText -match 'GAGAL' -and $backupText -match 'Folder tujuan tidak ditemukan') $backupText
     [void](Close-DialogButton -Hwnd $dlg.Handle -Kind OK)
     [void](Wait-WindowGone -Hwnd $dlg.Handle -TimeoutMs 5000)
     Start-Sleep -Milliseconds 600
+    Check 'folder tujuan yang tidak ada tidak dibuat otomatis' (-not (Test-Path -LiteralPath $invalidDestination)) $invalidDestination
+    Check 'buka ulang Pengaturan untuk melihat status tujuan' (Select-Nav -MainRoot $mainRoot -Title 'Beranda') ''
+    Check 'kembali ke Pengaturan' (Select-Nav -MainRoot $mainRoot -Title 'Pengaturan') ''
+    Check 'kembali ke tab Backup untuk status' (Select-TabItem -Root $mainRoot -Name 'Backup') ''
+    $destStatus = Find-UiaRegex -Root $mainRoot -Pattern 'GAGAL' -TimeoutMs 5000
+    Check 'status tujuan backup menampilkan GAGAL di UI' ($null -ne $destStatus) ''
     $backupFiles = @(Get-ChildItem -LiteralPath $BackupFolder -Filter 'pos-*.db' -File)
     Check 'file backup dibuat di folder backup' ($backupFiles.Count -ge 1) "count=$($backupFiles.Count)"
     $latestBackup = $backupFiles | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
@@ -406,6 +415,35 @@ try {
         Check 'hash salinan tujuan cocok dengan backup utama' ($srcHash -eq $dstHash) ''
     }
     Shot 'backup-selesai'
+
+    # Retensi backup: file lama dihapus, backup terbaru tetap dilindungi.
+    $oldBackup = Join-Path $BackupFolder 'pos-20200101-010101.db'
+    Copy-Item -LiteralPath $latestBackup.FullName -Destination $oldBackup -Force
+    (Get-Item -LiteralPath $oldBackup).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddDays(-60)
+    Check 'file backup lama dibuat untuk uji retensi' (Test-Path -LiteralPath $oldBackup) $oldBackup
+    Check 'centang hapus backup lama otomatis' (Set-Check -Root $mainRoot -Name 'Hapus backup lama otomatis' -Want $true) ''
+    $retentionEdit = Find-EditNearLabel -Root $mainRoot -Label 'Simpan backup (hari)'
+    Check 'field retensi backup ditemukan' ($null -ne $retentionEdit) ''
+    Set-UiaValue -Element $retentionEdit -Value '7'
+    Start-Sleep -Milliseconds 250
+    Invoke-Button -Root $mainRoot -Name 'Simpan Pengaturan Backup' -TimeoutMs 5000
+    Start-Sleep -Milliseconds 600
+    Invoke-Button -Root $mainRoot -Name 'Backup Sekarang' -TimeoutMs 5000
+    $retDlg = Wait-ProcessDialog -ProcessId $app.Id -TimeoutMs 60000
+    Check 'dialog backup kedua muncul' ($null -ne $retDlg) ''
+    if ($retDlg) {
+        $retText = Get-DialogText -Hwnd $retDlg.Handle
+        Log "dialog backup retensi: title='$($retDlg.Title)' text='$retText'"
+        Check 'backup kedua tersimpan' ($retText -match 'Backup tersimpan') $retText
+        [void](Close-DialogButton -Hwnd $retDlg.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $retDlg.Handle -TimeoutMs 5000)
+    }
+    Start-Sleep -Milliseconds 600
+    Check 'backup lama dihapus sesuai retensi' (-not (Test-Path -LiteralPath $oldBackup)) $oldBackup
+    $remainingBackups = @(Get-ChildItem -LiteralPath $BackupFolder -Filter 'pos-*.db' -File | Where-Object { $_.Name -ne 'pos-20200101-010101.db' })
+    Check 'backup terbaru tetap tersedia setelah retensi' ($remainingBackups.Count -ge 1) "count=$($remainingBackups.Count)"
+    $latestBackup = $remainingBackups | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    Shot 'backup-retensi-selesai'
 
     Check 'kembali ke tab Toko' (Select-TabItem -Root $mainRoot -Name 'Toko')
     $storeEdit2 = Find-EditNearLabel -Root $mainRoot -Label 'Nama toko'

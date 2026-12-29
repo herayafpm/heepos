@@ -179,6 +179,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     private void ExportExcel()
     {
+        if (!_dialogs.RequireManager()) return;
         if (ToDate.Date < FromDate.Date) ToDate = FromDate;
         var from = FromDate.Date; var to = ToDate.Date;
         var storeName = _receipt.StoreName;
@@ -244,6 +245,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     private void Print()
     {
+        if (!_dialogs.RequireManager()) return;
         if (!TryRefresh()) return;
         try
         {
@@ -257,6 +259,7 @@ public sealed class ReportsViewModel : ObservableObject, IRefreshable
 
     private void SavePdf()
     {
+        if (!_dialogs.RequireManager()) return;
         if (!TryRefresh()) return;
         var path = _dialogs.SaveFile("PDF (*.pdf)|*.pdf",
             $"Laporan-{FromDate:yyyyMMdd}-{ToDate:yyyyMMdd}.pdf", "Simpan Laporan PDF");

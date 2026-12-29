@@ -293,6 +293,55 @@ function Resolve-StartupPrompts([int]$ProcessId, [IntPtr]$MainHwnd, [int]$Timeou
     }
     return $false
 }
+function Wait-WindowTitle([int]$ProcessId, [string]$Title, [int]$TimeoutMs = 10000) {
+    return Wait-TopWindow -TimeoutMs $TimeoutMs -Description $Title -Predicate {
+        param($w) $w.Pid -eq $ProcessId -and $w.Visible -and $w.Title -eq $Title
+    }
+}
+function Wait-ProcessDialog([int]$ProcessId, [int]$TimeoutMs = 15000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        foreach ($d in @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $ProcessId -and $_.Class -eq '#32770' })) { return $d }
+        Start-Sleep -Milliseconds 250
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    return $null
+}
+function Select-ListItemMatching([object]$Root, [string]$Pattern, [int]$TimeoutMs = 6000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        foreach ($el in @(Get-UiaAll -Root $Root -ControlType ([System.Windows.Automation.ControlType]::ListItem))) {
+            try {
+                if ([string]$el.Current.Name -match $Pattern) {
+                    $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    Start-Sleep -Milliseconds 250
+                    return $true
+                }
+            } catch { }
+        }
+        $textEl = Find-UiaRegex -Root $Root -Pattern $Pattern -TimeoutMs 300
+        if ($null -ne $textEl) {
+            $node = $textEl
+            $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+            for ($i = 0; $i -lt 6 -and $null -ne $node; $i++) {
+                try {
+                    if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) {
+                        $node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                        Start-Sleep -Milliseconds 300
+                        return $true
+                    }
+                } catch { }
+                $node = $walker.GetParent($node)
+            }
+            try {
+                Click-ElementPhysical -Element $textEl
+                Start-Sleep -Milliseconds 300
+                return $true
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    return $false
+}
 function Add-Product([IntPtr]$MainHwnd, [object]$MainRoot, [int]$ProcessId, [string]$Barcode, [string]$Name, [string]$Cost, [string]$Sell, [string]$Stock, [string]$MinStock) {
     Check "buka menu Produk ($Name)" (Select-Nav -MainRoot $MainRoot -Title 'Produk') ''
     $tambah = Find-UiaByName -Root $MainRoot -Name 'Tambah Produk' -TimeoutMs 8000 -ControlType ([System.Windows.Automation.ControlType]::Button)
@@ -419,6 +468,48 @@ try {
     Check 'GET HTTPS kode salah ditolak 401' ($httpsWrong.Status -eq 401) "status=$($httpsWrong.Status)"
     Shot 'dashboard-https-ok'
 
+    # Multi-outlet: buat outlet + database terpisah lalu akses dasbor ?outlet=CBG.
+    Check 'buka menu Lokasi Stok untuk outlet' (Select-Nav -MainRoot $mainRoot -Title 'Lokasi Stok') ''
+    Invoke-Button -Root $mainRoot -Name 'Kelola Outlet & Outlet Aktif' -TimeoutMs 5000
+    $outletDlg = Wait-WindowTitle -ProcessId $app.Id -Title 'Outlet / Toko' -TimeoutMs 8000
+    Check 'dialog Outlet / Toko terbuka' ($null -ne $outletDlg) ''
+    $outletRoot = Uia-Root -Hwnd $outletDlg.Handle
+    Invoke-Button -Root $outletRoot -Name 'Tambah' -TimeoutMs 5000
+    $addOutlet = Wait-WindowTitle -ProcessId $app.Id -Title 'Tambah Outlet' -TimeoutMs 8000
+    Check 'dialog Tambah Outlet terbuka' ($null -ne $addOutlet) ''
+    $addRoot = Uia-Root -Hwnd $addOutlet.Handle
+    Set-UiaValue -Element (Find-EditNearLabel -Root $addRoot -Label 'Kode outlet') -Value 'CBG'
+    Set-UiaValue -Element (Find-EditNearLabel -Root $addRoot -Label 'Nama outlet') -Value 'Cabang Dashboard QA'
+    Invoke-Button -Root $addRoot -Name 'Simpan' -TimeoutMs 5000
+    Check 'dialog Tambah Outlet tertutup' (Wait-WindowGone -Hwnd $addOutlet.Handle -TimeoutMs 6000) ''
+    $outletRoot = Uia-Root -Hwnd $outletDlg.Handle
+    Check 'outlet CBG tampil di daftar' (Select-ListItemMatching -Root $outletRoot -Pattern 'CBG') ''
+    Invoke-Button -Root $outletRoot -Name 'Buat Database Terpisah' -TimeoutMs 5000
+    $dbConfirm = Wait-ProcessDialog -ProcessId $app.Id -TimeoutMs 10000
+    Check 'konfirmasi buat database outlet muncul' ($null -ne $dbConfirm) ''
+    if ($dbConfirm) {
+        $dbConfirmText = Get-DialogText -Hwnd $dbConfirm.Handle
+        Log "konfirmasi outlet: title='$($dbConfirm.Title)' text='$dbConfirmText'"
+        Check 'konfirmasi database outlet menyebut outlet CBG' ($dbConfirmText -match 'CBG') $dbConfirmText
+        [void](Close-DialogButton -Hwnd $dbConfirm.Handle -Kind YES)
+        [void](Wait-WindowGone -Hwnd $dbConfirm.Handle -TimeoutMs 5000)
+    }
+    $dbCreated = Find-UiaRegex -Root $outletRoot -Pattern 'Database outlet dibuat:' -TimeoutMs 10000
+    Check 'database outlet terpisah berhasil dibuat' ($null -ne $dbCreated) $(if ($dbCreated) { $dbCreated.Current.Name } else { '' })
+    Invoke-Button -Root $outletRoot -Name 'Tutup' -TimeoutMs 5000
+    Start-Sleep -Milliseconds 400
+
+    $outletHtml = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$PairCode&outlet=CBG" -InsecureTls
+    Check 'dasbor HTTPS outlet CBG mengembalikan data outlet' ($outletHtml.Status -eq 200 -and
+        $outletHtml.Body -match 'Cabang Dashboard QA' -and $outletHtml.Body -match 'Penjualan hari ini') "status=$($outletHtml.Status)"
+    $outletApi = Invoke-LocalHttp "https://127.0.0.1:$DashPort/api/summary?code=$PairCode&outlet=CBG" -InsecureTls
+    $outletJson = $outletApi.Body | ConvertFrom-Json
+    Check 'API dasbor outlet CBG memakai database outlet' ($outletApi.Status -eq 200 -and $outletJson.store -eq 'Cabang Dashboard QA') $outletApi.Body
+    $unknownOutlet = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$PairCode&outlet=TIDAKADA" -InsecureTls
+    Check 'outlet tidak dikenal mengembalikan 404' ($unknownOutlet.Status -eq 404 -and $unknownOutlet.Body -match 'Outlet tidak ditemukan') "status=$($unknownOutlet.Status)"
+    Shot 'dashboard-outlet-cbg'
+
+    Check 'kembali ke Sinkronisasi untuk menonaktifkan dasbor' (Select-Nav -MainRoot $mainRoot -Title 'Sinkronisasi') ''
     Check 'hapus centang aktifkan dasbor web' (Set-Check -Root $mainRoot -Name 'Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)' -Want $false) ''
     $saveCount3 = Count-UiaRegex -Root $mainRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan'
     Invoke-Button -Root $mainRoot -Name 'Simpan & Terapkan' -TimeoutMs 5000

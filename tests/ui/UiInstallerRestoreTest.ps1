@@ -326,7 +326,32 @@ try {
     $restoreText = Get-WizardTexts $wizHwnd
     Check 'halaman Restore Data menyebut backup .db dan backup.key' (($restoreText -match '\.db') -and ($restoreText -match 'backup\.key')) ''
     Shot 'wizard-restore-data'
-    Check 'field backup .db terisi path fixture' (Set-WizardEditValue -Wizard $wizHwnd -Path $backupFile) $backupFile
+
+    # Backup rusak harus ditolak di halaman Backup Key tanpa keluar dari wizard.
+    $invalidBackup = Join-Path $FixtureDirectory 'not-sqlite.db'
+    Check 'fixture backup rusak tersedia' (Test-Path -LiteralPath $invalidBackup) $invalidBackup
+    Check 'field backup .db terisi path file rusak' (Set-WizardEditValue -Wizard $wizHwnd -Path $invalidBackup) $invalidBackup
+    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Backup rusak)')
+    $keyOkInvalid = Wait-WizardText -Wizard $wizHwnd -Pattern 'Backup Key|Kunci Backup' -TimeoutMs 10000
+    Check 'halaman Backup Key tampil untuk backup rusak' $keyOkInvalid ''
+    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Validasi backup rusak)')
+    $invalidDlg = Wait-SetupDialog -ProcessId $wizardPid -TimeoutMs 15000
+    Check 'backup rusak menampilkan dialog penolakan' ($null -ne $invalidDlg) ''
+    if ($invalidDlg) {
+        $invalidText = Get-DialogText -Hwnd $invalidDlg.Handle
+        Log "dialog backup rusak: title='$($invalidDlg.Title)' text='$invalidText'"
+        Check 'dialog backup rusak menjelaskan kegagalan validasi' ($invalidText -match 'tidak dapat dibaca|valid|gagal|invalid|error|rusak|bukan backup') $invalidText
+        Shot 'wizard-backup-rusak'
+        [void](Close-DialogButton -Hwnd $invalidDlg.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $invalidDlg.Handle -TimeoutMs 5000)
+    }
+    Start-Sleep -Milliseconds 700
+    $stillKeyInvalid = Get-WizardTexts $wizHwnd
+    Check 'wizard tetap di halaman Backup Key setelah backup rusak' (($stillKeyInvalid -match 'backup\.key|Backup Key|Kunci Backup') -and ($stillKeyInvalid -notmatch 'Start with clean data|Mulai dengan data bersih')) ''
+    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Back$|^&?Kembali$' -Label 'Back (ke Restore Data)')
+    $restoreAgain = Wait-WizardText -Wizard $wizHwnd -Pattern 'Restore Data|Pulihkan Data' -TimeoutMs 10000
+    Check 'kembali ke halaman Restore Data setelah backup rusak' $restoreAgain ''
+    Check 'field backup .db terisi path fixture valid' (Set-WizardEditValue -Wizard $wizHwnd -Path $backupFile) $backupFile
     Shot 'wizard-restore-data-terisi'
     [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Restore Data)')
 

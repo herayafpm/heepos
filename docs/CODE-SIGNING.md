@@ -195,12 +195,20 @@ Prosedur rotasi yang aman (tanpa memutus pembaruan pengguna lama):
    rotasi dan tarik rilis lama bila perlu.
 
 ```powershell
-# Rilis transisi: kunci lama sebagai utama, kunci baru sebagai tambahan
+# 1. Buat pasangan kunci baru di luar repo dan tambahkan public key ke resource
+pwsh -NoProfile -File tools/NewUpdateKey.ps1 `
+  -PrivateKeyPath 'E:\kunci\update-kunci-baru.private.pem' -AppendPublicKey
+
+# 2. Rilis transisi: kunci lama sebagai utama, kunci baru sebagai tambahan
 $env:HEEPOS_UPDATE_KEY = 'E:\kunci\update-kunci-lama.private.pem'
 $env:HEEPOS_UPDATE_KEY_NEXT = 'E:\kunci\update-kunci-baru.private.pem'
-pwsh -NoProfile -File build-installer.ps1
 pwsh -NoProfile -File tests/UpdateKeyRotationSelfTest.ps1
+pwsh -NoProfile -File build-installer.ps1
 ```
+
+Setelah rilis transisi terpasang luas, langkah 4 memakai `HEEPOS_UPDATE_KEY` =
+kunci baru tanpa `HEEPOS_UPDATE_KEY_NEXT`, lalu hapus blok public key lama dari
+`update-public.pem`.
 
 `VerifyRelease.ps1` tetap menghitung satu pemeriksaan tanda tangan manifest
 (tidak mengubah jumlah pemeriksaan paket) dan menerima `.sig` atau `.sig2` yang

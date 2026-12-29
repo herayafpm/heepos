@@ -23,7 +23,7 @@ public static class TextReportExcel
             using (var workbook = new XLWorkbook())
             {
                 var sheet = workbook.AddWorksheet(SheetName(title));
-                sheet.Cell(1, 1).Value = title;
+                sheet.Cell(1, 1).Value = SpreadsheetText.Safe(title);
                 sheet.Cell(1, 1).Style.Font.Bold = true;
                 sheet.Cell(1, 1).Style.Font.FontSize = 14;
                 var row = 3;

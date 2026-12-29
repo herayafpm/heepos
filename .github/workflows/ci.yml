@@ -48,6 +48,9 @@ jobs:
         run: dotnet restore HeePOS.slnx --locked-mode --nologo
       - name: Build Release
         run: dotnet build HeePOS.slnx --configuration Release --no-restore --nologo -warnaserror
+      - name: Test support key safety
+        shell: pwsh
+        run: ./tests/SupportKeySafetySelfTest.ps1 -PosSupportToolExe ./tools/PosSupportTool/bin/Release/net10.0/PosSupportTool.exe
       - name: Run xUnit tests with coverage
         run: pwsh -NoProfile -File tests/RunUnitTests.ps1 -Configuration Release -ResultsDirectory "${{ runner.temp }}/unit-coverage"
       - name: Publish coverage summary
@@ -112,6 +115,9 @@ jobs:
       - name: Test update key rotation helpers
         shell: pwsh
         run: ./tests/UpdateKeyRotationSelfTest.ps1
+      - name: Test support key safety (PowerShell tool)
+        shell: pwsh
+        run: ./tests/SupportKeySafetySelfTest.ps1
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1

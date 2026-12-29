@@ -66,6 +66,12 @@ public sealed class LocalDataExchangeService
         int Col(string name) => headers.TryGetValue(Normalize(name), out var c) ? c : -1;
         var nameCol = Col("Nama");
         if (nameCol < 0) throw new InvalidOperationException("Kolom wajib tidak ditemukan: Nama.");
+        var codeCol = Col("Kode");
+        var phoneCol = Col("Telepon");
+        var emailCol = Col("Email");
+        var addressCol = Col("Alamat");
+        var noteCol = Col("Catatan");
+        var creditCol = Col("BatasKasbon");
         var last = s.LastRowUsed()?.RowNumber() ?? 1;
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
@@ -74,17 +80,21 @@ public sealed class LocalDataExchangeService
         for (var row = 2; row <= last; row++)
         {
             var name = s.Cell(row, nameCol).GetString().Trim();
-            var code = Col("Kode") > 0 ? s.Cell(row, Col("Kode")).GetString().Trim() : "";
-            var phone = Col("Telepon") > 0 ? s.Cell(row, Col("Telepon")).GetString().Trim() : "";
+            var code = codeCol > 0 ? s.Cell(row, codeCol).GetString().Trim() : "";
+            var phone = phoneCol > 0 ? s.Cell(row, phoneCol).GetString().Trim() : "";
             if (name.Length == 0 || name.StartsWith("#")) continue;
             if (phone.Length > 0 && phone.Length < 6) { result.Errors.Add($"Baris {row}: telepon tidak valid."); result.Skipped++; continue; }
             long creditLimit = 0;
-            if (Col("BatasKasbon") > 0 && !string.IsNullOrWhiteSpace(s.Cell(row, Col("BatasKasbon")).GetString()) &&
-                (!Money.TryParse(s.Cell(row, Col("BatasKasbon")).GetString(), out creditLimit) || creditLimit < 0))
-            { result.Errors.Add($"Baris {row}: batas kasbon tidak valid."); result.Skipped++; continue; }
-            var email = Col("Email") > 0 ? s.Cell(row, Col("Email")).GetString().Trim() : "";
-            var address = Col("Alamat") > 0 ? s.Cell(row, Col("Alamat")).GetString().Trim() : "";
-            var note = Col("Catatan") > 0 ? s.Cell(row, Col("Catatan")).GetString().Trim() : "";
+            var creditProvided = false;
+            if (creditCol > 0 && !string.IsNullOrWhiteSpace(s.Cell(row, creditCol).GetString()))
+            {
+                creditProvided = true;
+                if (!Money.TryParse(s.Cell(row, creditCol).GetString(), out creditLimit) || creditLimit < 0)
+                { result.Errors.Add($"Baris {row}: batas kasbon tidak valid."); result.Skipped++; continue; }
+            }
+            var email = emailCol > 0 ? s.Cell(row, emailCol).GetString().Trim() : "";
+            var address = addressCol > 0 ? s.Cell(row, addressCol).GetString().Trim() : "";
+            var note = noteCol > 0 ? s.Cell(row, noteCol).GetString().Trim() : "";
             long? existing = null;
             if (code.Length > 0)
             {
@@ -103,10 +113,16 @@ public sealed class LocalDataExchangeService
             if (existing.HasValue)
             {
                 using var update = conn.CreateCommand(); update.Transaction = tx;
-                update.CommandText = "UPDATE members SET name=$n,phone=$p,email=$e,address=$a,note=$note,credit_limit=$limit,updated_at=$now WHERE id=$id";
-                update.AddParam("$id", existing.Value); update.AddParam("$n", name); update.AddParam("$p", phone);
-                update.AddParam("$e", email); update.AddParam("$a", address); update.AddParam("$note", note);
-                update.AddParam("$limit", creditLimit); update.AddParam("$now", now);
+                var sets = new List<string> { "name=$n", "updated_at=$now" };
+                update.AddParam("$id", existing.Value);
+                update.AddParam("$n", name);
+                update.AddParam("$now", now);
+                if (phone.Length > 0) { sets.Add("phone=$p"); update.AddParam("$p", phone); }
+                if (email.Length > 0) { sets.Add("email=$e"); update.AddParam("$e", email); }
+                if (address.Length > 0) { sets.Add("address=$a"); update.AddParam("$a", address); }
+                if (note.Length > 0) { sets.Add("note=$note"); update.AddParam("$note", note); }
+                if (creditProvided) { sets.Add("credit_limit=$limit"); update.AddParam("$limit", creditLimit); }
+                update.CommandText = "UPDATE members SET " + string.Join(", ", sets) + " WHERE id=$id";
                 update.ExecuteNonQuery();
                 result.Updated++;
             }
@@ -158,6 +174,9 @@ public sealed class LocalDataExchangeService
         int Col(string name) => headers.TryGetValue(Normalize(name), out var c) ? c : -1;
         var nameCol = Col("Nama");
         if (nameCol < 0) throw new InvalidOperationException("Kolom wajib tidak ditemukan: Nama.");
+        var phoneCol = Col("Telepon");
+        var addressCol = Col("Alamat");
+        var noteCol = Col("Catatan");
         var last = s.LastRowUsed()?.RowNumber() ?? 1;
         var repo = new SupplierRepository();
         var existing = repo.GetAll(includeInactive: true).ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
@@ -165,14 +184,16 @@ public sealed class LocalDataExchangeService
         {
             var name = s.Cell(row, nameCol).GetString().Trim();
             if (name.Length == 0 || name.StartsWith("#")) continue;
-            var phone = Col("Telepon") > 0 ? s.Cell(row, Col("Telepon")).GetString().Trim() : "";
-            var address = Col("Alamat") > 0 ? s.Cell(row, Col("Alamat")).GetString().Trim() : "";
-            var note = Col("Catatan") > 0 ? s.Cell(row, Col("Catatan")).GetString().Trim() : "";
+            var phone = phoneCol > 0 ? s.Cell(row, phoneCol).GetString().Trim() : "";
+            var address = addressCol > 0 ? s.Cell(row, addressCol).GetString().Trim() : "";
+            var note = noteCol > 0 ? s.Cell(row, noteCol).GetString().Trim() : "";
             try
             {
                 if (existing.TryGetValue(name, out var current))
                 {
-                    current.Phone = phone; current.Address = address; current.Note = note;
+                    if (phone.Length > 0) current.Phone = phone;
+                    if (address.Length > 0) current.Address = address;
+                    if (note.Length > 0) current.Note = note;
                     repo.Save(current); result.Updated++;
                 }
                 else
@@ -198,6 +219,8 @@ public sealed class LocalDataExchangeService
         var nameCol = Col("NamaSatuan");
         var factorCol = Col("Isi");
         var priceCol = Col("HargaJual");
+        var unitBarcodeCol = Col("BarcodeSatuan");
+        var activeCol = Col("Aktif");
         if (barcodeCol < 0 || nameCol < 0 || factorCol < 0 || priceCol < 0)
             throw new InvalidOperationException("Kolom wajib: BarcodeProduk, NamaSatuan, Isi, HargaJual.");
         var last = s.LastRowUsed()?.RowNumber() ?? 1;
@@ -217,12 +240,14 @@ public sealed class LocalDataExchangeService
                 if (product is null) { result.Errors.Add($"Baris {row}: barcode produk {barcode} tidak ditemukan."); result.Skipped++; continue; }
                 var existing = units.GetAll(product.Id, includeInactive: true)
                     .FirstOrDefault(u => u.Name.Equals(unitName, StringComparison.OrdinalIgnoreCase));
+                var fileBarcode = unitBarcodeCol > 0 ? s.Cell(row, unitBarcodeCol).GetString().Trim() : "";
+                var activeText = activeCol > 0 ? s.Cell(row, activeCol).GetString().Trim() : "";
                 var unit = new ProductUnit
                 {
                     Id = existing?.Id ?? 0, ProductId = product.Id, Name = unitName,
-                    Barcode = Col("BarcodeSatuan") > 0 ? s.Cell(row, Col("BarcodeSatuan")).GetString().Trim() : existing?.Barcode ?? "",
+                    Barcode = existing is not null && fileBarcode.Length == 0 ? existing.Barcode : fileBarcode,
                     Factor = factor, SellPrice = price,
-                    IsActive = Col("Aktif") <= 0 || IsYes(s.Cell(row, Col("Aktif")).GetString())
+                    IsActive = activeText.Length > 0 ? IsYes(activeText) : existing?.IsActive ?? true
                 };
                 units.Save(unit);
                 if (existing is null) result.Added++; else result.Updated++;
@@ -439,11 +464,9 @@ public sealed class LocalDataExchangeService
         wb.SaveAs(path);
     }
 
-    public string ExportGeneralLedgerCsv(string folder, DateTime from, DateTime to)
+    private List<(string Date, string Number, string Account, long Debit, long Credit, string Note)> BuildGeneralLedgerRows(DateTime from, DateTime to)
     {
-        OperatorSession.RequireManager();
         if (to.Date < from.Date) throw new InvalidOperationException("Periode tidak valid.");
-        Directory.CreateDirectory(folder);
         var fromIso = Db.Iso(from.Date);
         var toIso = Db.Iso(to.Date.AddDays(1));
         var rows = new List<(string Date, string Number, string Account, long Debit, long Credit, string Note)>();
@@ -561,6 +584,14 @@ public sealed class LocalDataExchangeService
                 rows.Add((date, number, method == "Tunai" ? "Kas" : "Bank Transfer", 0, amount, "Pembayaran pemasok " + method));
             }
         }
+        return rows;
+    }
+
+    public string ExportGeneralLedgerCsv(string folder, DateTime from, DateTime to)
+    {
+        OperatorSession.RequireManager();
+        var rows = BuildGeneralLedgerRows(from, to);
+        Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, "jurnal_umum.csv");
         var sb = new StringBuilder();
         sb.AppendLine("Tanggal,Nomor,Akun,Debit,Kredit,Keterangan");
@@ -570,7 +601,7 @@ public sealed class LocalDataExchangeService
             sb.AppendLine(string.Join(",", new[]
             {
                 Escape(row.Date), Escape(row.Number), Escape(row.Account),
-                row.Debit.ToString(CultureInfo.InvariantCulture), row.Credit.ToString(CultureInfo.InvariantCulture),
+                Escape(row.Debit.ToString(CultureInfo.InvariantCulture)), Escape(row.Credit.ToString(CultureInfo.InvariantCulture)),
                 Escape(row.Note)
             }));
             totalDebit += row.Debit; totalCredit += row.Credit;
@@ -585,22 +616,24 @@ public sealed class LocalDataExchangeService
     /// <summary>Format jurnal import akuntansi (kolom KodeAkun) untuk software pembukuan lain.</summary>
     public string ExportCodedJournalCsv(string folder, DateTime from, DateTime to)
     {
-        var source = ExportGeneralLedgerCsv(folder, from, to);
+        OperatorSession.RequireManager();
+        var rows = BuildGeneralLedgerRows(from, to);
+        Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, "jurnal_import_akuntansi.csv");
         var sb = new StringBuilder();
         sb.AppendLine("Tanggal,NoBukti,KodeAkun,NamaAkun,Debit,Kredit,Keterangan");
-        foreach (var line in File.ReadLines(source).Skip(1))
+        foreach (var row in rows.OrderBy(r => r.Date).ThenBy(r => r.Number))
         {
-            var fields = ParseCsvLine(line);
-            if (fields.Count < 6) continue;
-            var (code, name) = AccountCode(fields[2]);
+            var (code, name) = AccountCode(row.Account);
             sb.AppendLine(string.Join(",", new[]
             {
-                Escape(fields[0]), Escape(fields[1]), Escape(code), Escape(name),
-                fields[3], fields[4], Escape(fields[5])
+                Escape(row.Date), Escape(row.Number), Escape(code), Escape(name),
+                Escape(row.Debit.ToString(CultureInfo.InvariantCulture)), Escape(row.Credit.ToString(CultureInfo.InvariantCulture)),
+                Escape(row.Note)
             }));
         }
         File.WriteAllText(target, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        new SettingsRepository().AddAudit("export.journal_coded", $"Jurnal format import akuntansi {from:yyyy-MM-dd} s/d {to:yyyy-MM-dd}: {rows.Count} baris");
         return target;
     }
 
@@ -621,28 +654,6 @@ public sealed class LocalDataExchangeService
         _ when account.StartsWith("Biaya - ", StringComparison.Ordinal) => ("6-1000", account),
         _ => ("9-9999", account)
     };
-
-    private static List<string> ParseCsvLine(string line)
-    {
-        var fields = new List<string>();
-        var current = new StringBuilder();
-        var quoted = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            var ch = line[i];
-            if (quoted)
-            {
-                if (ch == '"' && i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
-                else if (ch == '"') quoted = false;
-                else current.Append(ch);
-            }
-            else if (ch == '"') quoted = true;
-            else if (ch == ',') { fields.Add(current.ToString()); current.Clear(); }
-            else current.Append(ch);
-        }
-        fields.Add(current.ToString());
-        return fields;
-    }
 
     private static string WriteCsv(string path, string[] headers, SqliteConnection conn, string sql,
         string fromIso, string toIso)

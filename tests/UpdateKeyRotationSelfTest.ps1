@@ -86,6 +86,27 @@ try {
         -Installer $installer -Version 9.9.9 -OutputFolder $output *> $null
     Expect ($LASTEXITCODE -ne 0) 'HEEPOS_UPDATE_KEY yang tidak ada ditolak'
 
+    # Generator kunci baru menolak path di dalam repo dan menghasilkan pasangan kunci di luar repo.
+    $newKeyScript = Join-Path $root 'tools\NewUpdateKey.ps1'
+    & $hostExe -NoProfile -ExecutionPolicy Bypass -File $newKeyScript `
+        -PrivateKeyPath (Join-Path $root 'kunci-bocor.private.pem') *> $null
+    Expect ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath (Join-Path $root 'kunci-bocor.private.pem'))) 'NewUpdateKey menolak kunci privat di dalam folder repo'
+    $generatedKey = Join-Path $temp 'generated.private.pem'
+    $resourceCopy = Join-Path $temp 'update-public.pem'
+    Copy-Item -LiteralPath (Join-Path $root 'src\HeePOS\Resources\update-public.pem') -Destination $resourceCopy -Force
+    & $hostExe -NoProfile -ExecutionPolicy Bypass -File $newKeyScript `
+        -PrivateKeyPath $generatedKey -AppendPublicKey -PublicKeyResource $resourceCopy | Out-Host
+    Expect ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $generatedKey)) 'NewUpdateKey membuat kunci privat di luar repo'
+    $resourceBlocks = @([regex]::Matches([IO.File]::ReadAllText($resourceCopy),
+        '-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----', [Text.RegularExpressions.RegexOptions]::Singleline))
+    Expect ($resourceBlocks.Count -ge 2) 'NewUpdateKey menambahkan public key baru tanpa menghapus kunci lama'
+    $genRsa = [Security.Cryptography.RSA]::Create()
+    try {
+        $genRsa.ImportFromPem([IO.File]::ReadAllText($generatedKey))
+        $genPub = $genRsa.ExportSubjectPublicKeyInfoPem().Trim()
+    } finally { $genRsa.Dispose() }
+    Expect ([IO.File]::ReadAllText($resourceCopy).Contains($genPub)) 'Public key yang ditambahkan cocok dengan kunci privat baru'
+
     Write-Host 'Semua uji rotasi kunci manifest lulus.'
 }
 finally {

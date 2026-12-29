@@ -346,6 +346,164 @@ public sealed class LocalFeatureTests
     }
 
     [Fact]
+    public void Coded_journal_export_keeps_multiline_fields_in_one_safe_record()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "heepos-journal-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var service = new LocalDataExchangeService();
+            var before = ReadCsvRecords(File.ReadAllText(service.ExportCodedJournalCsv(temp, DateTime.Today, DateTime.Today)));
+            var category = "Umum\n1,2,3,=1+1,=2+2,foo-" + Unique("J");
+            new BusinessReportRepository().AddExpense(category, 12_345, "Transfer", Unique("REF"), "Uji sel aman");
+
+            var coded = service.ExportCodedJournalCsv(temp, DateTime.Today, DateTime.Today);
+            var records = ReadCsvRecords(File.ReadAllText(coded));
+            Assert.Equal(before.Count + 2, records.Count);
+            Assert.All(records.Skip(1), r => Assert.Equal(7, r.Count));
+            Assert.DoesNotContain(records.Skip(1), r => r.Any(cell => cell.StartsWith("=")));
+            var debitRecord = Assert.Single(records.Skip(1), r =>
+                r.Count >= 7 && r[6] == "Biaya operasional" && r[3].Contains(category));
+            var expenseRecords = records.Where(r => r.Count >= 2 && r[1] == debitRecord[1]).ToList();
+            Assert.Equal(2, expenseRecords.Count);
+            Assert.Contains(expenseRecords, r => r[4] == "12345" && r[5] == "0");
+            Assert.Contains(expenseRecords, r => r[4] == "0" && r[5] == "12345");
+
+            var ledger = service.ExportGeneralLedgerCsv(temp, DateTime.Today, DateTime.Today);
+            var ledgerRecords = ReadCsvRecords(File.ReadAllText(ledger));
+            Assert.All(ledgerRecords.Skip(1), r => Assert.Equal(6, r.Count));
+            Assert.Contains(ledgerRecords, r => r[2] == "Biaya - " + category && r[5] == "Biaya operasional");
+            Assert.Contains(ledgerRecords, r => r[1] == debitRecord[1] && r[2] == "Bank Transfer" && r[4] == "12345");
+        }
+        finally
+        {
+            try { Directory.Delete(temp, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void Excel_import_minimal_columns_preserves_existing_optional_fields_and_status()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "heepos-import-preserve-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var service = new LocalDataExchangeService();
+            var tag = Unique("IMP");
+            string MakeWorkbook(string name, string[] headers, object?[] row)
+            {
+                var path = Path.Combine(temp, name);
+                using var wb = new ClosedXML.Excel.XLWorkbook();
+                var sheet = wb.Worksheets.Add("Data");
+                for (var c = 0; c < headers.Length; c++) sheet.Cell(1, c + 1).Value = headers[c];
+                for (var c = 0; c < row.Length; c++)
+                    if (row[c] is { } value) sheet.Cell(2, c + 1).Value = ClosedXML.Excel.XLCellValue.FromObject(value);
+                wb.SaveAs(path);
+                return path;
+            }
+
+            var memberPhone = "08" + Random.Shared.NextInt64(100_000_000, 999_999_999);
+            var members = new MemberRepository();
+            members.Save(new Member
+            {
+                Name = "Member Lama " + tag, Phone = memberPhone,
+                Email = "lama@example.com", Address = "Alamat Lama", Note = "Catatan Lama"
+            });
+            var member = members.GetByCodeOrPhone(memberPhone)!;
+            new MemberCreditRepository().SetCreditLimit(member.Id, 250_000);
+            var memberImport = service.ImportMembers(MakeWorkbook("members.xlsx",
+                ["Kode", "Nama"], [member.Code, "Member Baru " + tag]));
+            Assert.Equal(1, memberImport.Updated);
+            member = members.GetById(member.Id)!;
+            Assert.Equal("Member Baru " + tag, member.Name);
+            Assert.Equal(memberPhone, member.Phone);
+            Assert.Equal("lama@example.com", member.Email);
+            Assert.Equal("Alamat Lama", member.Address);
+            Assert.Equal("Catatan Lama", member.Note);
+            Assert.Equal(250_000, member.CreditLimit);
+
+            var suppliers = new SupplierRepository();
+            suppliers.Save(new Supplier
+            {
+                Name = "Pemasok Lama " + tag, Phone = "0215551234", Address = "Alamat Pemasok", Note = "Catatan Pemasok"
+            });
+            var supplier = suppliers.GetAll(includeInactive: true).Single(s => s.Name == "Pemasok Lama " + tag);
+            var supplierImport = service.ImportSuppliers(MakeWorkbook("suppliers.xlsx",
+                ["Nama", "Telepon", "Alamat", "Catatan"], ["Pemasok Lama " + tag, "", "", ""]));
+            Assert.Equal(1, supplierImport.Updated);
+            supplier = suppliers.GetById(supplier.Id)!;
+            Assert.Equal("0215551234", supplier.Phone);
+            Assert.Equal("Alamat Pemasok", supplier.Address);
+            Assert.Equal("Catatan Pemasok", supplier.Note);
+
+            var product = NewProduct("Produk satuan impor " + tag);
+            var units = new ProductUnitRepository();
+            units.Save(new ProductUnit
+            {
+                ProductId = product.Id, Name = "dus", Barcode = "DUS-LAMA",
+                Factor = 12, SellPrice = 120_000, IsActive = false
+            });
+            var unit = units.GetAll(product.Id, includeInactive: true).Single(u => u.Name == "dus");
+            var unitMissing = service.ImportUnits(MakeWorkbook("units-missing.xlsx",
+                ["BarcodeProduk", "NamaSatuan", "Isi", "HargaJual"], [product.Barcode, "dus", 24, 240_000]));
+            Assert.Equal(1, unitMissing.Updated);
+            unit = units.Get(unit.Id)!;
+            Assert.Equal(24, unit.Factor);
+            Assert.Equal("DUS-LAMA", unit.Barcode);
+            Assert.False(unit.IsActive);
+            var unitBlank = service.ImportUnits(MakeWorkbook("units-blank.xlsx",
+                ["BarcodeProduk", "NamaSatuan", "BarcodeSatuan", "Isi", "HargaJual", "Aktif"],
+                [product.Barcode, "dus", "", 36, 360_000, ""]));
+            Assert.Equal(1, unitBlank.Updated);
+            unit = units.Get(unit.Id)!;
+            Assert.Equal(36, unit.Factor);
+            Assert.Equal("DUS-LAMA", unit.Barcode);
+            Assert.False(unit.IsActive);
+        }
+        finally
+        {
+            try { Directory.Delete(temp, true); } catch (IOException) { }
+        }
+    }
+
+    private static List<List<string>> ReadCsvRecords(string text)
+    {
+        var records = new List<List<string>>();
+        var record = new List<string>();
+        var cell = new System.Text.StringBuilder();
+        var quoted = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (quoted)
+            {
+                if (c == '"')
+                {
+                    if (i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
+                    else quoted = false;
+                }
+                else cell.Append(c);
+            }
+            else if (c == '"') quoted = true;
+            else if (c == ',') { record.Add(cell.ToString()); cell.Clear(); }
+            else if (c == '\r' || c == '\n')
+            {
+                if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+                record.Add(cell.ToString()); cell.Clear();
+                if (record.Count > 1 || record[0].Length > 0) records.Add(record);
+                record = new List<string>();
+            }
+            else cell.Append(c);
+        }
+        if (cell.Length > 0 || record.Count > 0)
+        {
+            record.Add(cell.ToString());
+            records.Add(record);
+        }
+        return records;
+    }
+
+    [Fact]
     public void Sync_package_is_encrypted_and_import_is_idempotent()
     {
         var temp = Path.Combine(Path.GetTempPath(), "heepos-syncpkg-" + Guid.NewGuid().ToString("N"));

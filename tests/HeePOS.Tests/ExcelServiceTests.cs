@@ -213,6 +213,31 @@ public sealed class ExcelServiceTests : IDisposable
     }
 
     [Fact]
+    public void Existing_products_keep_min_stock_and_expiry_when_columns_are_missing_or_blank()
+    {
+        var code = Code("keepmin");
+        _products.Save(new Product
+        {
+            Barcode = code, Name = "Lama", Category = "Kategori Lama", Unit = "pcs",
+            CostPrice = 700, SellPrice = 900, Stock = 10, MinStock = 7, TrackExpiry = true
+        });
+
+        var missing = Workbook(["Barcode", "Nama", "HargaJual"], [code, "Baru", 1_000]);
+        Assert.Equal(1, _excel.Import(missing).Updated);
+        var product = _products.GetByBarcode(code)!;
+        Assert.Equal(7, product.MinStock);
+        Assert.True(product.TrackExpiry);
+        Assert.Equal("Kategori Lama", product.Category);
+        Assert.Equal(700, product.CostPrice);
+
+        var blank = Workbook(Standard, [code, "Baru Lagi", null, null, null, 1_100, null, null, null, null]);
+        Assert.Equal(1, _excel.Import(blank).Updated);
+        product = _products.GetByBarcode(code)!;
+        Assert.Equal(7, product.MinStock);
+        Assert.True(product.TrackExpiry);
+    }
+
+    [Fact]
     public void Plu_column_validates_digits_and_length_and_can_clear_an_existing_plu()
     {
         var code = Code("plu");
