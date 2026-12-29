@@ -55,6 +55,29 @@ function Reset-SandboxHost {
     }
     Start-Sleep -Seconds 3
 }
+function Read-QaSummary([string]$Name, [string]$ResultDirectory, [string]$ResultFile) {
+    $path = Join-Path $ResultDirectory $ResultFile
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        return [ordered]@{ name = $Name; result = 'missing'; resultFile = $path }
+    }
+    $data = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    if ($data.PSObject.Properties.Name -contains 'totalChecks') {
+        return [ordered]@{
+            name = $Name; resultFile = [IO.Path]::GetFileName($path)
+            passed = [int]$data.passed; total = [int]$data.totalChecks
+            failures = [int]$data.failures; fatal = [string]$data.fatal
+            checks = @($data.checks)
+        }
+    }
+    $checks = @($data.checks)
+    $failures = if ($data.PSObject.Properties.Name -contains 'failures') { [int]$data.failures } else { 0 }
+    return [ordered]@{
+        name = $Name; resultFile = [IO.Path]::GetFileName($path)
+        passed = [Math]::Max(0, $checks.Count - $failures); total = $checks.Count
+        failures = $failures; blocked = [bool]($data.PSObject.Properties.Name -contains 'blocked' -and $data.blocked)
+        checks = $checks
+    }
+}
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { Fail "Versi harus tiga angka (mis. 1.15.0): $Version" }
 if (-not $ReleaseDate) {
@@ -125,14 +148,14 @@ if ($DryRun) {
     @(
         "Buat branch $releaseBranch dari main",
         "BumpRelease ke $Version ($ReleaseDate)",
-        'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest',
+        'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest, UpdateKeyRotationSelfTest',
         'Restore locked, build Release -warnaserror, xUnit + coverage, smoke test, PowerLossTest, matriks restore',
         'Commit kode rilis + build installer (manifest bertanda tangan)',
-        'QA Windows Sandbox (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, ekspor laporan)',
+        'QA Windows Sandbox (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA',
         'Commit metadata SHA256SUMS',
         "Push branch, buat PR, tunggu checks, merge PR, pull main",
         "Buat & push tag v$Version",
-        'Buat GitHub Release dan unggah installer, update.json, update.json.sig, SHA256SUMS.txt',
+        'Buat GitHub Release dan unggah installer, update.json, update.json.sig, SHA256SUMS.txt, qa-summary-*.json/.md',
         'Unduh ulang aset rilis dan verifikasi checksum + VerifyRelease.ps1'
     ) | ForEach-Object { Write-Host "  - $_" }
     Write-Host 'DryRun selesai: preflight lulus.'
@@ -144,6 +167,8 @@ $tempRoot = Join-Path $env:TEMP ("heepos-release-$Version-" + [Guid]::NewGuid().
 $fixturesRoot = Join-Path $tempRoot 'fixtures-root'
 $coverageDir = Join-Path $tempRoot 'coverage'
 $sandboxResults = Join-Path $tempRoot 'sandbox'
+$qaSummaryJsonPath = $null
+$qaSummaryMdPath = $null
 try {
     Step 'Buat branch rilis dan bump versi'
     Git 'buat branch' @('switch', '-c', $releaseBranch)
@@ -157,10 +182,13 @@ try {
     Run-Pwsh 'SecretScanSelfTest' (Join-Path $root 'tests\SecretScanSelfTest.ps1')
     Run-Pwsh 'CoverageCheckSelfTest' (Join-Path $root 'tests\CoverageCheckSelfTest.ps1')
     Run-Pwsh 'VersioningSelfTest' (Join-Path $root 'tests\VersioningSelfTest.ps1')
+    Run-Pwsh 'UpdateKeyRotationSelfTest' (Join-Path $root 'tests\UpdateKeyRotationSelfTest.ps1')
 
     Step 'Build dan pengujian lokal'
     Run-External 'Restore locked' 'dotnet' @('restore', (Join-Path $root 'HeePOS.slnx'), '--locked-mode', '--nologo')
     Run-External 'Build Release' 'dotnet' @('build', (Join-Path $root 'HeePOS.slnx'), '--configuration', 'Release', '--no-restore', '--nologo', '-warnaserror')
+    Run-Pwsh 'SupportKeySafetySelfTest' (Join-Path $root 'tests\SupportKeySafetySelfTest.ps1') @(
+        '-PosSupportToolExe', (Join-Path $root 'tools\PosSupportTool\bin\Release\net10.0\PosSupportTool.exe'))
     Run-Pwsh 'xUnit + coverage' (Join-Path $root 'tests\RunUnitTests.ps1') @('-Configuration', 'Release', '-ResultsDirectory', $coverageDir)
     Run-Pwsh 'CheckCoverage' (Join-Path $root 'tools\CheckCoverage.ps1') @('-ResultsDirectory', $coverageDir, '-MinLine', '50', '-MinBranch', '38')
     Run-Pwsh 'Smoke test' (Join-Path $root 'tests\RunSmokeTest.ps1') @('-Configuration', 'Release', '-NoBuild') -Sta
@@ -192,7 +220,7 @@ try {
     }
 
     if (-not $SkipSandboxQa) {
-        Step 'QA Windows Sandbox (installer/upgrade, restore wizard, backup/restore + kunci, LAN, ekspor laporan)'
+        Step 'QA Windows Sandbox (installer/upgrade, restore wizard, backup/restore + kunci, LAN, PIN/idle, dasbor, ekspor laporan)'
         $previous = $null
         $candidates = @(Get-ChildItem -LiteralPath (Join-Path $root 'installer\output') -Filter 'HeePOS-Setup-*.exe' -File |
             Where-Object { $_.Name -ne "HeePOS-Setup-$Version.exe" })
@@ -231,12 +259,69 @@ try {
             '-TimeoutSeconds', '540'
         )
         Reset-SandboxHost
+        Run-Pwsh 'QA UI PIN step-up + kunci idle' (Join-Path $root 'tests\ui\Start-AuditUxSandbox.ps1') @(
+            '-Installer', $installerPath,
+            '-OutputDirectory', (Join-Path $sandboxResults 'audit-ux'),
+            '-TimeoutSeconds', '540'
+        )
+        Reset-SandboxHost
+        Run-Pwsh 'QA UI dasbor web LAN' (Join-Path $root 'tests\ui\Start-DashboardSandbox.ps1') @(
+            '-Installer', $installerPath,
+            '-OutputDirectory', (Join-Path $sandboxResults 'dashboard'),
+            '-TimeoutSeconds', '540'
+        )
+        Reset-SandboxHost
         Run-Pwsh 'QA UI ekspor laporan' (Join-Path $root 'tests\ui\Start-ReportExportSandbox.ps1') @(
             '-Installer', $installerPath,
             '-OutputDirectory', (Join-Path $sandboxResults 'report-export'),
             '-TimeoutSeconds', '540'
         )
         Reset-SandboxHost
+
+        Step 'Arsipkan ringkasan QA Windows Sandbox'
+        $qaSummaries = @(
+            Read-QaSummary 'installer-upgrade' (Join-Path $sandboxResults 'installer') 'installer-results.json'
+            Read-QaSummary 'installer-restore' (Join-Path $sandboxResults 'installer-restore') 'ui-checks.json'
+            Read-QaSummary 'backup-restore-key' (Join-Path $sandboxResults 'backup-restore') 'ui-checks.json'
+            Read-QaSummary 'lan-sync' (Join-Path $sandboxResults 'lan-sync') 'ui-checks.json'
+            Read-QaSummary 'audit-ux' (Join-Path $sandboxResults 'audit-ux') 'ui-checks.json'
+            Read-QaSummary 'dashboard' (Join-Path $sandboxResults 'dashboard') 'ui-checks.json'
+            Read-QaSummary 'report-export' (Join-Path $sandboxResults 'report-export') 'ui-checks.json'
+        )
+        foreach ($summary in $qaSummaries) {
+            if ($summary.Contains('result') -and $summary.result -eq 'missing') {
+                Fail "Hasil QA $($summary.name) tidak ditemukan: $($summary.resultFile)"
+            }
+            $summaryFailures = if ($summary.Contains('failures')) { [int]$summary.failures } else { 0 }
+            $summaryBlocked = $summary.Contains('blocked') -and [bool]$summary.blocked
+            if ($summaryFailures -gt 0 -or $summaryBlocked) {
+                Fail "Hasil QA $($summary.name) tidak lulus: failures=$summaryFailures blocked=$summaryBlocked."
+            }
+        }
+        $qaSummary = [ordered]@{
+            version = $Version; date = (Get-Date).ToString('o'); installerSha256 = $verification.sha256
+            schema = $verification.schema; results = $qaSummaries
+        }
+        $qaSummaryJsonPath = Join-Path $tempRoot "qa-summary-$Version.json"
+        $qaSummaryMdPath = Join-Path $tempRoot "qa-summary-$Version.md"
+        [IO.File]::WriteAllText($qaSummaryJsonPath, ($qaSummary | ConvertTo-Json -Depth 8),
+            [Text.UTF8Encoding]::new($false))
+        $qaMd = New-Object 'System.Collections.Generic.List[string]'
+        $qaMd.Add("# Ringkasan QA Windows Sandbox HeePOS $Version")
+        $qaMd.Add('')
+        $qaMd.Add("- Installer SHA256: ``$($verification.sha256)``")
+        $qaMd.Add("- Skema: $($verification.schema)")
+        $qaMd.Add('')
+        $qaMd.Add('| QA | Lulus | Total | Gagal |')
+        $qaMd.Add('| --- | ---: | ---: | ---: |')
+        foreach ($summary in $qaSummaries) {
+            $failed = [int]$summary.failures
+            if ($summary.Contains('blocked') -and $summary.blocked) { $failed++ }
+            $qaMd.Add("| $($summary.name) | $($summary.passed) | $($summary.total) | $failed |")
+        }
+        $qaMd.Add('')
+        [IO.File]::WriteAllText($qaSummaryMdPath, ($qaMd -join "`n"), [Text.UTF8Encoding]::new($false))
+        Write-Host "Ringkasan QA ditulis: $qaSummaryJsonPath"
     }
 
     Step 'Commit metadata rilis'
@@ -308,7 +393,8 @@ try {
         $notesLines += ''
     }
     if (-not $SkipSandboxQa) {
-        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, ekspor laporan).'
+        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan).'
+        $notesLines += "- Ringkasan bukti QA dilampirkan sebagai ``qa-summary-$Version.json`` dan ``qa-summary-$Version.md``."
         $notesLines += ''
     }
     $notesPath = Join-Path $tempRoot 'release-notes.md'
@@ -319,6 +405,10 @@ try {
         (Join-Path $root 'installer\output\update.json.sig')
     )
     if (Test-Path -LiteralPath $sig2Path -PathType Leaf) { $releaseAssets += $sig2Path }
+    if ($qaSummaryJsonPath -and (Test-Path -LiteralPath $qaSummaryJsonPath -PathType Leaf)) {
+        $releaseAssets += $qaSummaryJsonPath
+        $releaseAssets += $qaSummaryMdPath
+    }
     $releaseAssets += (Join-Path $root 'SHA256SUMS.txt')
     $releaseArgs = @(
         'release', 'create', "v$Version", '--repo', $Repository,
@@ -346,6 +436,17 @@ try {
     )
     if ($RequireSigned) { $verifyArgs += '-RequireSigned' }
     Run-Pwsh 'VerifyRelease aset unduhan' (Join-Path $root 'tools\VerifyRelease.ps1') $verifyArgs
+    if ($qaSummaryJsonPath) {
+        $downloadedSummary = Join-Path $downloadDir "qa-summary-$Version.json"
+        if (-not (Test-Path -LiteralPath $downloadedSummary -PathType Leaf)) {
+            Fail "Aset ringkasan QA tidak ditemukan di rilis: $downloadedSummary"
+        }
+        $parsedSummary = [IO.File]::ReadAllText($downloadedSummary) | ConvertFrom-Json
+        if ($parsedSummary.version -ne $Version -or @($parsedSummary.results).Count -lt 7) {
+            Fail 'Ringkasan QA yang diunduh tidak memuat semua hasil QA sandbox.'
+        }
+        Write-Host "Bukti QA rilis terverifikasi: $(@($parsedSummary.results).Count) blok QA."
+    }
 
     Write-Host ''
     Write-Host "Rilis $Version selesai: $releaseUrl" -ForegroundColor Green

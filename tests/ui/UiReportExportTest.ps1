@@ -261,6 +261,57 @@ try {
     Check 'Excel adalah workbook valid (header ZIP)' ($xlsxHead -eq 'PK') $xlsxHead
     Check 'PDF memiliki header PDF valid' ($pdfHead -eq '%PDF') $pdfHead
     Check 'file Excel dan PDF tidak kosong' ((Get-Item -LiteralPath $expectedXlsx).Length -gt 500 -and (Get-Item -LiteralPath $expectedPdf).Length -gt 500) ''
+
+    # Retensi laporan lama.
+    $oldReportXlsx = Join-Path $ExportFolder 'Laporan-20200101-20200102.xlsx'
+    $oldReportPdf = Join-Path $ExportFolder 'Laporan-20200101-20200102.pdf'
+    [IO.File]::WriteAllText($oldReportXlsx, 'laporan lama xlsx')
+    [IO.File]::WriteAllText($oldReportPdf, 'laporan lama pdf')
+    $oldStamp = (Get-Date).ToUniversalTime().AddDays(-60)
+    (Get-Item -LiteralPath $oldReportXlsx).LastWriteTimeUtc = $oldStamp
+    (Get-Item -LiteralPath $oldReportPdf).LastWriteTimeUtc = $oldStamp
+    Invoke-Button -Root $mainRoot -Name 'Ekspor Laporan Sekarang' -TimeoutMs 5000
+    $retDialog = $null
+    $swRet = [Diagnostics.Stopwatch]::StartNew()
+    while ($swRet.ElapsedMilliseconds -lt 30000 -and $null -eq $retDialog) {
+        foreach ($d in @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $app.Id -and $_.Class -eq '#32770' })) { $retDialog = $d; break }
+        if ($null -eq $retDialog) { Start-Sleep -Milliseconds 250 }
+    }
+    Check 'dialog ekspor dengan retensi muncul' ($null -ne $retDialog) ''
+    $retText = if ($retDialog) { Get-DialogText -Hwnd $retDialog.Handle } else { '' }
+    Log "dialog retensi laporan: title='$($retDialog.Title)' text='$retText'"
+    Check 'dialog menyebut 2 file laporan lama dihapus sesuai retensi' ($retText -match '2 file laporan lama dihapus sesuai retensi 30 hari') $retText
+    [void](Close-DialogButton -Hwnd $retDialog.Handle -Kind OK)
+    [void](Wait-WindowGone -Hwnd $retDialog.Handle -TimeoutMs 5000)
+    Check 'file laporan lama dihapus oleh retensi' (-not (Test-Path -LiteralPath $oldReportXlsx) -and -not (Test-Path -LiteralPath $oldReportPdf)) ''
+    Check 'file laporan terbaru tetap ada setelah retensi' ((Test-Path -LiteralPath $expectedXlsx) -and (Test-Path -LiteralPath $expectedPdf)) ''
+    Shot 'retensi-laporan'
+
+    # Folder tujuan tidak valid (berupa berkas) harus gagal dengan pesan jelas dan tidak menimpa laporan lama.
+    $xlsxHashBefore = (Get-FileHash -LiteralPath $expectedXlsx -Algorithm SHA256).Hash
+    $blockerFile = Join-Path (Split-Path $ExportFolder -Parent) 'bukan-folder.txt'
+    [IO.File]::WriteAllText($blockerFile, 'bukan folder')
+    $folderEdit2 = Find-EditNearLabel -Root $mainRoot -Label 'Folder tujuan ekspor laporan'
+    Check 'field folder ekspor ditemukan ulang untuk uji gagal' ($null -ne $folderEdit2) ''
+    Set-UiaValue -Element $folderEdit2 -Value $blockerFile
+    Start-Sleep -Milliseconds 250
+    Invoke-Button -Root $mainRoot -Name 'Ekspor Laporan Sekarang' -TimeoutMs 5000
+    $failDialog = $null
+    $swFail = [Diagnostics.Stopwatch]::StartNew()
+    while ($swFail.ElapsedMilliseconds -lt 30000 -and $null -eq $failDialog) {
+        foreach ($d in @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $app.Id -and $_.Class -eq '#32770' })) { $failDialog = $d; break }
+        if ($null -eq $failDialog) { Start-Sleep -Milliseconds 250 }
+    }
+    Check 'dialog kegagalan ekspor laporan muncul' ($null -ne $failDialog) ''
+    $failText = if ($failDialog) { Get-DialogText -Hwnd $failDialog.Handle } else { '' }
+    Log "dialog gagal laporan: title='$($failDialog.Title)' text='$failText'"
+    Check 'dialog kegagalan ekspor menjelaskan folder tidak valid' ($failText -match 'Ekspor laporan gagal' -and $failText -match 'folder|berkas|file|direktori|directory|exists') $failText
+    [void](Close-DialogButton -Hwnd $failDialog.Handle -Kind OK)
+    [void](Wait-WindowGone -Hwnd $failDialog.Handle -TimeoutMs 5000)
+    Start-Sleep -Milliseconds 500
+    Check 'laporan terbaru tidak terhapus/berubah setelah ekspor gagal' ((Test-Path -LiteralPath $expectedXlsx) -and
+        (Get-FileHash -LiteralPath $expectedXlsx -Algorithm SHA256).Hash -eq $xlsxHashBefore) ''
+    Shot 'ekspor-laporan-gagal'
     Log 'SEMUA TAHAP SELESAI'
 }
 catch {

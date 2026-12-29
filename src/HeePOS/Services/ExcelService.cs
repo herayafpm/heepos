@@ -195,8 +195,10 @@ public sealed class ExcelService
                                      "Tambahkan satuan konversi di editor produk.");
                 if (costPrice > 0) existing.CostPrice = costPrice;
                 existing.SellPrice = sellPrice;
-                existing.MinStock = minStock;
-                existing.TrackExpiry = trackExpiry;
+                if (minCol > 0 && !string.IsNullOrWhiteSpace(sheet.Cell(row, minCol).GetString()))
+                    existing.MinStock = minStock;
+                if (expiryCol > 0 && !string.IsNullOrWhiteSpace(sheet.Cell(row, expiryCol).GetString()))
+                    existing.TrackExpiry = trackExpiry;
                 if (pluCol > 0)
                 {
                     existing.ScalePlu = scalePlu;
