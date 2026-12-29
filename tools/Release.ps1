@@ -91,9 +91,15 @@ $changelog = [IO.File]::ReadAllText($changelogPath)
 if ($changelog -notmatch '(?m)^## Belum dirilis\s*$') {
     Fail "Bagian '## Belum dirilis' tidak ditemukan di CHANGELOG.md."
 }
-$updateKey = Join-Path $root 'tools\UpdateKey\update-key.private.pem'
+$updateKeyOverride = [Environment]::GetEnvironmentVariable('HEEPOS_UPDATE_KEY')
+$updateKey = if (-not [string]::IsNullOrWhiteSpace($updateKeyOverride)) { $updateKeyOverride }
+    else { Join-Path $root 'tools\UpdateKey\update-key.private.pem' }
 if (-not (Test-Path -LiteralPath $updateKey -PathType Leaf)) {
-    Fail "Kunci privat manifest pembaruan tidak ditemukan: $updateKey"
+    Fail "Kunci privat manifest pembaruan tidak ditemukan: $updateKey. Atur HEEPOS_UPDATE_KEY atau sediakan path kunci lama."
+}
+$updateKeyNext = [Environment]::GetEnvironmentVariable('HEEPOS_UPDATE_KEY_NEXT')
+if (-not [string]::IsNullOrWhiteSpace($updateKeyNext) -and -not (Test-Path -LiteralPath $updateKeyNext -PathType Leaf)) {
+    Fail "Kunci privat manifest pembaruan tambahan (HEEPOS_UPDATE_KEY_NEXT) tidak ditemukan: $updateKeyNext"
 }
 if ($RequireSigned) {
     $hasPfx = -not [string]::IsNullOrWhiteSpace($env:HEEPOS_SIGN_PFX)
@@ -296,20 +302,28 @@ try {
         "- Manifest ``update.json`` dan ``update.json.sig`` disertakan.",
         ''
     )
+    $sig2Path = Join-Path $root 'installer\output\update.json.sig2'
+    if (Test-Path -LiteralPath $sig2Path -PathType Leaf) {
+        $notesLines += "- Tanda tangan transisi ``update.json.sig2`` disertakan untuk rotasi kunci."
+        $notesLines += ''
+    }
     if (-not $SkipSandboxQa) {
         $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, ekspor laporan).'
         $notesLines += ''
     }
     $notesPath = Join-Path $tempRoot 'release-notes.md'
     [IO.File]::WriteAllText($notesPath, ($notesLines -join "`n"), [Text.UTF8Encoding]::new($false))
-    $releaseArgs = @(
-        'release', 'create', "v$Version", '--repo', $Repository,
-        '--title', "HeePOS $Version", '--notes-file', $notesPath,
+    $releaseAssets = @(
         $installerPath,
         (Join-Path $root 'installer\output\update.json'),
-        (Join-Path $root 'installer\output\update.json.sig'),
-        (Join-Path $root 'SHA256SUMS.txt')
+        (Join-Path $root 'installer\output\update.json.sig')
     )
+    if (Test-Path -LiteralPath $sig2Path -PathType Leaf) { $releaseAssets += $sig2Path }
+    $releaseAssets += (Join-Path $root 'SHA256SUMS.txt')
+    $releaseArgs = @(
+        'release', 'create', "v$Version", '--repo', $Repository,
+        '--title', "HeePOS $Version", '--notes-file', $notesPath
+    ) + $releaseAssets
     $releaseOut = & $ghExe @releaseArgs 2>&1
     if ($LASTEXITCODE -ne 0) { Fail "gh release create gagal: $($releaseOut -join ' ')" }
     $releaseUrl = ($releaseOut | Where-Object { $_ -match 'https?://' } | Select-Object -Last 1)

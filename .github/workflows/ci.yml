@@ -109,6 +109,9 @@ jobs:
       - name: Test local secret scanner
         shell: pwsh
         run: ./tests/SecretScanSelfTest.ps1
+      - name: Test update key rotation helpers
+        shell: pwsh
+        run: ./tests/UpdateKeyRotationSelfTest.ps1
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1
@@ -141,7 +144,7 @@ jobs:
         run: |
           $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
           $version = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
-          foreach ($name in @('update.json', 'update.json.sig')) {
+          foreach ($name in @('update.json', 'update.json.sig', 'update.json.sig2')) {
             if (Test-Path -LiteralPath (Join-Path 'installer/output' $name)) {
               throw "$name tidak boleh dibuat tanpa kunci privat pembaruan."
             }

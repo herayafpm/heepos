@@ -261,6 +261,42 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public void GitHub_optional_secondary_signature_is_fetched_and_allows_transition()
+    {
+        using var attacker = RSA.Create(2048);
+        var package = Publish(signer: attacker);
+        var secondary = Convert.ToBase64String(_key.SignData(package.Manifest,
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
+        var handler = new StubHandler(request =>
+        {
+            var uri = request.RequestUri!.AbsoluteUri;
+            if (uri.EndsWith("/update.json", StringComparison.Ordinal)) return Bytes(package.Manifest);
+            if (uri.EndsWith("/update.json.sig", StringComparison.Ordinal)) return Text(package.Signature);
+            if (uri.EndsWith("/update.json.sig2", StringComparison.Ordinal)) return Text(secondary);
+            if (uri.EndsWith("/" + package.FileName, StringComparison.Ordinal)) return Bytes(package.Installer);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var service = new UpdateService(_settings, _key.ExportSubjectPublicKeyInfoPem(), new HttpClient(handler));
+        var check = service.CheckGitHub(Repository);
+        Assert.True(check.Success, check.Message);
+        Assert.True(check.Available);
+        Assert.NotEmpty(check.SecondarySignatureBytes);
+        Assert.Contains(handler.Requests, uri => uri.AbsoluteUri == AssetPrefix + "update.json.sig2");
+
+        var downloaded = service.DownloadPackage(check);
+        try
+        {
+            Assert.True(File.Exists(downloaded.InstallerPath));
+            Assert.NotEmpty(downloaded.SecondarySignatureBytes);
+        }
+        finally
+        {
+            var dir = Path.GetDirectoryName(downloaded.InstallerPath);
+            if (dir is not null) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void GitHub_selected_setting_and_custom_repository_are_used_by_default()
     {
         var originalUseGitHub = _settings.UpdateUseGitHub;
