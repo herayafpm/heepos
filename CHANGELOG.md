@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.16.0] - 29 Desember 2026
 
 - **Rotasi kunci manifest pembaruan (bertahap):**
   - `UpdateService` membaca satu atau beberapa blok public key dari `update-public.pem`; manifest sah bila tanda tangan `update.json.sig` atau tanda tangan transisi opsional `update.json.sig2` cocok dengan salah satu kunci tertanam.
