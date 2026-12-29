@@ -195,6 +195,62 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public void Manifest_signed_by_either_embedded_transition_key_is_accepted()
+    {
+        using var nextKey = RSA.Create(2048);
+        var dualService = new UpdateService(_settings,
+            _key.ExportSubjectPublicKeyInfoPem() + Environment.NewLine + nextKey.ExportSubjectPublicKeyInfoPem());
+        Publish();
+        var oldResult = dualService.Check(_folder);
+        Assert.True(oldResult.Success && oldResult.Available, oldResult.Message);
+
+        Publish(signer: nextKey);
+        var nextResult = dualService.Check(_folder);
+        Assert.True(nextResult.Success && nextResult.Available, nextResult.Message);
+
+        using var attacker = RSA.Create(2048);
+        Publish(signer: attacker);
+        Assert.False(dualService.Check(_folder).Success);
+    }
+
+    [Fact]
+    public void Optional_secondary_signature_is_accepted_and_verified_during_staging()
+    {
+        using var attacker = RSA.Create(2048);
+        Publish(signer: attacker);
+        var manifestPath = Path.Combine(_folder, "update.json");
+        var secondary = Convert.ToBase64String(_key.SignData(File.ReadAllBytes(manifestPath),
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
+        File.WriteAllText(Path.Combine(_folder, "update.json.sig2"), secondary);
+
+        var result = _service.Check(_folder);
+        Assert.True(result.Success && result.Available, result.Message);
+        Assert.NotEmpty(result.SecondarySignatureBytes);
+        var staged = _service.StageVerifiedPackage(result);
+        try { Assert.Equal(_sha, UpdateService.ComputeSha256(staged)); }
+        finally { Directory.Delete(Path.GetDirectoryName(staged)!, true); }
+
+        // Jika signature tambahan dihapus dari hasil pemeriksaan, signature utama yang tidak valid ditolak.
+        Assert.Throws<InvalidOperationException>(() => _service.StageVerifiedPackage(new UpdateCheckResult
+        {
+            Success = true, Available = true, NewVersion = result.NewVersion, InstallerPath = result.InstallerPath,
+            Sha256 = result.Sha256, ManifestBytes = result.ManifestBytes, SignatureBytes = result.SignatureBytes
+        }));
+    }
+
+    [Fact]
+    public void Secondary_signature_alone_does_not_replace_required_primary_signature_file()
+    {
+        Publish(writeSignature: false);
+        var manifestPath = Path.Combine(_folder, "update.json");
+        File.WriteAllText(Path.Combine(_folder, "update.json.sig2"), Convert.ToBase64String(
+            _key.SignData(File.ReadAllBytes(manifestPath), HashAlgorithmName.SHA256, RSASignaturePadding.Pss)));
+        var result = _service.Check(_folder);
+        Assert.False(result.Success);
+        Assert.Contains("update.json.sig", result.Message);
+    }
+
+    [Fact]
     public void Staging_copies_a_verified_package()
     {
         Publish();

@@ -6,13 +6,17 @@ Dokumen ini dipakai sebelum rilis dianggap siap produksi. Isi **Status**, **Peng
 
 | Pemeriksaan | Hasil |
 | --- | --- |
-| xUnit + coverage | 387 lulus; baris 53,38%, cabang 38,97% |
+| xUnit + coverage | 391 lulus; baris 53,46%, cabang 39,05% |
 | Smoke test | 682 pemeriksaan lulus |
 | Matriks restore skema 2-22 | 172 pemeriksaan lulus |
 | Simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`) | Lulus |
-| QA installer Windows Sandbox (`tests/ui/Start-InstallerSandbox.ps1`) | 79 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.13.0 -> 1.14.0 |
-| Uji upgrade UI wizard (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus pada upgrade 1.13.0 -> 1.14.0 |
-| Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan lulus untuk 1.12.0 -> 1.13.0 dan 1.13.0 -> 1.14.0: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
+| Uji beban 10.000 produk / 50.000 transaksi (`SmokeTest --perf 10000 50000`) | Lulus 22,6 detik: buat transaksi 3.243 ms, ringkasan 365 hari 69 ms, snapshot laporan 809 ms, ekspor Excel 266 ms, backup 7.838 ms, validasi backup 3.546 ms |
+| Uji mandiri rotasi kunci manifest (`tests/UpdateKeyRotationSelfTest.ps1`) | Lulus: dual-sign `update.json.sig` + `.sig2`, verifikasi kunci lama/baru, pembersihan `.sig2` basi, override `HEEPOS_UPDATE_KEY`/`HEEPOS_UPDATE_KEY_NEXT`, penolakan kunci hilang |
+| QA installer Windows Sandbox (`tests/ui/Start-InstallerSandbox.ps1`) | 79 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.13.0 -> 1.14.0 dan 1.14.0 -> 1.15.0 |
+| Uji upgrade UI wizard (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus pada upgrade 1.13.0 -> 1.14.0 dan 1.14.0 -> 1.15.0 |
+| Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan lulus untuk 1.12.0 -> 1.13.0, 1.13.0 -> 1.14.0, dan 1.14.0 -> 1.15.0: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
+| Uji UI PIN step-up + kunci idle (`tests/ui/Start-AuditUxSandbox.ps1`) | 48 pemeriksaan lulus pada 1.15.0: aktivasi PIN + authenticator, PIN salah ditolak tanpa menutup dialog, Batal tidak menyimpan, PIN benar melanjutkan aksi, kunci otomatis 1 menit menutup dialog Voucher lalu menampilkan login, login ulang mengaktifkan kembali jendela utama |
+| Uji UI dasbor web LAN (`tests/ui/Start-DashboardSandbox.ps1`) | 37 pemeriksaan lulus pada 1.15.0: HTTP/HTTPS, `/api/summary`, HTML ringkasan + stok menipis, kode benar/salah/401, rate limit 429, nonaktifkan dasbor menghentikan layanan |
 | Uji UI ekspor laporan terjadwal (`tests/ui/Start-ReportExportSandbox.ps1`) | 26 pemeriksaan lulus: aktifkan, folder, interval/periode/retensi, simpan, ekspor manual, file Excel + PDF valid terbentuk |
 | Uji UI backup + kunci + backup lama + restore (`tests/ui/Start-BackupRestoreSandbox.ps1`) | 49 pemeriksaan lulus: ekspor `backup.key` terverifikasi, enkripsi backup lama plaintext, atur folder backup + tujuan, salin otomatis terverifikasi hash, ubah data, restore lewat file picker, login ulang, data kembali |
 | Uji UI wizard restore installer (`tests/ui/Start-InstallerRestoreSandbox.ps1`) | 39 pemeriksaan lulus: fresh install interaktif, backup `.db` terenkripsi + `backup.key` lintas komputer, kunci salah ditolak, restore berhasil, nama toko + produk kembali di aplikasi |
@@ -103,7 +107,8 @@ Bukti: dua PC/VM, IP, port, log firewall, screenshot laporan konsolidasi.
 ## 9. Pembaruan aplikasi
 
 - [ ] Update dalam aplikasi dari rilis sebelumnya ke rilis kandidat melalui GitHub Releases (Pengaturan -> Tentang -> Periksa Pembaruan -> Pasang Pembaruan) berhasil, aplikasi terbuka kembali, dan data utuh.
-- [ ] Mode folder lokal/USB untuk `update.json` + `update.json.sig` + installer berhasil.
+- [ ] Mode folder lokal/USB untuk `update.json` + `update.json.sig` + installer berhasil (dan `.sig2` bila rilis transisi rotasi kunci).
+- [ ] Prosedur rotasi kunci manifest (rilis transisi dual-sign, lalu rilis kunci baru) diuji di lingkungan terpisah sebelum dipakai produksi.
 - [ ] Manifest tanpa tanda tangan, signature salah, atau checksum salah ditolak.
 - [ ] Installer wizard interaktif (Advanced/OpenApp/Clean) sesuai hasil uji otomatis; data akun/produk/transaksi/kas tetap ada.
 
@@ -124,7 +129,7 @@ Bukti: hasil `PRAGMA integrity_check`, daftar file sebelum/sesudah, screenshot p
 - [ ] Sertifikat code signing produksi (OV/EV atau Azure Trusted Signing) tersedia di secret store; kunci privat pembaruan tersedia di mesin build tepercaya.
 - [ ] `pwsh -NoProfile -File build-installer.ps1 -RequireSigned` lulus 25 pemeriksaan; Authenticode installer, aplikasi, dan mesin restore semuanya `Valid`.
 - [ ] Installer ditandatangani diuji di PC bersih dengan SmartScreen/Smart App Control dan tidak memicu peringatan tidak dikenal.
-- [ ] `SHA256SUMS.txt`, `update.json`, dan `update.json.sig` diunggah bersama installer; verifikasi unduhan publik cocok.
+- [ ] `SHA256SUMS.txt`, `update.json`, dan `update.json.sig` (beserta `update.json.sig2` bila rilis transisi) diunggah bersama installer; verifikasi unduhan publik cocok.
 
 Bukti: `verification-<versi>.json`, sidik sertifikat, tautan rilis.
 

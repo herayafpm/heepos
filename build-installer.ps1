@@ -24,7 +24,19 @@ if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) {
     throw "PowerShell 7 (pwsh) diperlukan untuk verifikasi rilis dan penandatanganan manifest."
 }
 
-$updateKey = Join-Path $root "tools\UpdateKey\update-key.private.pem"
+$updateKeyOverride = [Environment]::GetEnvironmentVariable('HEEPOS_UPDATE_KEY')
+$updateKey = if (-not [string]::IsNullOrWhiteSpace($updateKeyOverride)) { $updateKeyOverride }
+    else { Join-Path $root "tools\UpdateKey\update-key.private.pem" }
+$updateKeyNext = [Environment]::GetEnvironmentVariable('HEEPOS_UPDATE_KEY_NEXT')
+if (-not [string]::IsNullOrWhiteSpace($updateKeyOverride) -and -not (Test-Path -LiteralPath $updateKey -PathType Leaf)) {
+    throw "HEEPOS_UPDATE_KEY menunjuk berkas yang tidak ditemukan: $updateKey"
+}
+if (-not [string]::IsNullOrWhiteSpace($updateKeyNext) -and -not (Test-Path -LiteralPath $updateKeyNext -PathType Leaf)) {
+    throw "HEEPOS_UPDATE_KEY_NEXT menunjuk berkas yang tidak ditemukan: $updateKeyNext"
+}
+if (-not [string]::IsNullOrWhiteSpace($updateKeyNext) -and -not (Test-Path -LiteralPath $updateKey -PathType Leaf)) {
+    throw "HEEPOS_UPDATE_KEY_NEXT memerlukan kunci utama pembaruan yang tersedia."
+}
 if ($RequireSigned) {
     $hasSigningIdentity = (-not [string]::IsNullOrWhiteSpace($env:HEEPOS_SIGN_PFX)) -or (-not [string]::IsNullOrWhiteSpace($env:HEEPOS_SIGN_CERT_SHA1))
     if (-not $hasSigningIdentity) {
@@ -105,11 +117,18 @@ if ($hasUpdateKey) {
     if ([string]::IsNullOrWhiteSpace($UpdateNotes)) {
         $UpdateNotes = "HeePOS $version (skema $schemaVersion). Cadangkan data sebelum migrasi; binary skema lama tidak dapat membuka skema lebih baru."
     }
-    & pwsh -NoProfile -File (Join-Path $root "tools\SignUpdate.ps1") -Installer $output -Version $version -Notes $UpdateNotes
+    $signArgs = @('-NoProfile', '-File', (Join-Path $root "tools\SignUpdate.ps1"),
+        '-Installer', $output, '-Version', $version, '-Notes', $UpdateNotes, '-KeyPath', $updateKey)
+    if (-not [string]::IsNullOrWhiteSpace($updateKeyNext)) { $signArgs += @('-SecondaryKeyPath', $updateKeyNext) }
+    & pwsh @signArgs
     if ($LASTEXITCODE -ne 0) { throw "Penandatanganan manifest pembaruan gagal." }
 }
 else {
     Write-Host "Kunci pembaruan tidak tersedia; manifest bertanda tangan tidak dibuat. Verifikasi dijalankan tanpa manifest."
+    foreach ($stale in @('update.json.sig2')) {
+        $stalePath = Join-Path (Split-Path $output -Parent) $stale
+        if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
+    }
     $verifyArgs += '-AllowUnsignedManifest'
 }
 & pwsh @verifyArgs

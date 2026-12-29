@@ -1,5 +1,17 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- **Rotasi kunci manifest pembaruan (bertahap):**
+  - `UpdateService` membaca satu atau beberapa blok public key dari `update-public.pem`; manifest sah bila tanda tangan `update.json.sig` atau tanda tangan transisi opsional `update.json.sig2` cocok dengan salah satu kunci tertanam.
+  - `tools/SignUpdate.ps1`, `build-installer.ps1`, `tools/VerifyRelease.ps1`, dan `tools/Release.ps1` mendukung `.sig2`, variabel `HEEPOS_UPDATE_KEY` (path kunci utama di luar repo) dan `HEEPOS_UPDATE_KEY_NEXT` (kunci berikutnya untuk transisi). Aset rilis `.sig2` ikut diunggah/diverifikasi bila ada; CI memeriksa `.sig2` tidak dibuat tanpa kunci privat.
+  - `tests/UpdateKeyRotationSelfTest.ps1` (dijalankan di job `package`) dan unit test `UpdateServiceTests`/`GitHubUpdateServiceTests` memverifikasi penandatanganan dua kunci, pembersihan `.sig2` basi, override env, penolakan kunci tidak valid, dan staging dengan signature tambahan. Prosedur rotasi ada di `docs/CODE-SIGNING.md`.
+- **QA UI PIN step-up & kunci otomatis idle:** `tests/ui/Start-AuditUxSandbox.ps1` + `UiAuditUxTest.ps1` + `RunAuditUxTest.ps1` menguji aktivasi PIN + authenticator lewat UI, penolakan PIN salah, pembatalan aksi tanpa menyimpan, lanjut setelah PIN benar, pengaturan kunci otomatis 1 menit, penutupan dialog modal saat idle, dan login ulang di Windows Sandbox 1.15.0 (48 pemeriksaan lulus).
+- **QA UI dasbor web LAN:** `tests/ui/Start-DashboardSandbox.ps1` + `UiDashboardTest.ps1` + `RunDashboardTest.ps1` menguji aktif/nonaktif dasbor, HTTP dan HTTPS, `/api/summary`, kode pasangan benar/salah/rate limit 429, ringkasan penjualan dan stok menipis di Windows Sandbox 1.15.0 (37 pemeriksaan lulus).
+- **QA update & upgrade 1.14.0 -> 1.15.0:** update dalam aplikasi dari GitHub Releases lulus 32 pemeriksaan; wizard upgrade interaktif lulus mode Advanced (118), OpenApp (113), dan Clean (94).
+- **Uji beban ulang:** `SmokeTest --perf 10000 50000` lulus (22,6 detik; buat 50.000 transaksi 3.243 ms, ringkasan 365 hari 69 ms, snapshot laporan 809 ms, ekspor Excel 266 ms, backup 7.838 ms, validasi backup 3.546 ms).
+- **Dokumentasi keamanan:** `docs/CODE-SIGNING.md` diperbarui dengan prosedur rotasi kunci bertahap dan `SECURITY.md` menjelaskan dukungan multi-key/`.sig2`.
+
 ## [1.15.0] - 28 Desember 2026
 
 - **QA update dalam aplikasi:** `Start-AppUpdateSandbox.ps1` membaca versi target dari `Directory.Build.props` dan meneruskannya ke `UiAppUpdateTest.ps1`; pemeriksaan catatan rilis tidak lagi bergantung pada teks rilis tertentu. Diuji 1.13.0 -> 1.14.0 di Windows Sandbox (32 pemeriksaan lulus).

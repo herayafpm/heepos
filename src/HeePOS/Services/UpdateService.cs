@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HeePOS.Data;
 using HeePOS.Infrastructure;
 
@@ -31,6 +32,7 @@ public sealed class UpdateCheckResult
     public string Sha256 { get; init; } = "";
     public byte[] ManifestBytes { get; init; } = Array.Empty<byte>();
     public byte[] SignatureBytes { get; init; } = Array.Empty<byte>();
+    public byte[] SecondarySignatureBytes { get; init; } = Array.Empty<byte>();
     public long PackageSize { get; init; }
     public DateTime CheckedAt { get; init; } = DateTime.Now;
     public string DownloadUrl { get; init; } = "";
@@ -52,22 +54,48 @@ public sealed class UpdateService
     private const int MaxSignatureBytes = 4_096;
     private const long MaxInstallerBytes = 512L * 1024L * 1024L;
     private static readonly HttpClient SharedHttpClient = CreateHttpClient();
+    private static readonly Regex PemPublicKeyBlock = new(
+        @"-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----", RegexOptions.Singleline | RegexOptions.Compiled);
 
     private readonly SettingsRepository _settings;
-    private readonly string _publicKey;
+    private readonly IReadOnlyList<string> _publicKeys;
     private readonly HttpClient _httpClient;
     private readonly string _gitHubBaseUrl;
 
     public UpdateService(SettingsRepository settings, string? publicKey = null, HttpClient? httpClient = null,
-        string? gitHubBaseUrl = null)
+        string? gitHubBaseUrl = null, IEnumerable<string>? additionalPublicKeys = null)
     {
         _settings = settings;
-        using var resource = typeof(UpdateService).Assembly.GetManifestResourceStream("HeePOS.UpdatePublicKey")
-            ?? throw new InvalidOperationException("Kunci verifikasi pembaruan tidak tersedia.");
-        using var reader = new StreamReader(resource);
-        _publicKey = publicKey ?? reader.ReadToEnd();
+        string keyText;
+        if (publicKey is null)
+        {
+            using var resource = typeof(UpdateService).Assembly.GetManifestResourceStream("HeePOS.UpdatePublicKey")
+                ?? throw new InvalidOperationException("Kunci verifikasi pembaruan tidak tersedia.");
+            using var reader = new StreamReader(resource);
+            keyText = reader.ReadToEnd();
+        }
+        else keyText = publicKey;
+
+        var keys = ExtractPublicKeys(keyText);
+        if (additionalPublicKeys is not null)
+            foreach (var extra in additionalPublicKeys)
+                foreach (var block in ExtractPublicKeys(extra))
+                    if (!keys.Contains(block, StringComparer.Ordinal)) keys.Add(block);
+        if (keys.Count == 0)
+            throw new InvalidOperationException("Kunci verifikasi pembaruan tidak tersedia.");
+        _publicKeys = keys;
         _httpClient = httpClient ?? SharedHttpClient;
         _gitHubBaseUrl = string.IsNullOrWhiteSpace(gitHubBaseUrl) ? DefaultGitHubBaseUrl : gitHubBaseUrl.TrimEnd('/');
+    }
+
+    private static List<string> ExtractPublicKeys(string? text)
+    {
+        var keys = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return keys;
+        foreach (Match match in PemPublicKeyBlock.Matches(text))
+            if (!keys.Contains(match.Value, StringComparer.Ordinal)) keys.Add(match.Value);
+        if (keys.Count == 0) keys.Add(text.Trim());
+        return keys;
     }
 
     private static HttpClient CreateHttpClient()
@@ -77,11 +105,28 @@ public sealed class UpdateService
         return client;
     }
 
-    private UpdateManifest Authenticate(byte[] payload, byte[] signature)
+    private UpdateManifest Authenticate(byte[] payload, byte[] signature, byte[]? secondarySignature = null)
     {
-        using var rsa = RSA.Create();
-        rsa.ImportFromPem(_publicKey);
-        if (!rsa.VerifyData(payload, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
+        var signatures = new List<byte[]>();
+        if (signature.Length > 0) signatures.Add(signature);
+        if (secondarySignature is { Length: > 0 }) signatures.Add(secondarySignature);
+        var verified = false;
+        foreach (var publicKey in _publicKeys)
+        {
+            using var rsa = RSA.Create();
+            try { rsa.ImportFromPem(publicKey); }
+            catch (Exception) { continue; }
+            foreach (var candidate in signatures)
+            {
+                if (rsa.VerifyData(payload, candidate, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
+                {
+                    verified = true;
+                    break;
+                }
+            }
+            if (verified) break;
+        }
+        if (!verified)
             throw new InvalidOperationException("Tanda tangan pembaruan tidak cocok dengan penerbit tepercaya.");
         var manifest = JsonSerializer.Deserialize<UpdateManifest>(payload,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
@@ -96,7 +141,7 @@ public sealed class UpdateService
 
     private UpdateManifest AuthenticateUpdateIdentity(UpdateCheckResult update)
     {
-        var manifest = Authenticate(update.ManifestBytes, update.SignatureBytes);
+        var manifest = Authenticate(update.ManifestBytes, update.SignatureBytes, update.SecondarySignatureBytes);
         if (!TryVersion(manifest.Version, out var version) || !TryVersion(AppInfo.Version, out var current) || version <= current ||
             manifest.Version.Trim() != update.NewVersion ||
             !string.Equals(manifest.Sha256, update.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -132,10 +177,13 @@ public sealed class UpdateService
         var signatureUrl = manifestUrl + ".sig";
         byte[] payload;
         byte[] signatureBytes;
+        byte[]? secondarySignatureBytes;
         try
         {
             payload = await GetBytesAsync(manifestUrl, MaxManifestBytes, token, "File update.json").ConfigureAwait(false);
             signatureBytes = await GetBytesAsync(signatureUrl, MaxSignatureBytes, token, "File update.json.sig").ConfigureAwait(false);
+            secondarySignatureBytes = await GetOptionalBytesAsync(manifestUrl + ".sig2", MaxSignatureBytes, token,
+                "File update.json.sig2").ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { return Fail("Pemeriksaan pembaruan ke GitHub melewati batas waktu. Periksa koneksi internet."); }
@@ -144,10 +192,13 @@ public sealed class UpdateService
 
         UpdateManifest manifest;
         byte[] signature;
+        byte[] secondarySignature = Array.Empty<byte>();
         try
         {
             signature = Convert.FromBase64String(Encoding.UTF8.GetString(signatureBytes).Trim());
-            manifest = Authenticate(payload, signature);
+            if (secondarySignatureBytes is { Length: > 0 })
+                secondarySignature = Convert.FromBase64String(Encoding.UTF8.GetString(secondarySignatureBytes).Trim());
+            manifest = Authenticate(payload, signature, secondarySignature);
         }
         catch (Exception ex)
         {
@@ -178,6 +229,7 @@ public sealed class UpdateService
             Sha256 = manifest.Sha256.Trim(),
             ManifestBytes = payload,
             SignatureBytes = signature,
+            SecondarySignatureBytes = secondarySignature,
             DownloadUrl = BuildGitHubDownloadUrl(repo, manifest.File),
             Repository = repo
         };
@@ -199,15 +251,25 @@ public sealed class UpdateService
         UpdateManifest manifest;
         byte[] payload;
         byte[] signature;
+        byte[] secondarySignature = Array.Empty<byte>();
         try
         {
             var signaturePath = manifestPath + ".sig";
+            var secondaryPath = manifestPath + ".sig2";
             if (!File.Exists(signaturePath)) return Fail("Tanda tangan update.json.sig tidak ditemukan.");
             if (new FileInfo(manifestPath).Length > MaxManifestBytes || new FileInfo(signaturePath).Length > MaxSignatureBytes)
                 return Fail("File manifest atau tanda tangan terlalu besar.");
             payload = File.ReadAllBytes(manifestPath);
             signature = Convert.FromBase64String(File.ReadAllText(signaturePath).Trim());
-            manifest = Authenticate(payload, signature);
+            if (File.Exists(secondaryPath))
+            {
+                if (new FileInfo(secondaryPath).Length > MaxSignatureBytes)
+                    return Fail("File manifest atau tanda tangan terlalu besar.");
+                var secondaryText = File.ReadAllText(secondaryPath).Trim();
+                if (secondaryText.Length > 0)
+                    secondarySignature = Convert.FromBase64String(secondaryText);
+            }
+            manifest = Authenticate(payload, signature, secondarySignature);
         }
         catch (Exception ex)
         {
@@ -279,6 +341,7 @@ public sealed class UpdateService
             Sha256 = manifest.Sha256.Trim(),
             ManifestBytes = payload,
             SignatureBytes = signature,
+            SecondarySignatureBytes = secondarySignature,
             PackageSize = new FileInfo(installer).Length
         };
     }
@@ -364,6 +427,7 @@ public sealed class UpdateService
                 Sha256 = update.Sha256,
                 ManifestBytes = update.ManifestBytes,
                 SignatureBytes = update.SignatureBytes,
+                SecondarySignatureBytes = update.SecondarySignatureBytes,
                 PackageSize = received,
                 CheckedAt = update.CheckedAt,
                 Repository = repository
@@ -462,6 +526,20 @@ public sealed class UpdateService
                 $"{label} tidak ditemukan di rilis terbaru GitHub. Pastikan repositori publik dan sudah memiliki rilis.");
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"{label} gagal diunduh (HTTP {(int)response.StatusCode}).");
+        return await ReadLimitedAsync(response, maxBytes, token, label).ConfigureAwait(false);
+    }
+
+    private async Task<byte[]?> GetOptionalBytesAsync(string url, int maxBytes, CancellationToken token, string label)
+    {
+        using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"{label} gagal diunduh (HTTP {(int)response.StatusCode}).");
+        return await ReadLimitedAsync(response, maxBytes, token, label).ConfigureAwait(false);
+    }
+
+    private static async Task<byte[]> ReadLimitedAsync(HttpResponseMessage response, int maxBytes, CancellationToken token, string label)
+    {
         if (response.Content.Headers.ContentLength > maxBytes)
             throw new InvalidOperationException($"{label} terlalu besar.");
         using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);

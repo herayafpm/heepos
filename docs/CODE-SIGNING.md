@@ -31,6 +31,8 @@ Authenticode Windows. Paket produksi membutuhkan keduanya.
 | `HEEPOS_SIGN_TIMESTAMP` | opsional | URL timestamp, bawaan `http://timestamp.digicert.com`; `none` untuk uji tanpa timestamp |
 | `HEEPOS_SIGN_VERIFY` | opsional | Isi `true` agar `SignArtifact.ps1` memverifikasi hasil tanda tangan |
 | `HEEPOS_SIGNTOOL` | opsional | Path eksplisit `signtool.exe` |
+| `HEEPOS_UPDATE_KEY` | opsional | Path kunci privat manifest pembaruan utama di luar repo (menggantikan path default `tools/UpdateKey/update-key.private.pem`) |
+| `HEEPOS_UPDATE_KEY_NEXT` | opsional | Path kunci privat manifest pembaruan berikutnya untuk tanda tangan transisi `update.json.sig2` |
 
 Jangan menaruh `.pfx`, password, atau kunci privat di repositori, log, artefak
 rilis, atau pesan commit.
@@ -122,7 +124,7 @@ uji SmartScreen di PC bersih.
 
 ## 9. Checklist penyiapan sertifikat produksi
 
-Status saat ini: **belum ada sertifikat produksi**, sehingga rilis 1.13.0 dan
+Status saat ini: **belum ada sertifikat produksi**, sehingga rilis 1.15.0 dan
 sebelumnya bertanda tangan manifest tetapi Authenticode `NotSigned`. Jangan
 memakai sertifikat self-signed untuk rilis publik.
 
@@ -133,8 +135,9 @@ memakai sertifikat self-signed untuk rilis publik.
      penerbit yang sesuai; integrasikan ke mesin build/CI yang dilindungi
      environment approval.
 2. Simpan `.pfx`/password atau kredensial cloud di secret store di luar
-   repositori. Pastikan `tools/UpdateKey/update-key.private.pem` juga hanya
-   ada di mesin build tepercaya; CI tidak boleh memuat kunci privat.
+   repositori. Pastikan kunci privat pembaruan (`HEEPOS_UPDATE_KEY` atau path
+   lokal `tools/UpdateKey/update-key.private.pem`) hanya ada di mesin build
+   tepercaya di luar folder repo; CI tidak boleh memuat kunci privat.
 3. Catat di runbook rilis: pemegang sertifikat, nomor seri/thumbprint, CA,
    tanggal kedaluwarsa, kontak pencabutan, dan prosedur rotasi.
 4. Di mesin build bersih, atur `HEEPOS_SIGN_PFX` + `HEEPOS_SIGN_PFX_PASSWORD`
@@ -155,3 +158,50 @@ memakai sertifikat self-signed untuk rilis publik.
 Sampai sertifikat tersedia, jangan menandai rilis sebagai bertanda tangan
 produksi dan tetap cantumkan status `Authenticode: NotSigned` di catatan rilis
 serta `README.md`.
+
+## 10. Rotasi kunci manifest pembaruan (bertahap)
+
+Aplikasi membaca `src/HeePOS/Resources/update-public.pem` sebagai satu atau lebih
+blok `-----BEGIN PUBLIC KEY-----`; manifest sah bila minimal satu tanda tangan
+cocok dengan salah satu kunci yang tertanam. Tanda tangan utama ada di
+`update.json.sig`; tanda tangan tambahan opsional ada di `update.json.sig2`.
+Aplikasi memverifikasi kedua file (jika `.sig2` ada) dan menerima bila salah satu
+cocok dengan kunci tepercaya. `SignUpdate.ps1`, `build-installer.ps1`,
+`VerifyRelease.ps1`, dan `Release.ps1` mendukung `.sig2` serta override
+`HEEPOS_UPDATE_KEY` / `HEEPOS_UPDATE_KEY_NEXT`.
+
+Prosedur rotasi yang aman (tanpa memutus pembaruan pengguna lama):
+
+1. **Siapkan kunci baru di luar repo** (mis. removable terenkripsi/secret store),
+   lalu arahkan `HEEPOS_UPDATE_KEY_NEXT` ke path tersebut. Jangan menaruh kunci
+   privat di folder repo atau CI. Cadangkan kunci baru secara terpisah sebelum
+   dipakai.
+2. **Rilis transisi:** tambahkan blok public key baru ke
+   `src/HeePOS/Resources/update-public.pem` (kunci lama tetap ada). Build dengan
+   `HEEPOS_UPDATE_KEY` = kunci lama (utama) dan `HEEPOS_UPDATE_KEY_NEXT` = kunci
+   baru (tambahan), lalu rilis. Aset rilis memuat `update.json.sig` (kunci lama,
+   agar aplikasi lama tetap bisa update) dan `update.json.sig2` (kunci baru).
+3. **Tunggu adopsi:** setelah pengguna memperbarui ke rilis transisi, aplikasi
+   mereka sudah memercayai kunci lama dan baru.
+4. **Selesaikan rotasi:** pada rilis berikutnya jadikan kunci baru sebagai
+   `HEEPOS_UPDATE_KEY` utama (tulis `update.json.sig` dengan kunci baru), hapus
+   kunci lama dari `update-public.pem`, dan hentikan penggunaan kunci lama.
+   Aplikasi versi transisi akan memverifikasi lewat kunci baru; aplikasi lama
+   yang belum pernah memperbarui tidak akan menerima rilis setelah kunci lama
+   dihapus (dokumentasikan masa transisinya).
+5. **Jika kunci lama bocor:** segera siapkan rilis transisi yang ditandatangani
+   kunci lama + baru (jika kunci lama masih dapat dipercaya untuk menandatangani)
+   atau koordinasikan pemulihan; setelah pengguna di versi transisi, selesaikan
+   rotasi dan tarik rilis lama bila perlu.
+
+```powershell
+# Rilis transisi: kunci lama sebagai utama, kunci baru sebagai tambahan
+$env:HEEPOS_UPDATE_KEY = 'E:\kunci\update-kunci-lama.private.pem'
+$env:HEEPOS_UPDATE_KEY_NEXT = 'E:\kunci\update-kunci-baru.private.pem'
+pwsh -NoProfile -File build-installer.ps1
+pwsh -NoProfile -File tests/UpdateKeyRotationSelfTest.ps1
+```
+
+`VerifyRelease.ps1` tetap menghitung satu pemeriksaan tanda tangan manifest
+(tidak mengubah jumlah pemeriksaan paket) dan menerima `.sig` atau `.sig2` yang
+cocok dengan kunci tertanam.

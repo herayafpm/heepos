@@ -74,12 +74,34 @@ $manifestSigned = $false
 if ($hasManifest -or $hasSignature) {
     Check 'Manifest pembaruan dan signature tersedia' ($hasManifest -and $hasSignature)
     $payload = [IO.File]::ReadAllBytes($manifestPath)
-    $signature = [Convert]::FromBase64String([IO.File]::ReadAllText($signaturePath).Trim())
-    $rsa = [Security.Cryptography.RSA]::Create()
-    try {
-        $rsa.ImportFromPem([HeePosReleaseMetadata]::Resource($app, 'HeePOS.UpdatePublicKey'))
-        Check 'Signature manifest dengan public key embedded aplikasi' ($rsa.VerifyData($payload, $signature, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pss))
-    } finally { $rsa.Dispose() }
+    $signatureCandidates = [Collections.Generic.List[byte[]]]::new()
+    $signatureCandidates.Add([Convert]::FromBase64String([IO.File]::ReadAllText($signaturePath).Trim()))
+    $secondaryPath = Join-Path $PackageDir 'update.json.sig2'
+    if (Test-Path -LiteralPath $secondaryPath -PathType Leaf) {
+        try {
+            $secondary = [Convert]::FromBase64String([IO.File]::ReadAllText($secondaryPath).Trim())
+            if ($secondary.Length -gt 0) { $signatureCandidates.Add($secondary) }
+        } catch { Write-Warning "File update.json.sig2 tidak dapat dibaca dan diabaikan: $($_.Exception.Message)" }
+    }
+    $publicKeyText = [HeePosReleaseMetadata]::Resource($app, 'HeePOS.UpdatePublicKey')
+    $publicKeys = @([regex]::Matches($publicKeyText, '-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----', [Text.RegularExpressions.RegexOptions]::Singleline) |
+        ForEach-Object { $_.Value })
+    if ($publicKeys.Count -eq 0) { $publicKeys = @($publicKeyText.Trim()) }
+    $signatureValid = $false
+    foreach ($publicKey in $publicKeys) {
+        $rsa = [Security.Cryptography.RSA]::Create()
+        try {
+            $rsa.ImportFromPem($publicKey)
+            foreach ($candidate in $signatureCandidates) {
+                if ($rsa.VerifyData($payload, $candidate, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pss)) {
+                    $signatureValid = $true
+                    break
+                }
+            }
+        } catch { } finally { $rsa.Dispose() }
+        if ($signatureValid) { break }
+    }
+    Check 'Signature manifest dengan public key embedded aplikasi' $signatureValid
     $manifest = [Text.Encoding]::UTF8.GetString($payload) | ConvertFrom-Json
     Check 'Versi dan nama paket manifest' ($manifest.version -eq $version -and $manifest.file -ceq $file)
     Check 'SHA256 installer cocok manifest' ($hash -ceq $manifest.sha256)
