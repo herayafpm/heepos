@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.19.0] - 30 Desember 2026
 
 - **Mode ketat kode pasangan menjadi default:** `sync.require_strong_pair_code` kini aktif secara bawaan; host memigrasikan kode pasangan lama 4-7 karakter ke kode acak 12 karakter saat dijalankan, terminal perlu memasukkan kode baru, dan mode ketat tetap dapat dinonaktifkan sementara untuk kompatibilitas.
 - **Rahasia otorisasi per outlet:** pengaturan host `sync.outlet_secrets` (`KODE=RAHASIA; ...` di halaman Sinkronisasi) dan `sync.outlet_secret` di terminal memungkinkan host menolak permintaan sinkronisasi untuk outlet tertentu bila rahasia kosong/salah; rahasia memakai pembanding waktu-konstan, percobaan salah dibatasi, dan nilai rahasia disembunyikan di audit. Bingkai LAN tetap dienkripsi dengan kunci turunan kode pasangan bersama (gunakan TLS untuk jaringan tidak tepercaya).
