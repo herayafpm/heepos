@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.21.0] - 30 Desember 2026
 
 - **Reservasi saldo gift card online:** di mode Terminal pembayaran gift card meminta host menahan saldo (`gift_card_reserve`, idempoten per ReservationId, kedaluwarsa otomatis 15 menit); penjualan tersinkron mengonsumsi reservasi tanpa memotong saldo dua kali. Guard `sync.gift_card_require_online` tetap aktif default; mode offline dapat diizinkan secara sadar dengan risiko terdokumentasi.
 - **Paritas finansial retur/void di host:** retur penjualan terminal kini membalik poin/member spend dan kasbon di host mengikuti aturan lokal (void sudah membalik poin/kasbon/stok); stok/batch/retur tetap diterapkan idempoten.
