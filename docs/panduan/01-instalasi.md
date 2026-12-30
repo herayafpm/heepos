@@ -11,7 +11,7 @@
 
 ## Memasang aplikasi
 
-1. Jalankan `HeePOS-Setup-1.20.0.exe`. Pemasangan tidak memerlukan hak administrator. Muncul "Windows melindungi PC Anda"? Ikuti [panduan peringatan SmartScreen](14-peringatan-smartscreen.md).
+1. Jalankan `HeePOS-Setup-1.21.0.exe`. Pemasangan tidak memerlukan hak administrator. Muncul "Windows melindungi PC Anda"? Ikuti [panduan peringatan SmartScreen](14-peringatan-smartscreen.md).
 2. Jika pindah dari komputer lama, pilih file backup `.db` di halaman **Pulihkan Data**. Untuk backup terenkripsi, pilih juga `backup.key` di halaman **Kunci Backup**. Toko baru cukup melewati halaman ini.
 3. Biarkan **Mulai dengan data bersih** di halaman **Data Bersih** tidak dicentang, kecuali Anda memang ingin [mulai dari nol](13-pemecahan-masalah.md#lupa-akun-pemilik).
 4. Buka HeePOS dari shortcut di Desktop atau Start Menu.
