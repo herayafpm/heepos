@@ -106,8 +106,9 @@ Tindak lanjut yang sudah dilakukan dan yang membutuhkan faktor eksternal:
 - **Atestasi provenance rilis**: job `published-release-qa` pada workflow tag
   mengunduh installer rilis, memverifikasi aset publik, lalu menerbitkan
   attestation provenance GitHub (`actions/attest-build-provenance`). Rilis
-  berikutnya diharapkan menghilangkan peringatan provenance pada pemeriksaan
-  `Signed-Releases`.
+  1.21.0 sudah menjalankan langkah ini dan attestation installer terverifikasi
+  dengan `gh attestation verify`; evaluasi Scorecard berikutnya diharapkan
+  menghilangkan peringatan provenance pada pemeriksaan `Signed-Releases`.
 - **Code-Review (0/10)**: aturan branch `main` mewajibkan pull request dan check
   `verify` + `package`, tetapi pemelihara tunggal saat ini menggabungkan PR
   sendiri sehingga belum ada persetujuan reviewer kedua. Ini membutuhkan
