@@ -161,6 +161,16 @@ public sealed class LanSecurityUnitTests
     }
 
     [Fact]
+    public void Strict_pair_code_policy_rejects_legacy_codes_only_when_enabled()
+    {
+        LanSyncService.ValidatePairCode("LAMA12", rejectLegacy: false);
+        LanSyncService.ValidatePairCode("LAMA1234", rejectLegacy: true);
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("LAMA12", rejectLegacy: true));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("ABC", rejectLegacy: false));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("", rejectLegacy: true));
+    }
+
+    [Fact]
     public void Certificate_factory_creates_distinct_self_signed_identities()
     {
         using var first = LanCertificate.CreateSelfSigned();

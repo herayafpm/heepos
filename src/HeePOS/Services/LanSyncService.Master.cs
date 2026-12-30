@@ -189,6 +189,9 @@ public sealed partial class LanSyncService
         var now = Db.Iso(DateTime.Now);
         var incoming = Db.ParseDate(string.IsNullOrWhiteSpace(dto.UpdatedAt) ? now : dto.UpdatedAt);
         var incomingUpdated = Db.Iso(incoming == DateTime.MinValue ? DateTime.Now : incoming);
+        var code = dto.Code.Trim().ToUpperInvariant();
+        if (!force && IsGiftCardOperation(dto))
+            return ApplyRemoteGiftCardOperation(conn, tx, dto, code, deviceId, now, incomingUpdated);
         long? existing = null;
         string hostUpdated = "";
         using (var find = conn.CreateCommand())
@@ -242,9 +245,175 @@ public sealed partial class LanSyncService
         using var inbox = conn.CreateCommand();
         inbox.Transaction = tx;
         inbox.CommandText = "INSERT OR IGNORE INTO sync_inbox(operation_uuid,device_id,applied_at) VALUES($u,'terminal',$now)";
-        inbox.AddParam("$u", "gift_card:" + dto.Code.Trim().ToUpperInvariant() + ":" + incomingUpdated); inbox.AddParam("$now", now);
+        inbox.AddParam("$u", "gift_card:" + code + ":" + incomingUpdated); inbox.AddParam("$now", now);
         inbox.ExecuteNonQuery();
         SyncRepository.LogChange(conn, tx, "gift_card", dto.Code ?? "", "upsert", new { dto.Code, dto.Balance });
         return true;
+    }
+
+    private static bool ApplyRemoteGiftCardOperation(SqliteConnection conn, SqliteTransaction tx, LanGiftCardDto dto,
+        string code, string deviceId, string now, string incomingUpdated)
+    {
+        var operationUuid = "gift_op:" + (deviceId ?? "").Trim() + ":" + dto.OperationId.Trim();
+        using (var applied = conn.CreateCommand())
+        {
+            applied.Transaction = tx;
+            applied.CommandText = "SELECT 1 FROM sync_inbox WHERE operation_uuid=$u";
+            applied.AddParam("$u", operationUuid);
+            if (applied.ExecuteScalar() is not null) return true;
+        }
+
+        long? existing = null;
+        long hostBalance = 0;
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = """
+                SELECT id,balance FROM gift_cards
+                WHERE ($uuid<>'' AND sync_uuid=$uuid) OR code=$code COLLATE NOCASE
+                ORDER BY CASE WHEN $uuid<>'' AND sync_uuid=$uuid THEN 0 ELSE 1 END LIMIT 1
+                """;
+            find.AddParam("$uuid", dto.SyncUuid ?? ""); find.AddParam("$code", code);
+            using var r = find.ExecuteReader();
+            if (r.Read()) { existing = r.GetInt64(0); hostBalance = r.GetInt64(1); }
+        }
+
+        var kind = dto.OperationKind;
+        var delta = dto.OperationDelta;
+        var uuid = string.IsNullOrWhiteSpace(dto.SyncUuid) ? SyncIds.NewUuid() : dto.SyncUuid;
+        long finalBalance;
+        if (kind == "create")
+        {
+            if (existing is not null)
+                return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                    "gift_card_exists", $"Gift card {code} sudah ada di host; operasi create tidak diterapkan.");
+            if (delta < 0)
+                return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                    "gift_card_delta_invalid", $"Saldo awal gift card {code} negatif.");
+            using (var insert = conn.CreateCommand())
+            {
+                insert.Transaction = tx;
+                insert.CommandText = """
+                    INSERT INTO gift_cards(code,initial_balance,balance,active,expires_at,sync_uuid,created_at,updated_at)
+                    VALUES($c,$init,$b,$a,$exp,$uuid,$now,$updated)
+                    """;
+                insert.AddParam("$c", code); insert.AddParam("$init", delta); insert.AddParam("$b", delta);
+                insert.AddParam("$a", dto.Active ? 1 : 0); insert.AddParam("$exp", dto.ExpiresAt);
+                insert.AddParam("$uuid", uuid); insert.AddParam("$now", now);
+                insert.AddParam("$updated", incomingUpdated);
+                insert.ExecuteNonQuery();
+            }
+            var id = Convert.ToInt64(Scalar(conn, tx, "SELECT last_insert_rowid()"));
+            if (delta > 0) AddGiftCardTransaction(conn, tx, id, delta, "topup", "Saldo awal sinkronisasi", now);
+            finalBalance = delta;
+        }
+        else if (kind is "topup" or "adjust")
+        {
+            if (existing is null)
+            {
+                if (delta < 0)
+                    return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                        "gift_card_missing", $"Gift card {code} tidak ditemukan di host untuk operasi {kind}.");
+                using (var insert = conn.CreateCommand())
+                {
+                    insert.Transaction = tx;
+                    insert.CommandText = """
+                        INSERT INTO gift_cards(code,initial_balance,balance,active,expires_at,sync_uuid,created_at,updated_at)
+                        VALUES($c,$init,$b,$a,$exp,$uuid,$now,$updated)
+                        """;
+                    insert.AddParam("$c", code); insert.AddParam("$init", delta); insert.AddParam("$b", delta);
+                    insert.AddParam("$a", dto.Active ? 1 : 0); insert.AddParam("$exp", dto.ExpiresAt);
+                    insert.AddParam("$uuid", uuid); insert.AddParam("$now", now);
+                    insert.AddParam("$updated", incomingUpdated);
+                    insert.ExecuteNonQuery();
+                }
+                var id = Convert.ToInt64(Scalar(conn, tx, "SELECT last_insert_rowid()"));
+                AddGiftCardTransaction(conn, tx, id, delta,
+                    kind == "adjust" ? "adjust" : "topup", "Sinkronisasi delta", now);
+                finalBalance = delta;
+            }
+            else
+            {
+                long newBalance;
+                try { newBalance = checked(hostBalance + delta); }
+                catch (OverflowException)
+                {
+                    return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                        "gift_card_overflow", $"Saldo gift card {code} di luar batas.");
+                }
+                if (newBalance < 0)
+                    return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                        "gift_card_insufficient", $"Saldo gift card {code} di host ({hostBalance}) tidak cukup untuk delta {delta}.");
+                using (var update = conn.CreateCommand())
+                {
+                    update.Transaction = tx;
+                    update.CommandText = "UPDATE gift_cards SET balance=$b, updated_at=$updated WHERE id=$id";
+                    update.AddParam("$b", newBalance); update.AddParam("$updated", incomingUpdated);
+                    update.AddParam("$id", existing.Value);
+                    update.ExecuteNonQuery();
+                }
+                AddGiftCardTransaction(conn, tx, existing.Value, delta,
+                    kind == "adjust" ? "adjust" : "topup", "Sinkronisasi delta", now);
+                finalBalance = newBalance;
+            }
+        }
+        else
+        {
+            if (existing is null)
+                return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                    "gift_card_missing", $"Gift card {code} tidak ditemukan di host untuk set_active.");
+            using (var update = conn.CreateCommand())
+            {
+                update.Transaction = tx;
+                update.CommandText = "UPDATE gift_cards SET active=$a, expires_at=$exp, updated_at=$updated WHERE id=$id";
+                update.AddParam("$a", dto.Active ? 1 : 0); update.AddParam("$exp", dto.ExpiresAt);
+                update.AddParam("$updated", incomingUpdated); update.AddParam("$id", existing.Value);
+                update.ExecuteNonQuery();
+            }
+            finalBalance = hostBalance;
+        }
+
+        using (var inbox = conn.CreateCommand())
+        {
+            inbox.Transaction = tx;
+            inbox.CommandText = "INSERT OR IGNORE INTO sync_inbox(operation_uuid,device_id,applied_at) VALUES($u,$d,$now)";
+            inbox.AddParam("$u", operationUuid);
+            inbox.AddParam("$d", string.IsNullOrWhiteSpace(deviceId) ? "terminal" : deviceId.Trim());
+            inbox.AddParam("$now", now);
+            inbox.ExecuteNonQuery();
+        }
+        SyncRepository.LogChange(conn, tx, "gift_card", dto.SyncUuid ?? code, "upsert",
+            new { Code = code, Balance = finalBalance });
+        return true;
+    }
+
+    private static bool RecordGiftCardOperationConflict(SqliteConnection conn, SqliteTransaction tx,
+        LanGiftCardDto dto, string? deviceId, string resolution, string detail)
+    {
+        SyncRepository.RecordConflict(conn, tx, "gift_card", dto.SyncUuid ?? dto.Code, (deviceId ?? "").Trim(),
+            resolution, detail, JsonSerializer.Serialize(dto));
+        return false;
+    }
+
+    private static object? Scalar(SqliteConnection conn, SqliteTransaction tx, string sql)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        return cmd.ExecuteScalar();
+    }
+
+    private static void AddGiftCardTransaction(SqliteConnection conn, SqliteTransaction tx,
+        long giftCardId, long amount, string kind, string note, string now)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO gift_card_transactions(gift_card_id, sale_id, amount, kind, note, created_at)
+            VALUES($c, NULL, $a, $k, $n, $now)
+            """;
+        cmd.AddParam("$c", giftCardId); cmd.AddParam("$a", amount); cmd.AddParam("$k", kind);
+        cmd.AddParam("$n", note); cmd.AddParam("$now", now);
+        cmd.ExecuteNonQuery();
     }
 }

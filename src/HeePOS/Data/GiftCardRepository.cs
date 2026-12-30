@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using HeePOS.Infrastructure;
 using HeePOS.Models;
@@ -64,7 +65,7 @@ public sealed class GiftCardRepository
         if (initialBalance > 0)
             AddTransaction(conn, tx, id, null, initialBalance, "topup", "Saldo awal");
         SyncRepository.LogChange(conn, tx, "gift_card", uuid, "upsert", new { code, balance = initialBalance });
-        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", uuid, id.ToString());
+        EnqueueGiftCardOperation(conn, tx, uuid, id, "create", initialBalance);
         AuditLog.Write(conn, tx, "giftcard.create", $"{code} saldo awal {initialBalance:N0}");
         tx.Commit();
         return GetByCode(code)!;
@@ -89,7 +90,7 @@ public sealed class GiftCardRepository
         }
         AddTransaction(conn, tx, card.Id, null, amount, "topup", note);
         SyncRepository.LogChange(conn, tx, "gift_card", card.SyncUuid, "upsert", new { card.Code, balance });
-        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", card.SyncUuid, card.Id.ToString());
+        EnqueueGiftCardOperation(conn, tx, card.SyncUuid, card.Id, "topup", amount);
         AuditLog.Write(conn, tx, "giftcard.topup", $"{card.Code} +{amount:N0} {note}".Trim());
         tx.Commit();
     }
@@ -108,8 +109,16 @@ public sealed class GiftCardRepository
         uuid.Transaction = tx;
         uuid.CommandText = "SELECT sync_uuid FROM gift_cards WHERE id=$id";
         uuid.AddParam("$id", id);
-        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", uuid.ExecuteScalar() as string ?? "", id.ToString());
+        EnqueueGiftCardOperation(conn, tx, uuid.ExecuteScalar() as string ?? "", id, "set_active", 0);
         tx.Commit();
+    }
+
+    private static void EnqueueGiftCardOperation(SqliteConnection conn, SqliteTransaction tx,
+        string entityUuid, long giftCardId, string kind, long delta)
+    {
+        var payload = JsonSerializer.Serialize(new LanGiftCardOperation
+        { GiftCardId = giftCardId, Kind = kind, Delta = delta });
+        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", entityUuid, payload);
     }
 
     public void Adjust(string code, long delta, string note)
@@ -130,7 +139,7 @@ public sealed class GiftCardRepository
         }
         AddTransaction(conn, tx, card.Id, null, delta, "adjust", note);
         SyncRepository.LogChange(conn, tx, "gift_card", card.SyncUuid, "upsert", new { card.Code, balance });
-        SyncRepository.EnqueueOutbox(conn, tx, "gift_card", card.SyncUuid, card.Id.ToString());
+        EnqueueGiftCardOperation(conn, tx, card.SyncUuid, card.Id, "adjust", delta);
         AuditLog.Write(conn, tx, "giftcard.adjust", $"{card.Code} {delta:+0;-0} {note}".Trim());
         tx.Commit();
     }

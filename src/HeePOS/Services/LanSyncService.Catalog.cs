@@ -133,6 +133,14 @@ public sealed partial class LanSyncService
         using var conn = Db.Open();
         using var tx = conn.BeginTransaction();
         var now = Db.Iso(DateTime.Now);
+        var pendingGiftUuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var pending = conn.CreateCommand())
+        {
+            pending.Transaction = tx;
+            pending.CommandText = "SELECT DISTINCT entity_uuid FROM sync_outbox WHERE entity='gift_card' AND status='pending'";
+            using var reader = pending.ExecuteReader();
+            while (reader.Read()) pendingGiftUuids.Add(reader.GetString(0));
+        }
         foreach (var p in catalog.Products)
         {
             if (string.IsNullOrWhiteSpace(p.Barcode) || string.IsNullOrWhiteSpace(p.Name)) continue;
@@ -314,13 +322,17 @@ public sealed partial class LanSyncService
         foreach (var g in catalog.GiftCards)
         {
             if (string.IsNullOrWhiteSpace(g.Code)) continue;
+            var keepLocal = !string.IsNullOrWhiteSpace(g.SyncUuid) && pendingGiftUuids.Contains(g.SyncUuid);
             using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO gift_cards(code,initial_balance,balance,active,expires_at,sync_uuid,created_at,updated_at)
                 VALUES($c,$init,$b,$a,$exp,$uuid,$now,$updated)
-                ON CONFLICT(code) DO UPDATE SET balance=excluded.balance, active=excluded.active,
-                    expires_at=excluded.expires_at, updated_at=excluded.updated_at,
+                ON CONFLICT(code) DO UPDATE SET
+                    balance=CASE WHEN $keep=1 THEN gift_cards.balance ELSE excluded.balance END,
+                    active=CASE WHEN $keep=1 THEN gift_cards.active ELSE excluded.active END,
+                    expires_at=CASE WHEN $keep=1 THEN gift_cards.expires_at ELSE excluded.expires_at END,
+                    updated_at=CASE WHEN $keep=1 THEN gift_cards.updated_at ELSE excluded.updated_at END,
                     sync_uuid=CASE WHEN excluded.sync_uuid<>'' THEN excluded.sync_uuid ELSE gift_cards.sync_uuid END
                 """;
             cmd.AddParam("$c", g.Code.Trim().ToUpperInvariant()); cmd.AddParam("$b", g.Balance);
@@ -328,6 +340,7 @@ public sealed partial class LanSyncService
             cmd.AddParam("$a", g.Active ? 1 : 0); cmd.AddParam("$exp", g.ExpiresAt); cmd.AddParam("$now", now);
             cmd.AddParam("$updated", string.IsNullOrWhiteSpace(g.UpdatedAt) ? now : g.UpdatedAt);
             cmd.AddParam("$uuid", g.SyncUuid ?? "");
+            cmd.AddParam("$keep", keepLocal ? 1 : 0);
             cmd.ExecuteNonQuery();
         }
         foreach (var l in catalog.Locations)

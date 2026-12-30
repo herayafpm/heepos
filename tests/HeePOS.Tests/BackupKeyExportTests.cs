@@ -24,10 +24,15 @@ public sealed class BackupKeyExportTests
             var target = Path.Combine(dir, "backup.key");
             BackupKeyExport.Export(target, settings);
 
-            Assert.Equal(File.ReadAllBytes(BackupCrypto.KeyPath), File.ReadAllBytes(target));
+            var rawKey = BackupCrypto.ReadRawKey();
+            Assert.Equal(32, File.ReadAllBytes(target).Length);
+            Assert.Equal(rawKey, File.ReadAllBytes(target));
+            Assert.NotEqual(rawKey, File.ReadAllBytes(BackupCrypto.KeyPath));
             Assert.True(BackupKeyExport.IsExported(settings));
             Assert.Contains("diekspor", BackupKeyExport.StatusText(settings));
             Assert.Throws<InvalidOperationException>(() => BackupKeyExport.Export(BackupCrypto.KeyPath, settings));
+            // Kunci hasil ekspor dapat dipakai sebagai kunci eksplisit di komputer lain.
+            Assert.True(BackupCrypto.IsValidKeyFile(target));
         }
         finally { Directory.Delete(dir, true); }
     }

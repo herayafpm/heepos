@@ -6,7 +6,7 @@
 
 Database dan backup dienkripsi dengan berkas `backup.key`. **Bila kunci hilang, data tidak bisa dibuka oleh siapa pun.**
 
-Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Simpan salinannya di tempat aman, terpisah dari komputer toko.
+Di folder data HeePOS, `backup.key` lokal dilindungi Windows DPAPI untuk akun dan komputer tersebut. Untuk cadangan atau memulihkan di komputer lain, gunakan **Ekspor Kunci Backup** yang menghasilkan file `backup.key` mentah 32 byte yang portabel. Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Simpan salinannya di tempat aman, terpisah dari komputer toko.
 
 ![Kunci backup](../images/backup-kunci.png)
 
@@ -37,7 +37,7 @@ Di **Pengaturan → Backup**, kartu **EKSPOR LAPORAN OTOMATIS** dapat mengekspor
 | Tombol | Fungsi |
 | --- | --- |
 | **Backup Sekarang** | Buat backup saat ini juga (dan salin otomatis ke tujuan bila aktif) |
-| **Ekspor Kunci Backup** | Salin `backup.key` |
+| **Ekspor Kunci Backup** | Ekspor `backup.key` mentah portabel (file lokal di folder data dilindungi DPAPI) |
 | **Salin Backup ke USB** | Salin backup terbaru dengan verifikasi. Ada pengingat tiap 7 hari (0 = mati) |
 | **Enkripsi Backup Lama** | Enkripsi backup dari versi lama |
 | **Pulihkan dari Backup** | Kembalikan data |
@@ -61,4 +61,4 @@ Aplikasi dapat memeriksa rilis baru dari dua sumber:
 
 ![Tentang](../images/pengaturan-tentang.png)
 
-Data toko tidak dihapus, tetapi buat backup dulu. Berkas yang tanda tangan atau checksum-nya tidak cocok akan ditolak. Saat skema data berubah, database lama disalin otomatis menjadi `pos-sebelum-update-*`. Versi lama tidak bisa membuka data yang sudah ditingkatkan. Pengguna HeePOS 1.6.0 harus memasang 1.6.1 atau versi lebih baru secara manual sekali karena kunci pembaruan berubah. Prosedur upgrade dan rollback lengkap ada di [runbook migrasi & rollback](../MIGRASI-ROLLBACK.md).
+Data toko tidak dihapus, tetapi buat backup dulu. Berkas yang tanda tangan atau checksum-nya tidak cocok akan ditolak. Saat skema data berubah, database lama disalin otomatis menjadi `pos-sebelum-update-*`. Versi lama tidak bisa membuka data yang sudah ditingkatkan. Pengguna HeePOS 1.6.0 harus memasang 1.6.1 atau versi lebih baru secara manual sekali karena kunci pembaruan berubah. Setelah rotasi kunci diselesaikan pada 1.18.0, pengguna versi 1.16.0 atau lebih lama yang belum pernah memasang 1.17.0 juga perlu memasang installer 1.17.0/1.18.0 secara manual sekali. Prosedur upgrade dan rollback lengkap ada di [runbook migrasi & rollback](../MIGRASI-ROLLBACK.md).

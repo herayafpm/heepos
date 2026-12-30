@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -19,9 +21,10 @@ namespace HeePOS.Services;
 /// and trailing data. Containers created by older versions (HEEPOS-BACKUP-1)
 /// remain readable. Plaintext .db backups are still accepted by restore.
 ///
-/// The 256-bit key lives next to the application data in backup.key. Copy that
-/// file together with the backups when restoring on another computer; without it
-/// encrypted snapshots cannot be recovered.
+/// The 256-bit key lives next to the application data in backup.key. On Windows the
+/// local copy is wrapped with DPAPI (CurrentUser) and bound to this user and machine;
+/// use BackupKeyExport to write the raw portable key for backups and other computers.
+/// Without the exported key encrypted snapshots cannot be recovered.
 /// </summary>
 public static class BackupCrypto
 {
@@ -37,6 +40,10 @@ public static class BackupCrypto
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private const int KeySize = 32;
+    private const string WrappedKeyHeaderText = "HEEPOS-BACKUP-KEY-DPAPI-1";
+    private const int CryptProtectUiForbidden = 0x1;
+    private static readonly byte[] WrappedKeyHeader = Encoding.ASCII.GetBytes(WrappedKeyHeaderText + "\n");
+    private static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("HeePOS.BackupKey.v1");
     private const long MaxLegacyBytes = 512L * 1024 * 1024;
     private const int HeaderSize = MagicLength + NonceSize + 4;
     private const int FrameHeaderSize = 4 + 1;
@@ -47,11 +54,46 @@ public static class BackupCrypto
     public static bool HasKey => File.Exists(KeyPath);
 
     /// <summary>
-    /// Terapkan ulang ACL ketat pada backup.key yang sudah ada, misalnya kunci yang dibuat
-    /// versi lama sebelum perlindungan izin ditambahkan. Mengembalikan true bila berhasil.
+    /// Terapkan ulang ACL ketat pada backup.key dan migrasikan kunci mentah lama
+    /// menjadi salinan lokal terlindungi DPAPI. Mengembalikan true bila ACL berhasil.
     /// </summary>
     public static bool HardenExistingKey()
-        => HasKey && ProtectKeyFile(KeyPath);
+    {
+        if (!HasKey) return false;
+        try
+        {
+            var fileBytes = File.ReadAllBytes(KeyPath);
+            if (fileBytes.Length == KeySize && OperatingSystem.IsWindows())
+            {
+                var rawKey = ReadKey(KeyPath);
+                try
+                {
+                    WriteKeyAtomically(KeyPath, rawKey, overwrite: true);
+                    try { File.SetAttributes(KeyPath, File.GetAttributes(KeyPath) | FileAttributes.Hidden); }
+                    catch (Exception) { /* hidden is cosmetic */ }
+                    AppLog.Info("security", "backup.key lokal dimigrasikan ke perlindungan DPAPI");
+                }
+                finally { CryptographicOperations.ZeroMemory(rawKey); }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("security", "Migrasi backup.key ke DPAPI gagal: " + ex.Message);
+        }
+        return ProtectKeyFile(KeyPath);
+    }
+
+    /// <summary>Membaca kunci mentah 32 byte (baik dari salinan DPAPI lokal maupun ekspor mentah).</summary>
+    public static byte[] ReadRawKey(string? keyPath = null)
+        => ReadKey(ResolveKeyPath(keyPath));
+
+    /// <summary>Hash pendek identitas kunci mentah; tidak membocorkan materi kunci.</summary>
+    public static string GetKeyFingerprint(string? keyPath = null)
+    {
+        var key = ReadRawKey(keyPath);
+        try { return Convert.ToHexString(SHA256.HashData(key))[..16].ToLowerInvariant(); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
 
     public static string GetRawKeySql(string? keyPath = null)
         => "x'" + Convert.ToHexString(ReadKey(ResolveKeyPath(keyPath))).ToLowerInvariant() + "'";
@@ -64,9 +106,20 @@ public static class BackupCrypto
 
     public static bool IsValidKeyFile(string path)
     {
-        try { return File.Exists(path) && new FileInfo(path).Length == KeySize; }
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var length = new FileInfo(path).Length;
+            if (length != KeySize && length <= WrappedKeyHeader.Length) return false;
+            var key = ReadKey(path);
+            CryptographicOperations.ZeroMemory(key);
+            return true;
+        }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (CryptographicException) { return false; }
+        catch (Win32Exception) { return false; }
     }
 
     /// <summary>Keep a supplied key for later restores when this PC has none yet.</summary>
@@ -495,13 +548,24 @@ public static class BackupCrypto
         var temp = full + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
+            var stored = EncodeKeyForLocalFile(key);
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(key);
+                stream.Write(stored);
                 stream.Flush(flushToDisk: true);
             }
             if (!IsValidKeyFile(temp))
                 throw new IOException("Ukuran kunci backup sementara tidak valid.");
+            if (overwrite && File.Exists(full))
+            {
+                try
+                {
+                    var attributes = File.GetAttributes(full);
+                    if ((attributes & (FileAttributes.Hidden | FileAttributes.ReadOnly)) != 0)
+                        File.SetAttributes(full, attributes & ~(FileAttributes.Hidden | FileAttributes.ReadOnly));
+                }
+                catch (Exception) { /* File.Move akan melaporkan kegagalan sebenarnya. */ }
+            }
             File.Move(temp, full, overwrite);
             temp = "";
         }
@@ -510,6 +574,97 @@ public static class BackupCrypto
             if (!string.IsNullOrEmpty(temp)) TryDelete(temp);
         }
     }
+
+    private static byte[] EncodeKeyForLocalFile(byte[] key)
+    {
+        if (!OperatingSystem.IsWindows()) return key;
+        var blob = DpapiTransform(key, DpapiEntropy, protect: true);
+        var wrapped = new byte[WrappedKeyHeader.Length + blob.Length];
+        WrappedKeyHeader.CopyTo(wrapped, 0);
+        blob.CopyTo(wrapped, WrappedKeyHeader.Length);
+        CryptographicOperations.ZeroMemory(blob);
+        return wrapped;
+    }
+
+    private static byte[] DecodeKey(byte[] data)
+    {
+        if (data.Length == KeySize) return data;
+        if (data.Length > WrappedKeyHeader.Length &&
+            data.AsSpan(0, WrappedKeyHeader.Length).SequenceEqual(WrappedKeyHeader))
+        {
+            if (!OperatingSystem.IsWindows())
+                throw new InvalidOperationException("Kunci backup lokal dilindungi DPAPI Windows. Gunakan file backup.key hasil ekspor.");
+            try
+            {
+                var blob = data.AsSpan(WrappedKeyHeader.Length).ToArray();
+                var key = DpapiTransform(blob, DpapiEntropy, protect: false);
+                if (key.Length != KeySize)
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                    throw new InvalidOperationException("Kunci backup tidak valid. Pulihkan file backup.key dari cadangan.");
+                }
+                return key;
+            }
+            catch (Exception ex) when (ex is CryptographicException or Win32Exception or InvalidOperationException)
+            {
+                throw new InvalidOperationException(
+                    "Kunci backup lokal dilindungi DPAPI dan tidak dapat dibuka di akun atau komputer ini. " +
+                    "Gunakan file backup.key hasil ekspor dari komputer asal.", ex);
+            }
+        }
+        throw new InvalidOperationException("Kunci backup tidak valid. Pulihkan file backup.key dari cadangan.");
+    }
+
+    private static byte[] DpapiTransform(byte[] input, byte[] entropy, bool protect)
+    {
+        var inputHandle = GCHandle.Alloc(input, GCHandleType.Pinned);
+        var entropyHandle = GCHandle.Alloc(entropy, GCHandleType.Pinned);
+        DataBlob output = default;
+        try
+        {
+            var inputBlob = new DataBlob { cbData = input.Length, pbData = inputHandle.AddrOfPinnedObject() };
+            var entropyBlob = new DataBlob { cbData = entropy.Length, pbData = entropyHandle.AddrOfPinnedObject() };
+            var ok = protect
+                ? CryptProtectData(ref inputBlob, "HeePOS backup key", ref entropyBlob, IntPtr.Zero, IntPtr.Zero,
+                    CryptProtectUiForbidden, out output)
+                : CryptUnprotectData(ref inputBlob, IntPtr.Zero, ref entropyBlob, IntPtr.Zero, IntPtr.Zero,
+                    CryptProtectUiForbidden, out output);
+            if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (output.cbData <= 0 || output.pbData == IntPtr.Zero)
+                throw new InvalidOperationException("DPAPI tidak mengembalikan data kunci.");
+            var result = new byte[output.cbData];
+            Marshal.Copy(output.pbData, result, 0, output.cbData);
+            return result;
+        }
+        finally
+        {
+            if (output.pbData != IntPtr.Zero) LocalFree(output.pbData);
+            inputHandle.Free();
+            entropyHandle.Free();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DataBlob
+    {
+        public int cbData;
+        public IntPtr pbData;
+    }
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectData(
+        ref DataBlob pDataIn, string? szDataDescr, ref DataBlob pOptionalEntropy,
+        IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DataBlob pDataOut);
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectData(
+        ref DataBlob pDataIn, IntPtr ppszDataDescr, ref DataBlob pOptionalEntropy,
+        IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DataBlob pDataOut);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LocalFree(IntPtr hMem);
 
     private static bool ProtectKeyFile(string path)
     {
@@ -540,7 +695,7 @@ public static class BackupCrypto
 
     private static byte[] ReadKey(string path)
     {
-        var key = File.ReadAllBytes(path);
+        var key = DecodeKey(File.ReadAllBytes(path));
         if (key.Length != KeySize)
             throw new InvalidOperationException("Kunci backup tidak valid. Pulihkan file backup.key dari cadangan.");
         return key;

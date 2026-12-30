@@ -46,8 +46,7 @@ public sealed class LanHostServer : IDisposable
         if (IsRunning) Stop();
         var listenPort = port ?? settings.SyncHostPort;
         _pairCode = LanSyncService.EnsurePairCode(settings).Trim();
-        if (_pairCode.Length < LanSyncService.LegacyMinPairCodeLength)
-            throw new InvalidOperationException("Kode pasangan LAN minimal 4 karakter.");
+        LanSyncService.ValidatePairCode(_pairCode, settings.SyncRequireStrongPairCode);
         if (LanSyncService.IsLegacyPairCode(_pairCode))
             AppLog.Warning("lan", "Kode pasangan LAN lama (<8 karakter) masih diterima; ganti dengan kode baru agar lebih kuat.");
         _rateLimiter = new LanRateLimiter();
@@ -280,6 +279,7 @@ public sealed class LanHostServer : IDisposable
             var acceptedMembers = new List<string>();
             var acceptedVouchers = new List<string>();
             var acceptedGiftCards = new List<string>();
+            var acceptedGiftCardOperations = new List<string>();
             var acceptedPurchaseOrders = new List<string>();
             var acceptedSupplierInvoices = new List<string>();
             var acceptedSupplierPayments = new List<string>();
@@ -456,8 +456,16 @@ public sealed class LanHostServer : IDisposable
                     using var tx = conn.BeginTransaction();
                     var applied = LanSyncService.ApplyRemoteGiftCard(conn, tx, gift, request.DeviceId);
                     tx.Commit();
-                    acceptedGiftCards.Add(gift.SyncUuid);
-                    if (!applied) errors.Add($"Gift card {gift.Code}: versi host lebih baru, saldo terminal dilewati.");
+                    if (LanSyncService.IsGiftCardOperation(gift))
+                    {
+                        acceptedGiftCardOperations.Add(gift.OperationId);
+                        if (!applied) errors.Add($"Gift card {gift.Code}: operasi {gift.OperationKind} ditolak, periksa konflik sinkronisasi.");
+                    }
+                    else
+                    {
+                        acceptedGiftCards.Add(gift.SyncUuid);
+                        if (!applied) errors.Add($"Gift card {gift.Code}: versi host lebih baru, saldo terminal dilewati.");
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -488,6 +496,7 @@ public sealed class LanHostServer : IDisposable
             response.AcceptedMemberUuids = acceptedMembers;
             response.AcceptedVoucherUuids = acceptedVouchers;
             response.AcceptedGiftCardUuids = acceptedGiftCards;
+            response.AcceptedGiftCardOperationIds = acceptedGiftCardOperations;
             response.AcceptedPurchaseOrderUuids = acceptedPurchaseOrders;
             response.AcceptedSupplierInvoiceUuids = acceptedSupplierInvoices;
             response.AcceptedSupplierPaymentUuids = acceptedSupplierPayments;

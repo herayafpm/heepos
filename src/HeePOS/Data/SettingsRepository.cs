@@ -23,7 +23,7 @@ public sealed class SettingsRepository
         "report.export_enabled", "report.export_folder", "report.export_interval_minutes", "report.export_days",
         "report.export_pdf", "report.export_keep_days",
         "sync.mode", "sync.device_name", "sync.host_port", "sync.pair_code", "sync.host_address", "sync.auto_sync",
-        "sync.tls", "sync.outlet_code", "dashboard.enabled", "dashboard.port", "dashboard.tls"
+        "sync.require_strong_pair_code", "sync.tls", "sync.outlet_code", "dashboard.enabled", "dashboard.port", "dashboard.tls"
     };
 
     public SettingsRepository()
@@ -279,6 +279,7 @@ public sealed class SettingsRepository
     public string SyncDeviceName { get => Get("sync.device_name", Environment.MachineName); set => Set("sync.device_name", value); }
     public int SyncHostPort { get => (int)Math.Clamp(GetLong("sync.host_port", 47777), 1024, 65535); set => Set("sync.host_port", (long)value); }
     public string SyncPairCode { get => Get("sync.pair_code"); set => Set("sync.pair_code", value); }
+    public bool SyncRequireStrongPairCode { get => GetBool("sync.require_strong_pair_code", false); set => Set("sync.require_strong_pair_code", value); }
     public string SyncHostAddress { get => Get("sync.host_address"); set => Set("sync.host_address", value); }
     public string SyncOutletCode { get => Get("sync.outlet_code"); set => Set("sync.outlet_code", value); }
     public string SyncToken { get => Get("sync.token"); set => Set("sync.token", value); }
