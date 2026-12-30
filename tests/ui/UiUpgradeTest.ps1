@@ -8,8 +8,8 @@
 param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
     [string]$Mode = 'Advanced',
-    [string]$OldVersion = '1.15.0',
-    [string]$NewVersion = '1.16.0'
+    [string]$OldVersion = '1.16.0',
+    [string]$NewVersion = '1.17.0'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
