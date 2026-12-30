@@ -6,8 +6,8 @@ param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
     [string]$Mode = 'Advanced',
     [string]$Tag = '',
-    [string]$OldVersion = '1.18.0',
-    [string]$NewVersion = '1.19.0'
+    [string]$OldVersion = '1.19.0',
+    [string]$NewVersion = '1.20.0'
 )
 if (-not $Tag) { $Tag = $Mode }
 $ErrorActionPreference = 'Continue'

@@ -5,8 +5,8 @@
 param(
     [ValidateSet('Advanced', 'OpenApp', 'Clean')]
     [string]$Mode = 'Advanced',
-    [string]$NewInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.19.0.exe'),
-    [string]$OldInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.18.0.exe'),
+    [string]$NewInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.20.0.exe'),
+    [string]$OldInstaller = (Join-Path $PSScriptRoot '..\..\installer\output\HeePOS-Setup-1.19.0.exe'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'hasil'),
     [int]$TimeoutSeconds = 560
 )
