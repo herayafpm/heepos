@@ -1,5 +1,9 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- **Bukti QA rilis 1.20.0:** 11 blok QA sandbox lulus (termasuk retry otomatis saat Sandbox timeout), QA pasca-rilis update GitHub 32/32 lulus, verifikasi rilis publik `tests/VerifyPublishedRelease.ps1` lulus di job workflow tag, OpenSSF Scorecard sukses, xUnit 419 lulus (baris 55,05%, cabang 41,27%), manifest ditandatangani kunci rotasi baru tanpa `.sig2`.
+
 ## [1.20.0] - 30 Desember 2026
 
 - **Dokumentasi repo arsip:** catatan repo arsip privat lama dihapus dari README/SECURITY setelah pemilik menghapus repo tersebut.
