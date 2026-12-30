@@ -1,5 +1,9 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- **Bukti QA rilis 1.19.0:** 11 blok QA sandbox lulus (`qa-summary-1.19.0.json/.md`: installer-upgrade 79, installer-restore 47, backup-restore-key 62, lan-sync 68, audit-ux 48, dashboard 51, report-export 34, app-update-folder 35, upgrade-advanced 118, upgrade-openapp 113, upgrade-clean 94), QA pasca-rilis update GitHub 32/32 lulus otomatis di `tools/Release.ps1`, manifest ditandatangani kunci rotasi baru tanpa `.sig2`; xUnit 416 lulus, cakupan baris 54,75%, cabang 41,1%.
+
 ## [1.19.0] - 30 Desember 2026
 
 - **Mode ketat kode pasangan menjadi default:** `sync.require_strong_pair_code` kini aktif secara bawaan; host memigrasikan kode pasangan lama 4-7 karakter ke kode acak 12 karakter saat dijalankan, terminal perlu memasukkan kode baru, dan mode ketat tetap dapat dinonaktifkan sementara untuk kompatibilitas.
