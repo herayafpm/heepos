@@ -2,6 +2,12 @@
 
 ## Belum dirilis
 
+- **Reservasi saldo gift card online:** di mode Terminal pembayaran gift card meminta host menahan saldo (`gift_card_reserve`, idempoten per ReservationId, kedaluwarsa otomatis 15 menit); penjualan tersinkron mengonsumsi reservasi tanpa memotong saldo dua kali. Guard `sync.gift_card_require_online` tetap aktif default; mode offline dapat diizinkan secara sadar dengan risiko terdokumentasi.
+- **Paritas finansial retur/void di host:** retur penjualan terminal kini membalik poin/member spend dan kasbon di host mengikuti aturan lokal (void sudah membalik poin/kasbon/stok); stok/batch/retur tetap diterapkan idempoten.
+- **Kunci backup terenkripsi langsung di installer:** halaman **Kata Sandi Kunci Backup** muncul otomatis untuk file `*.key` terenkripsi (PBKDF2-SHA256 + AES-256-GCM), didukung parameter `/RESTOREKEYPASSWORD` untuk instalasi senyap; `PosRestoreTool` mendekripsi ke file sementara terlindungi DPAPI lalu menghapusnya.
+- **Kode pasangan legacy dihapus:** opsi `sync.require_strong_pair_code` dan penerimaan kode 4–7 karakter dihapus; kode pasangan wajib 8–20 karakter dan host selalu memigrasikan kode lama ke kode acak 12 karakter.
+- **QA UI & pasokan:** `UiLanSyncTest` mengisi field rahasia outlet, menolak rahasia outlet salah, dan memastikan mode ketat lama sudah hilang; `UiBackupRestoreTest` menjalankan ekspor kunci terenkripsi lengkap (dialog kata sandi, simpan, verifikasi header/103 byte); `UiInstallerRestoreTest` menguji halaman **Kata Sandi Kunci Backup** (salah ditolak, benar melanjutkan restore); `InstallerTest` menguji `/RESTOREKEYPASSWORD` untuk restore senyap; job workflow tag mengattest installer rilis; badge OpenSSF Scorecard ditambahkan dan temuan/faktor eksternal dicatat di `docs/PROVENANCE.md`.
+- **Tes tambahan:** pengujian reservasi gift card (klien token, pemakaian ganda, ID/nominal bentrok, kedaluwarsa dan fallback redeem), dekripsi kunci terenkripsi via `RestoreCommand` (kunci benar, kata sandi salah/kosong, file rusak/terpotong), antrean outbox retur/void terminal, paritas host kumulatif poin/spend/kasbon retur, dan penolakan penyesuaian sebelum penjualan atau setelah void.
 - **Bukti QA rilis 1.20.0:** 11 blok QA sandbox lulus (termasuk retry otomatis saat Sandbox timeout), QA pasca-rilis update GitHub 32/32 lulus, verifikasi rilis publik `tests/VerifyPublishedRelease.ps1` lulus di job workflow tag, OpenSSF Scorecard sukses, xUnit 419 lulus (baris 55,05%, cabang 41,27%), manifest ditandatangani kunci rotasi baru tanpa `.sig2`.
 
 ## [1.20.0] - 30 Desember 2026

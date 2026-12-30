@@ -42,13 +42,15 @@ dan tidak melindungi dari situs unduhan pihak ketiga yang memalsukan berkas.
 
 Job `package` di `.github/workflows/ci.yml` membangun installer unsigned pada
 push non-PR dan membuat attestation provenance build GitHub untuk artefak CI
-(`actions/attest-build-provenance`). Ini membuktikan artefak dibangun oleh
-workflow tertentu pada commit tertentu; attestation ini **bukan** code signing
-dan tidak tersedia otomatis untuk installer yang dibangun lokal oleh
-`tools/Release.ps1`.
+(`actions/attest-build-provenance`). Untuk rilis yang dibangun lokal oleh
+`tools/Release.ps1`, job `published-release-qa` pada workflow tag
+`.github/workflows/installer-qa.yml` mengunduh installer yang sudah terbit,
+memverifikasi aset publik lewat `tests/VerifyPublishedRelease.ps1`, lalu membuat
+attestation provenance GitHub untuk installer rilis tersebut
+(`actions/attest-build-provenance`). Ini membuktikan artefak diterbitkan oleh
+workflow tag pada commit/tag tertentu; attestation ini **bukan** code signing.
 
-Verifikasi attestation artefak CI (bila diunduh dari workflow/rilis yang
-diattest):
+Verifikasi attestation artefak CI/rilis:
 
 ```powershell
 gh attestation verify .\HeePOS-Setup-<versi>.exe --repo herayafpm/heepos
@@ -82,9 +84,45 @@ bagian artefak rilis. Daftar dependensi langsung tetap dapat diperiksa di
 
 ## 5. Batas yang perlu diketahui
 
-- Installer rilis 1.16.0 dan sebelumnya masih `Authenticode: NotSigned`.
+- Installer rilis 1.16.0 dan seterusnya masih `Authenticode: NotSigned` sampai sertifikat CA produksi tersedia.
 - Kunci privat manifest pembaruan berada di mesin build tepercaya, bukan di
   repositori/CI; siapa pun yang memegang kunci itu dapat menandatangani manifest
   yang dipercaya aplikasi.
 - Provenance dan SBOM membuktikan asal dan komposisi artefak, bukan keamanan
   kode itu sendiri; tetap gunakan uji lapangan dan update keamanan.
+
+## 6. OpenSSF Scorecard dan tindak lanjut
+
+Workflow `.github/workflows/scorecard.yml` menjalankan OpenSSF Scorecard pada
+push ke `main`, mingguan, perubahan aturan branch protection, dan manual; hasil
+SARIF diunggah ke GitHub Code Scanning dan badge publik dipasang di README.
+Skor publik per 30 Desember 2026 adalah **7,2** pada commit `041679d`.
+Pemeriksaan yang sudah penuh (10/10): `Security-Policy`, `Dangerous-Workflow`,
+`Token-Permissions`, `Dependency-Update-Tool`, `Binary-Artifacts`,
+`Pinned-Dependencies`, `License`, `Vulnerabilities`, `SAST`, dan `CI-Tests`.
+
+Tindak lanjut yang sudah dilakukan dan yang membutuhkan faktor eksternal:
+
+- **Atestasi provenance rilis**: job `published-release-qa` pada workflow tag
+  mengunduh installer rilis, memverifikasi aset publik, lalu menerbitkan
+  attestation provenance GitHub (`actions/attest-build-provenance`). Rilis
+  berikutnya diharapkan menghilangkan peringatan provenance pada pemeriksaan
+  `Signed-Releases`.
+- **Code-Review (0/10)**: aturan branch `main` mewajibkan pull request dan check
+  `verify` + `package`, tetapi pemelihara tunggal saat ini menggabungkan PR
+  sendiri sehingga belum ada persetujuan reviewer kedua. Ini membutuhkan
+  kontributor/reviewer eksternal; lihat ajakan kolaborasi di README.
+- **Maintained (0/10)**: repository dibuat kurang dari 90 hari sehingga skor
+  naik otomatis setelah melewati ambang usia tersebut.
+- **CII-Best-Practices (0/10)**: pendaftaran OpenSSF Best Practices Badge
+  membutuhkan komitmen dan pengisian formulir publik di luar repositori.
+- **Fuzzing (0/10)**: belum ada integrasi fuzzer/OSS-Fuzz; fuzz test untuk
+  parser backup/QR/token dapat ditambahkan sebagai kontribusi lanjutan.
+- **Packaging (-1)**: tidak ada workflow publikasi paket; HeePOS didistribusikan
+  sebagai installer desktop lewat GitHub Releases, bukan paket registry bahasa.
+- **Branch-Protection**: Scorecard melaporkan error token internal saat membaca
+  aturan klasik GitHub; aturan proteksi `main` sudah aktif dan diverifikasi
+  manual (`verify`/`package`, strict checks, enforce admins, tanpa force-push/
+  hapus, wajib menyelesaikan diskusi).
+- **Contributors (3/10)**: kontribusi berasal dari satu organisasi; ajakan
+  kolaborasi dan templat issue terbuka untuk kontributor eksternal.

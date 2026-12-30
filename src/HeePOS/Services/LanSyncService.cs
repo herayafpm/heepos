@@ -30,11 +30,10 @@ public sealed partial class LanSyncService
         var existing = settings.SyncPairCode.Trim();
         if (!string.IsNullOrWhiteSpace(existing))
         {
-            // Mode ketat (default) memigrasikan kode host lama 4-7 karakter secara otomatis
-            // ke kode acak 12 karakter; terminal perlu memasukkan kode baru dari host.
-            if (!(settings.SyncRequireStrongPairCode && settings.SyncMode == "host" && IsLegacyPairCode(existing)))
+            // Kode lama 4-7 karakter dimigrasikan otomatis ke kode acak 12 karakter.
+            if (!IsLegacyPairCode(existing))
                 return existing;
-            AppLog.Warning("lan", "Kode pasangan host lama (<8 karakter) dimigrasikan otomatis ke kode 12 karakter.");
+            AppLog.Warning("lan", "Kode pasangan lama (<8 karakter) dimigrasikan otomatis ke kode 12 karakter.");
         }
         var code = GeneratePairCode();
         settings.SyncPairCode = code;
@@ -142,24 +141,23 @@ public sealed partial class LanSyncService
         return token;
     }
 
-    /// <summary>Kode lama 4-7 karakter tetap diterima agar terminal yang sudah dipasang tidak putus.</summary>
+    /// <summary>
+    /// Mengenali kode pasangan lama 4-7 karakter hanya untuk migrasi otomatis;
+    /// kode itu tidak lagi diterima untuk host, terminal, maupun validasi.
+    /// </summary>
     public static bool IsLegacyPairCode(string? code)
     {
         var length = (code ?? "").Trim().Length;
         return length >= LegacyMinPairCodeLength && length < MinPairCodeLength;
     }
 
-    /// <summary>
-    /// Validasi panjang minimum kode pasangan; mode ketat menolak kode legacy 4-7 karakter.
-    /// </summary>
-    public static void ValidatePairCode(string? code, bool rejectLegacy)
+    /// <summary>Validasi kode pasangan; kode legacy 4-7 karakter sudah tidak didukung.</summary>
+    public static void ValidatePairCode(string? code)
     {
         var length = (code ?? "").Trim().Length;
-        if (length < LegacyMinPairCodeLength)
-            throw new InvalidOperationException("Kode pasangan minimal 4 karakter untuk mode Host/Terminal.");
-        if (rejectLegacy && length < MinPairCodeLength)
+        if (length < MinPairCodeLength)
             throw new InvalidOperationException(
-                "Mode ketat menolak kode pasangan lama (<8 karakter). Ganti dengan kode 8-20 karakter atau matikan mode ketat.");
+                "Kode pasangan minimal 8 karakter. Kode pasangan lama (<8 karakter) sudah tidak didukung; perbarui kode host dan terminal.");
     }
 
     public LanResponse SyncNow()
@@ -170,7 +168,7 @@ public sealed partial class LanSyncService
         if (host.Length == 0) throw new InvalidOperationException("Alamat host LAN belum diisi.");
         var pairCode = _settings.SyncPairCode.Trim();
         if (pairCode.Length == 0) throw new InvalidOperationException("Kode pasangan LAN belum diisi.");
-        ValidatePairCode(pairCode, _settings.SyncRequireStrongPairCode);
+        ValidatePairCode(pairCode);
         var device = _sync.EnsureDevice("terminal", _settings.SyncDeviceName);
         var pending = _sync.GetPendingOutbox(200);
         var sales = new List<LanSaleDto>();
@@ -186,6 +184,9 @@ public sealed partial class LanSyncService
                 continue;
             }
             var dto = LanSaleDto.FromSale(sale, MemberCode(sale.MemberId));
+            dto.GiftCardReservationId = sale.GiftCardAmount > 0
+                ? GiftCardRepository.GetSaleReservationId(sale.Id)
+                : "";
             dto.ShiftSyncUuid = ShiftSyncUuid(sale.ShiftId);
             dto.OutletCode = string.IsNullOrWhiteSpace(_settings.SyncOutletCode) ? OutletCode(sale.OutletId) : _settings.SyncOutletCode.Trim();
             sales.Add(dto);
@@ -492,29 +493,69 @@ public sealed partial class LanSyncService
 
     /// <summary>
     /// Di mode Terminal, pembayaran gift card memerlukan host LAN terhubung (default)
-    /// agar saldo kartu bersama tidak dipakai ganda saat offline.
+    /// dan menahan saldo di host (reservasi) agar saldo kartu bersama tidak dipakai
+    /// ganda. Bila fitur online dinonaktifkan, reservasi dicoba saat host tersedia
+    /// tetapi kegagalan koneksi diabaikan.
     /// </summary>
-    public static void EnsureGiftCardHostAvailable(SettingsRepository? settings = null)
+    public static string? ReserveGiftCardForPayment(string code, long amount, SettingsRepository? settings = null)
     {
         settings ??= new SettingsRepository();
-        if (settings.SyncMode != "terminal" || !settings.SyncGiftCardRequireOnline) return;
+        if (settings.SyncMode != "terminal") return null;
+        var required = settings.SyncGiftCardRequireOnline;
+        var host = settings.SyncHostAddress.Trim();
+        var pairCode = settings.SyncPairCode.Trim();
+        if (host.Length == 0 || pairCode.Length == 0)
+        {
+            if (!required) return null;
+            throw new InvalidOperationException(
+                "Pembayaran Gift Card di mode Terminal memerlukan alamat host dan kode pasangan LAN agar saldo kartu tidak terpakai ganda.");
+        }
+        ValidatePairCode(pairCode);
+        var reservationId = Guid.NewGuid().ToString("N");
+        var device = new SyncRepository().EnsureDevice("terminal", settings.SyncDeviceName);
+        var request = new LanRequest
+        {
+            Type = "gift_card_reserve",
+            DeviceId = device.Id, DeviceName = settings.SyncDeviceName,
+            OutletCode = settings.SyncOutletCode.Trim(), OutletSecret = settings.SyncOutletSecret.Trim(),
+            Token = settings.SyncToken, ReservationId = reservationId,
+            GiftCardCode = (code ?? "").Trim().ToUpperInvariant(), GiftCardAmount = amount
+        };
+        LanResponse response;
         try
         {
-            new LanSyncService(settings).TestConnection();
+            response = SendRequest(host, pairCode, request, timeoutMs: 10000,
+                useTls: settings.SyncTls,
+                pinnedFingerprint: string.IsNullOrWhiteSpace(settings.SyncHostCert) ? null : settings.SyncHostCert,
+                learnFingerprint: fp =>
+                {
+                    if (settings.SyncTls && string.IsNullOrWhiteSpace(settings.SyncHostCert))
+                        settings.SyncHostCert = fp;
+                });
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        catch (InvalidOperationException ex) when (!required)
+        {
+            AppLog.Warning("lan", "Reservasi gift card dilewati (host tidak terjangkau, mode offline diizinkan): " + ex.Message);
+            return null;
+        }
+        catch (InvalidOperationException ex)
         {
             throw new InvalidOperationException(
                 "Pembayaran Gift Card di mode Terminal memerlukan koneksi ke host LAN agar saldo kartu tidak terpakai ganda. " +
-                "Sambungkan host lalu coba lagi, atau nonaktifkan 'Tolak pembayaran gift card saat host tidak terhubung' di Pengaturan → Sinkronisasi.", ex);
+                "Sambungkan host lalu coba lagi, atau nonaktifkan 'Tolak pembayaran gift card saat host tidak terhubung' di Pengaturan → Sinkronisasi.",
+                ex);
         }
+        if (!string.IsNullOrWhiteSpace(response.Token) && response.Token != settings.SyncToken)
+            settings.SyncToken = response.Token;
+        if (!response.Ok) throw new InvalidOperationException("Reservasi gift card ditolak host: " + response.Error);
+        return reservationId;
     }
 
     public LanResponse TestConnection()
     {
         var host = _settings.SyncHostAddress.Trim();
         if (host.Length == 0) throw new InvalidOperationException("Alamat host LAN belum diisi.");
-        ValidatePairCode(_settings.SyncPairCode, _settings.SyncRequireStrongPairCode);
+        ValidatePairCode(_settings.SyncPairCode);
         var response = SendRequest(host, _settings.SyncPairCode.Trim(),
             new LanRequest
             {

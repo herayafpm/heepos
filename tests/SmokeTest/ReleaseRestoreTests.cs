@@ -54,11 +54,20 @@ internal static class ReleaseRestoreTests
             File.WriteAllText(Path.Combine(fixtures, "not-sqlite.db"), "Synthetic invalid backup, not a database.");
             // Kunci sintetis ikut fixture dalam bentuk mentah portabel agar restore di akun
             // lain dapat memakai /RESTOREKEY; backup.key lokal di folder data terlindungi DPAPI.
-            File.WriteAllBytes(Path.Combine(fixtures, "backup.key"), BackupCrypto.ReadRawKey());
+            var rawFixtureKey = BackupCrypto.ReadRawKey();
+            const string encryptedKeyPassword = "Sandi-fixture-uji-123";
+            try
+            {
+                File.WriteAllBytes(Path.Combine(fixtures, "backup.key"), rawFixtureKey);
+                BackupKeyEncryption.EncryptKeyFile(Path.Combine(fixtures, "backup.key.terkunci"),
+                    rawFixtureKey, encryptedKeyPassword);
+            }
+            finally { CryptographicOperations.ZeroMemory(rawFixtureKey); }
             var hashes = Directory.GetFiles(fixtures).ToDictionary(path => Path.GetFileName(path), Hash);
             File.WriteAllText(Path.Combine(fixtures, "fixtures.json"), JsonSerializer.Serialize(new
             {
                 synthetic = true, schema = Db.CurrentSchemaVersion, sha256 = hashes,
+                encryptedKeyPassword,
                 description = "Generated schema fixtures, not backups produced by historical binaries."
             }, new JsonSerializerOptions { WriteIndented = true }));
 
@@ -138,6 +147,12 @@ internal static class ReleaseRestoreTests
             Check("Protokol installer: report gagal setelah commit", RestoreCommand.Run(["restore", baseline, data, root]) == 0 &&
                 Snapshot(AppPaths.DatabasePath) == expected);
             Check("Protokol installer: argumen relatif ditolak", RestoreCommand.Run(["restore", "relative.db", data, report]) == 2);
+            var encryptedKeyFixture = Path.Combine(fixtures, "backup.key.terkunci");
+            var passwordFile = Path.Combine(root, "fixture-key-password.txt");
+            File.WriteAllText(passwordFile, encryptedKeyPassword);
+            Check("Protokol installer: validasi kunci terenkripsi dengan kata sandi",
+                RestoreCommand.Run(["validate", baseline, data, report, encryptedKeyFixture, passwordFile]) == 0 &&
+                File.ReadAllText(report).Contains("valid", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex)
         {

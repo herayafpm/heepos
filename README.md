@@ -3,6 +3,7 @@
 **Aplikasi kasir (POS) lokal untuk minimarket kecil di Windows.** Transaksi, stok, pembelian, kasbon, dan laporan berjalan tanpa internet dan tanpa biaya server. Satu komputer dapat langsung dipakai, dan beberapa PC kasir bisa disinkronkan lewat jaringan lokal (LAN) dengan mode host + terminal yang tetap bisa berjualan saat offline.
 
 [![Build and smoke tests](https://github.com/herayafpm/heepos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herayafpm/heepos/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/herayafpm/heepos/badge)](https://securityscorecards.dev/viewer/?uri=github.com/herayafpm/heepos)
 ![Versi 1.20.0](https://img.shields.io/badge/versi-1.20.0-7c3aed)
 ![Windows 10 dan 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078d4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)

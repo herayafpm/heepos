@@ -26,7 +26,6 @@ internal static partial class LocalFeaturePages
         var outletSecret = new HintBox { Hint = "Rahasia outlet (khusus terminal; kosong = pakai kode pasangan)", MaxLength = 128 };
         var outletSecretsEditor = new HintBox { Hint = "Khusus host: KODE=RAHASIA; KODE2=RAHASIA2 (kosong = tanpa rahasia outlet)", MaxLength = 512 };
         var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
-        var requireStrongPairCode = new CheckBox { Content = "Mode ketat: tolak kode pasangan lama (<8 karakter; wajib kode 8-20 karakter)" };
         var giftCardOnline = new CheckBox { Content = "Mode terminal: tolak pembayaran gift card saat host LAN tidak terhubung (cegah saldo ganda offline)" };
         var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)" };
         var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
@@ -44,7 +43,6 @@ internal static partial class LocalFeaturePages
             dashboardEnabled.IsChecked = settings.DashboardEnabled;
             dashboardPort.Text = settings.DashboardPort.ToString();
             syncTls.IsChecked = settings.SyncTls;
-            requireStrongPairCode.IsChecked = settings.SyncRequireStrongPairCode;
             giftCardOnline.IsChecked = settings.SyncGiftCardRequireOnline;
             dashboardTls.IsChecked = settings.DashboardTls;
             syncOutletCode.Text = settings.SyncOutletCode;
@@ -83,7 +81,7 @@ internal static partial class LocalFeaturePages
             hostInfo.Text = (SyncRuntime.HostRunning ? $"Host AKTIF di port {SyncRuntime.HostPort}. " : "Host belum aktif. ") +
                 $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " + tlsText +
                 (LanSyncService.IsLegacyPairCode(settings.SyncPairCode)
-                    ? " PERHATIAN: kode pasangan lama (<8 karakter) masih didukung; buat kode baru 8-20 karakter saat semua terminal siap diperbarui. "
+                    ? " PERHATIAN: kode pasangan lama (<8 karakter) sudah tidak didukung dan dimigrasikan otomatis ke kode acak 12 karakter saat host dijalankan atau pengaturan disimpan. "
                     : "") +
                 (configuredOutletSecrets.Length > 0 ? $" Rahasia outlet terkonfigurasi: {configuredOutletSecrets}. " : "") +
                 "Izinkan port ini (dan port dasbor) di Windows Firewall jaringan privat." + dashboardText;
@@ -98,7 +96,6 @@ internal static partial class LocalFeaturePages
         page.Field("Rahasia per outlet (khusus host)", outletSecretsEditor);
         page.Body.Children.Add(auto);
         page.Body.Children.Add(syncTls);
-        page.Body.Children.Add(requireStrongPairCode);
         page.Body.Children.Add(giftCardOnline);
         page.Field("Port dasbor web pemilik", dashboardPort);
         page.Body.Children.Add(dashboardEnabled);
@@ -127,15 +124,8 @@ internal static partial class LocalFeaturePages
                 code = LanSyncService.GeneratePairCode();
                 pairCode.Text = code;
             }
-            var strictPairCode = requireStrongPairCode.IsChecked == true;
             if (selectedMode != "standalone")
-                LanSyncService.ValidatePairCode(code, strictPairCode);
-            if (selectedMode == "host" && code.Length < LanSyncService.MinPairCodeLength &&
-                !code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Kode pasangan host baru minimal 8 karakter. Kosongkan agar dibuat otomatis (12 karakter).");
-            if (!strictPairCode && selectedMode == "terminal" && LanSyncService.IsLegacyPairCode(code) &&
-                !code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
-                page.Hint("Kode pasangan lama (<8 karakter) masih didukung untuk kompatibilitas. Minta host memakai kode 8-20 karakter bila memungkinkan.");
+                LanSyncService.ValidatePairCode(code);
             if (selectedMode == "terminal" && address.Text.Trim().Length == 0)
                 throw new InvalidOperationException("Alamat host LAN wajib diisi untuk mode Terminal.");
             var normalizedOutletSecret = LanSyncService.NormalizeTerminalOutletSecret(outletSecret.Text);
@@ -149,7 +139,7 @@ internal static partial class LocalFeaturePages
             settings.SetMany([
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
-                ("sync.tls", syncTls.IsChecked == true), ("sync.require_strong_pair_code", strictPairCode),
+                ("sync.tls", syncTls.IsChecked == true),
                 ("sync.gift_card_require_online", giftCardOnline.IsChecked == true),
                 ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
                 ("sync.outlet_secret", normalizedOutletSecret), ("sync.outlet_secrets", outletSecretsJson),

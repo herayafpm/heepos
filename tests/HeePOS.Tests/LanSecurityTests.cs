@@ -195,39 +195,32 @@ public sealed class LanSecurityUnitTests
     }
 
     [Fact]
-    public void Strict_default_migrates_legacy_host_pair_code_to_generated_code()
+    public void Host_migrates_legacy_pair_code_to_generated_code()
     {
         var settings = new SettingsRepository();
         var oldMode = settings.SyncMode;
         var oldCode = settings.SyncPairCode;
-        var oldStrictRaw = settings.Get("sync.require_strong_pair_code");
         try
         {
-            settings.SetMany([("sync.mode", "host"), ("sync.pair_code", "LAMA12"), ("sync.require_strong_pair_code", "")], "uji migrasi kode host");
-            Assert.True(settings.SyncRequireStrongPairCode);
+            settings.SetMany([("sync.mode", "host"), ("sync.pair_code", "LAMA12")], "uji migrasi kode host");
             var migrated = LanSyncService.EnsurePairCode(settings);
             Assert.NotEqual("LAMA12", migrated);
             Assert.Equal(LanSyncService.GeneratedPairCodeLength, migrated.Length);
             Assert.Equal(migrated, settings.SyncPairCode);
-
-            settings.SetMany([("sync.pair_code", "LAMA12"), ("sync.require_strong_pair_code", false)], "uji nonaktif ketat");
-            Assert.Equal("LAMA12", LanSyncService.EnsurePairCode(settings));
         }
         finally
         {
-            settings.SetMany([("sync.mode", oldMode), ("sync.pair_code", oldCode),
-                ("sync.require_strong_pair_code", oldStrictRaw)], "selesai uji migrasi kode host");
+            settings.SetMany([("sync.mode", oldMode), ("sync.pair_code", oldCode)], "selesai uji migrasi kode host");
         }
     }
 
     [Fact]
-    public void Strict_pair_code_policy_rejects_legacy_codes_only_when_enabled()
+    public void Pair_code_policy_rejects_legacy_codes()
     {
-        LanSyncService.ValidatePairCode("LAMA12", rejectLegacy: false);
-        LanSyncService.ValidatePairCode("LAMA1234", rejectLegacy: true);
-        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("LAMA12", rejectLegacy: true));
-        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("ABC", rejectLegacy: false));
-        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("", rejectLegacy: true));
+        LanSyncService.ValidatePairCode("LAMA1234");
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("LAMA12"));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode("ABC"));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ValidatePairCode(""));
     }
 
     [Fact]

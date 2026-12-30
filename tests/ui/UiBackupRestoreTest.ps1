@@ -386,6 +386,48 @@ try {
     $appKeyProtected = $appKeyHeader -eq 'HEEPOS-BACKUP-KEY-DPAPI-1' -and $appKeyBytes.Length -ne 32
     $exportedKeyLength = (Get-Item -LiteralPath $exportedKey).Length
     Check 'kunci hasil ekspor 32 byte dan kunci lokal terlindungi DPAPI' ($exportedKeyLength -eq 32 -and $appKeyProtected) "local=$($appKeyBytes.Length) exported=$exportedKeyLength"
+    $encExportBtn = Find-UiaRegex -Root $mainRoot -Pattern 'Ekspor Kunci Backup \(Terkunci Kata Sandi\)' -TimeoutMs 4000
+    Check 'tombol ekspor kunci backup terenkripsi kata sandi tersedia' ($null -ne $encExportBtn) ''
+    Invoke-Element -Element $encExportBtn
+    $encPassDlg = Wait-AppWindow -ProcessId $app.Id -Title 'Ekspor Kunci Backup Terenkripsi' -TimeoutMs 10000
+    Check 'dialog kata sandi ekspor kunci terenkripsi muncul' ($null -ne $encPassDlg) ''
+    if ($null -ne $encPassDlg) {
+        $encPassRoot = Uia-Root -Hwnd $encPassDlg.Handle
+        $encPassEdits = @(Get-EditElementsSorted $encPassRoot)
+        Check 'dialog ekspor terenkripsi punya 2 isian kata sandi' ($encPassEdits.Count -ge 2) "count=$($encPassEdits.Count)"
+        $encPassword = 'KunciBackupQa2026'
+        Set-UiaValue -Element $encPassEdits[0] -Value $encPassword
+        Set-UiaValue -Element $encPassEdits[1] -Value $encPassword
+        Start-Sleep -Milliseconds 250
+        Invoke-Button -Root $encPassRoot -Name 'Lanjut' -TimeoutMs 5000
+        Check 'dialog kata sandi ekspor tertutup setelah Lanjut' (Wait-WindowGone -Hwnd $encPassDlg.Handle -TimeoutMs 6000) ''
+    }
+    $encKeySave = Wait-MatchingDialog -ProcessId $app.Id -TimeoutMs 15000 -Predicate {
+        param($d, $b) $d.Title -match 'Ekspor Kunci Backup Terenkripsi' -and $b -match 'Save|Simpan'
+    }
+    Check 'dialog simpan kunci terenkripsi muncul' ($null -ne $encKeySave) ''
+    $encryptedKey = Join-Path $keyFolder 'backup.terkunci.key'
+    if ($null -ne $encKeySave) { Submit-SaveFileDialog -Hwnd $encKeySave.Handle -Path $encryptedKey }
+    $encKeyInfo = Wait-MatchingDialog -ProcessId $app.Id -TimeoutMs 30000 -Predicate {
+        param($d, $b) $d.Title -match 'Ekspor Kunci Backup Terenkripsi' -and $b -match '^OK$|Oke'
+    }
+    Check 'dialog hasil ekspor kunci terenkripsi muncul' ($null -ne $encKeyInfo) ''
+    $encKeyInfoText = if ($encKeyInfo) { Get-DialogText -Hwnd $encKeyInfo.Handle } else { '' }
+    Check 'dialog ekspor terenkripsi menyebut bentuk terenkripsi dan wizard installer' ($encKeyInfoText -match 'bentuk terenkripsi' -and $encKeyInfoText -match 'Kata Sandi Kunci Backup') $encKeyInfoText
+    if ($null -ne $encKeyInfo) {
+        [void](Close-DialogButton -Hwnd $encKeyInfo.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $encKeyInfo.Handle -TimeoutMs 5000)
+    }
+    Start-Sleep -Milliseconds 500
+    Check 'file kunci terenkripsi hasil ekspor tersimpan' (Test-Path -LiteralPath $encryptedKey) $encryptedKey
+    if (Test-Path -LiteralPath $encryptedKey) {
+        $encKeyBytes = [IO.File]::ReadAllBytes($encryptedKey)
+        $encKeyHeader = [Text.Encoding]::ASCII.GetString($encKeyBytes, 0, [Math]::Min(26, $encKeyBytes.Length))
+        $encKeyHash = (Get-FileHash -LiteralPath $encryptedKey -Algorithm SHA256).Hash
+        $rawKeyHash = (Get-FileHash -LiteralPath $exportedKey -Algorithm SHA256).Hash
+        Check 'kunci terenkripsi memakai header HEEPOS-BACKUP-KEY-AESGCM-1' ($encKeyHeader -eq 'HEEPOS-BACKUP-KEY-AESGCM-1') $encKeyHeader
+        Check 'kunci terenkripsi berukuran 103 byte dan berbeda dari kunci mentah' ($encKeyBytes.Length -eq 103 -and $encKeyHash -ne $rawKeyHash) "length=$($encKeyBytes.Length)"
+    }
     $keyStatusAfter = Find-UiaRegex -Root $mainRoot -Pattern 'Kunci backup terakhir diekspor:' -TimeoutMs 4000
     Check 'status kunci backup berubah menjadi sudah diekspor' ($null -ne $keyStatusAfter) ''
     Shot 'kunci-backup-diekspor'

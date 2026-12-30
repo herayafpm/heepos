@@ -48,9 +48,7 @@ public sealed class LanHostServer : IDisposable
         if (IsRunning) Stop();
         var listenPort = port ?? settings.SyncHostPort;
         _pairCode = LanSyncService.EnsurePairCode(settings).Trim();
-        LanSyncService.ValidatePairCode(_pairCode, settings.SyncRequireStrongPairCode);
-        if (LanSyncService.IsLegacyPairCode(_pairCode))
-            AppLog.Warning("lan", "Kode pasangan LAN lama (<8 karakter) masih diterima; ganti dengan kode baru agar lebih kuat.");
+        LanSyncService.ValidatePairCode(_pairCode);
         _outletSecrets = LanSyncService.ParseOutletSecrets(settings.SyncOutletSecrets);
         _candidateKeys = new List<byte[]> { LanCrypto.DeriveKey(_pairCode) };
         foreach (var entry in _outletSecrets)
@@ -228,7 +226,8 @@ public sealed class LanHostServer : IDisposable
                 response.LastSeq = SyncRepositorySnapshotSeq();
                 return response;
             }
-            if (!string.Equals(request.Type, "sync", StringComparison.OrdinalIgnoreCase))
+            var isReserve = string.Equals(request.Type, "gift_card_reserve", StringComparison.OrdinalIgnoreCase);
+            if (!isReserve && !string.Equals(request.Type, "sync", StringComparison.OrdinalIgnoreCase))
             {
                 response.Error = "Jenis permintaan LAN tidak dikenal.";
                 return response;
@@ -284,6 +283,41 @@ public sealed class LanHostServer : IDisposable
             {
                 AppLog.Info("lan", $"Permintaan LAN duplikat {requestId} dari {remoteKey} dikembalikan dari cache.");
                 return cached;
+            }
+
+            if (isReserve)
+            {
+                try
+                {
+                    var reservationId = (request.ReservationId ?? "").Trim();
+                    if (reservationId.Length is < 8 or > 64)
+                        throw new InvalidOperationException("ID reservasi gift card tidak valid.");
+                    if (string.IsNullOrWhiteSpace(request.GiftCardCode) || request.GiftCardAmount <= 0)
+                        throw new InvalidOperationException("Kode dan nominal reservasi gift card wajib valid.");
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var now = Db.Iso(DateTime.Now);
+                    GiftCardRepository.ReleaseExpiredReservations(conn, tx, Db.Iso(DateTime.Now.AddMinutes(-15)), now);
+                    response.GiftCardBalance = GiftCardRepository.Reserve(conn, tx,
+                        request.GiftCardCode.Trim().ToUpperInvariant(), request.GiftCardAmount, reservationId, now);
+                    tx.Commit();
+                    response.Ok = true;
+                }
+                catch (Exception ex)
+                {
+                    response.Ok = false;
+                    response.Error = ex.Message;
+                }
+                if (requestId.Length > 0) _replayCache.Put(replayKey, response);
+                return response;
+            }
+            using (var cleanupConn = Db.Open())
+            using (var cleanupTx = cleanupConn.BeginTransaction())
+            {
+                var now = Db.Iso(DateTime.Now);
+                GiftCardRepository.ReleaseExpiredReservations(cleanupConn, cleanupTx,
+                    Db.Iso(DateTime.Now.AddMinutes(-15)), now);
+                cleanupTx.Commit();
             }
 
             var errors = new List<string>();

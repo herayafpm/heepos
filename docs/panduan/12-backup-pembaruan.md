@@ -6,7 +6,7 @@
 
 Database dan backup dienkripsi dengan berkas `backup.key`. **Bila kunci hilang, data tidak bisa dibuka oleh siapa pun.**
 
-Di folder data HeePOS, `backup.key` lokal dilindungi Windows DPAPI untuk akun dan komputer tersebut. Untuk cadangan atau memulihkan di komputer lain, gunakan **Ekspor Kunci Backup** yang menghasilkan file `backup.key` mentah 32 byte yang portabel, atau **Ekspor Kunci Backup (Terkunci Kata Sandi)** yang menghasilkan file terenkripsi PBKDF2-SHA256 + AES-256-GCM. File terenkripsi dapat dibuka lewat tombol **Pulihkan dari Backup** di aplikasi (aplikasi meminta kata sandi) atau didekripsi dengan `tools/Decrypt-BackupKey.ps1` sebelum restore installer. Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Simpan salinannya di tempat aman, terpisah dari komputer toko.
+Di folder data HeePOS, `backup.key` lokal dilindungi Windows DPAPI untuk akun dan komputer tersebut. Untuk cadangan atau memulihkan di komputer lain, gunakan **Ekspor Kunci Backup** yang menghasilkan file `backup.key` mentah 32 byte yang portabel, atau **Ekspor Kunci Backup (Terkunci Kata Sandi)** yang menghasilkan file terenkripsi PBKDF2-SHA256 + AES-256-GCM. File terenkripsi dapat dibuka lewat tombol **Pulihkan dari Backup** di aplikasi (aplikasi meminta kata sandi) atau langsung di wizard installer pada halaman **Kata Sandi Kunci Backup** (atau parameter `/RESTOREKEYPASSWORD` untuk instalasi senyap); `tools/Decrypt-BackupKey.ps1` juga tersedia untuk dekripsi manual. Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Simpan salinannya di tempat aman, terpisah dari komputer toko.
 
 ![Kunci backup](../images/backup-kunci.png)
 

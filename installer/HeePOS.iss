@@ -76,7 +76,11 @@ en.KeyPageTitle=Backup Key
 en.KeyPageSubtitle=Choose the backup key if the backup came from another computer
 en.KeyPageBody=New backups are encrypted with AES-256-GCM. For an encrypted backup from the original computer, choose the backup.key file from that computer. Leave empty if the backup is not encrypted or the key is already in the HeePOS data folder.
 en.KeyFileLabel=Key file (optional):
-en.KeyFileFilter=Backup key|backup.key|All files (*.*)|*.*
+en.KeyFileFilter=Backup key|backup.key|Encrypted key (*.key)|*.key|All files (*.*)|*.*
+en.KeyPasswordPageTitle=Encrypted Backup Key
+en.KeyPasswordPageSubtitle=Enter the password for the encrypted backup key
+en.KeyPasswordPageBody=The selected key file is password-protected (HEEPOS-BACKUP-KEY-AESGCM-1). Enter the password that was set when the key was exported. Leave empty if the key file is a plain backup.key.
+en.KeyPasswordLabel=Key password:
 en.BackupMissing=The backup file was not found.
 en.KeyMissing=The backup key file was not found.
 en.ConfirmReplace=Existing store data will be backed up and then replaced with the data from the backup file. Continue?
@@ -147,6 +151,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:RunApp,{#MyAppName}}"; Flag
 var
   RestorePage: TInputFileWizardPage;
   KeyPage: TInputFileWizardPage;
+  KeyPasswordPage: TInputQueryWizardPage;
   CleanPage: TInputOptionWizardPage;
   RestoreError: String;
   RestoreEngineExtracted: Boolean;
@@ -171,10 +176,11 @@ begin
     Result := ExpandConstant('{localappdata}\HeePOS');
 end;
 
-function RunRestoreEngine(const Operation, SourceFile, KeyFile: String): Boolean;
+function RunRestoreEngine(const Operation, SourceFile, KeyFile, KeyPassword: String): Boolean;
 var
   ExitCode: Integer;
   ReportFile: String;
+  PasswordFile: String;
   ReportText: AnsiString;
   Parameters: String;
 begin
@@ -184,11 +190,20 @@ begin
     RestoreEngineExtracted := True;
   end;
   ReportFile := ExpandConstant('{tmp}\restore-result.txt');
+  PasswordFile := ExpandConstant('{tmp}\restore-key-password.txt');
   DeleteFile(ReportFile);
+  DeleteFile(PasswordFile);
   Parameters := Operation + ' "' + SourceFile + '" "' +
     GetDataDirectory + '" "' + ReportFile + '"';
   if KeyFile <> '' then
+  begin
     Parameters := Parameters + ' "' + KeyFile + '"';
+    if KeyPassword <> '' then
+    begin
+      SaveStringToFile(PasswordFile, KeyPassword, False);
+      Parameters := Parameters + ' "' + PasswordFile + '"';
+    end;
+  end;
   ExitCode := -1;
   Result := Exec(ExpandConstant('{tmp}\RestoreEngine\PosRestoreTool.exe'),
     Parameters, ExpandConstant('{tmp}\RestoreEngine'), SW_HIDE, ewWaitUntilTerminated, ExitCode);
@@ -200,6 +215,7 @@ begin
   end;
   if (not Result) and (RestoreError = '') then
     RestoreError := FmtMessage(CustomMessage('RestoreEngineFailed'), [IntToStr(ExitCode)]);
+  DeleteFile(PasswordFile);
 end;
 
 function GetRestoreFile: String;
@@ -220,6 +236,65 @@ begin
 
   if Result = '' then
     Result := Trim(ExpandConstant('{param:RESTOREKEY|}'));
+end;
+
+function HasRestoreKeyPasswordParam: Boolean;
+begin
+  Result := ExpandConstant('{param:RESTOREKEYPASSWORD|}') <> '';
+end;
+
+function GetRestoreKeyPassword: String;
+begin
+  Result := '';
+  if (KeyPasswordPage <> nil) and (KeyPasswordPage.Values[0] <> '') then
+    Result := KeyPasswordPage.Values[0]
+  else
+    Result := ExpandConstant('{param:RESTOREKEYPASSWORD|}');
+end;
+
+function IsEncryptedKeyFile(const FileName: String): Boolean;
+var
+  Data: AnsiString;
+begin
+  Result := False;
+  if (FileName = '') or (not FileExists(FileName)) then Exit;
+  if LoadStringFromFile(FileName, Data) then
+    Result := Copy(Data, 1, 26) = 'HEEPOS-BACKUP-KEY-AESGCM-1';
+end;
+
+function ValidateRestoreSelection: Boolean;
+var
+  FileName: String;
+  KeyFile: String;
+  KeyPassword: String;
+begin
+  Result := True;
+  FileName := GetRestoreFile;
+  if FileName = '' then Exit;
+  if not FileExists(FileName) then
+  begin
+    if not WizardSilent then MsgBox(CustomMessage('BackupMissing'), mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  KeyFile := GetRestoreKey;
+  KeyPassword := GetRestoreKeyPassword;
+  if (KeyFile <> '') and IsEncryptedKeyFile(KeyFile) and (KeyPassword = '') then
+  begin
+    if not WizardSilent then MsgBox(CustomMessage('KeyPasswordPageBody'), mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  RestoreError := '';
+  if not RunRestoreEngine('validate', FileName, KeyFile, KeyPassword) then
+  begin
+    if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if not WizardSilent then
+    if MsgBox(CustomMessage('ConfirmReplace'),
+        mbConfirmation, MB_YESNO) <> IDYES then Result := False;
 end;
 
 // Sengaja halaman tersendiri, bukan [Tasks]: pilihan Tasks diingat saat pembaruan berikutnya.
@@ -248,12 +323,14 @@ procedure DoRestore;
 var
   SourceFile: String;
   KeyFile: String;
+  KeyPassword: String;
 begin
   RestoreError := '';
   SourceFile := GetRestoreFile;
   KeyFile := GetRestoreKey;
+  KeyPassword := GetRestoreKeyPassword;
   if SourceFile = '' then Exit;
-  if not RunRestoreEngine('restore', SourceFile, KeyFile) then
+  if not RunRestoreEngine('restore', SourceFile, KeyFile, KeyPassword) then
     FailRestore(RestoreError);
 end;
 
@@ -261,11 +338,13 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   SourceFile: String;
   KeyFile: String;
+  KeyPassword: String;
 begin
   Result := '';
   RestoreError := '';
   SourceFile := GetRestoreFile;
   KeyFile := GetRestoreKey;
+  KeyPassword := GetRestoreKeyPassword;
   if CleanRequested then
   begin
     if SourceFile <> '' then
@@ -283,7 +362,7 @@ begin
   end;
   if SourceFile = '' then Exit;
   try
-    if not RunRestoreEngine('validate', SourceFile, KeyFile) then Result := RestoreError;
+    if not RunRestoreEngine('validate', SourceFile, KeyFile, KeyPassword) then Result := RestoreError;
   except
     Result := FmtMessage(CustomMessage('ValidateFailed'), [GetExceptionMessage]);
   end;
@@ -386,10 +465,17 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
+  if (KeyPasswordPage <> nil) and (PageID = KeyPasswordPage.ID) and
+      ((not IsEncryptedKeyFile(GetRestoreKey)) or HasRestoreKeyPasswordParam) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if not IsUpdate then Exit;
   if (PageID = wpSelectDir) or (PageID = wpInfoAfter) then
     Result := True
   else if (PageID = RestorePage.ID) or (PageID = KeyPage.ID) or
+      (PageID = KeyPasswordPage.ID) or
       (PageID = CleanPage.ID) or (PageID = wpSelectTasks) then
     Result := not AdvancedRequested;
 end;
@@ -459,7 +545,13 @@ begin
     CustomMessage('KeyPageBody'));
   KeyPage.Add(CustomMessage('KeyFileLabel'), CustomMessage('KeyFileFilter'), 'backup.key');
 
-  CleanPage := CreateInputOptionPage(KeyPage.ID,
+  KeyPasswordPage := CreateInputQueryPage(KeyPage.ID,
+    CustomMessage('KeyPasswordPageTitle'),
+    CustomMessage('KeyPasswordPageSubtitle'),
+    CustomMessage('KeyPasswordPageBody'));
+  KeyPasswordPage.Add(CustomMessage('KeyPasswordLabel'), True);
+
+  CleanPage := CreateInputOptionPage(KeyPasswordPage.ID,
     CustomMessage('CleanPageTitle'),
     CustomMessage('CleanPageSubtitle'),
     CustomMessage('CleanPageBody'), False, False);
@@ -510,30 +602,13 @@ begin
       Exit;
     end;
 
-    // Validasi baru dapat dilakukan setelah kunci dipilih di halaman ini;
-    // backup terenkripsi dari komputer lain tidak dapat dibaca sebelum itu.
-    FileName := GetRestoreFile;
-    if FileName <> '' then
-    begin
-      if not FileExists(FileName) then
-      begin
-        if not WizardSilent then MsgBox(CustomMessage('BackupMissing'), mbError, MB_OK);
-        Result := False;
-        Exit;
-      end;
-
-      RestoreError := '';
-      if not RunRestoreEngine('validate', FileName, KeyFile) then
-      begin
-        if not WizardSilent then MsgBox(RestoreError, mbError, MB_OK);
-        Result := False;
-        Exit;
-      end;
-
-      if not WizardSilent then
-        if MsgBox(CustomMessage('ConfirmReplace'),
-            mbConfirmation, MB_YESNO) <> IDYES then Result := False;
-    end;
+    // Kunci terenkripsi kata sandi divalidasi di halaman kata sandi berikutnya.
+    if IsEncryptedKeyFile(KeyFile) and (GetRestoreKeyPassword = '') then Exit;
+    Result := ValidateRestoreSelection;
+  end
+  else if (KeyPasswordPage <> nil) and (CurPageID = KeyPasswordPage.ID) then
+  begin
+    Result := ValidateRestoreSelection;
   end;
 end;
 

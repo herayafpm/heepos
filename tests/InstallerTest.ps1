@@ -74,14 +74,19 @@ function Check([string]$Name, [bool]$Passed, [string]$Detail = '') {
 $keyFile = Join-Path $FixtureDirectory 'backup.key'
 if (-not (Test-Path -LiteralPath $keyFile)) { throw 'Fixture tanpa backup.key; buat ulang dengan --release-restore.' }
 
-function Run-Setup([string]$Executable, [string]$Name, [string]$Restore = '', [switch]$WithoutKey) {
+function Run-Setup([string]$Executable, [string]$Name, [string]$Restore = '', [switch]$WithoutKey,
+    [string]$RestoreKey = '', [string]$RestoreKeyPassword = '') {
     $log = Join-Path $OutputDirectory "$Name.log"
     $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"")
     if (-not ([IO.Path]::GetFileName($Executable)).StartsWith('unins', [StringComparison]::OrdinalIgnoreCase)) {
         $arguments += @("/DIR=`"$app`"", '/TASKS=')
         if ($Restore) {
             $arguments += "/RESTOREFILE=`"$Restore`""
-            if (-not $WithoutKey) { $arguments += "/RESTOREKEY=`"$keyFile`"" }
+            if (-not $WithoutKey) {
+                $keyToUse = if ($RestoreKey) { $RestoreKey } else { $keyFile }
+                $arguments += "/RESTOREKEY=`"$keyToUse`""
+                if ($RestoreKeyPassword) { $arguments += "/RESTOREKEYPASSWORD=`"$RestoreKeyPassword`"" }
+            }
         }
     }
     $process = Start-Process -FilePath $Executable -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -143,6 +148,22 @@ try {
         }
         $lastHash = Database-Hash
     }
+    $encryptedKeyFile = Join-Path $FixtureDirectory 'backup.key.terkunci'
+    $encryptedKeyPassword = [string]$manifest.encryptedKeyPassword
+    $latestSource = Join-Path $FixtureDirectory "valid-v$([int]$manifest.schema).db"
+    Check 'Fixture kunci terenkripsi tersedia untuk restore' ((Test-Path -LiteralPath $encryptedKeyFile) -and
+        -not [string]::IsNullOrWhiteSpace($encryptedKeyPassword)) $encryptedKeyFile
+    $exitCode = Run-Setup $Installer 'restore-encrypted-key-wrong-password' $latestSource `
+        -RestoreKey $encryptedKeyFile -RestoreKeyPassword 'Sandi-salah-uji-123'
+    Check 'Silent restore kunci terenkripsi dengan kata sandi salah ditolak tanpa mengubah data' ($exitCode -ne 0 -and
+        (Database-Hash) -eq $lastHash) "exit=$exitCode"
+    $exitCode = Run-Setup $Installer 'restore-encrypted-key' $latestSource `
+        -RestoreKey $encryptedKeyFile -RestoreKeyPassword $encryptedKeyPassword
+    $encryptedRestoreHash = Database-Hash
+    Check 'Silent restore dengan kunci terenkripsi + /RESTOREKEYPASSWORD berhasil' ($exitCode -eq 0 -and
+        $encryptedRestoreHash -ne 'missing' -and $encryptedRestoreHash -ne $lastHash -and
+        (Test-Path -LiteralPath (Join-Path $data 'restore-info.txt'))) "exit=$exitCode"
+    $lastHash = $encryptedRestoreHash
     $exitCode = Run-Setup $Installer 'invalid-with-existing-data' (Join-Path $FixtureDirectory 'not-sqlite.db')
     Check 'Restore invalid mempertahankan data dan binary terpasang' ($exitCode -ne 0 -and (Database-Hash) -eq $lastHash -and
         [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $app 'HeePOS.exe')).FileVersion -eq $installedVersion)

@@ -8,7 +8,7 @@ public static class RestoreCommand
     // Separate process entry point: do not initialize the live database or WPF.
     public static int Run(string[] args)
     {
-        if (args.Length is not (4 or 5) || args[0] is not ("validate" or "restore") ||
+        if (args.Length is < 4 or > 6 || args[0] is not ("validate" or "restore") ||
             args.Skip(1).Any(path => !Path.IsPathFullyQualified(path))) return 2;
         var sourcePath = Path.GetFullPath(args[1]);
         var dataDirectory = Path.GetFullPath(args[2]).TrimEnd('\\', '/');
@@ -18,12 +18,28 @@ public static class RestoreCommand
             string.Equals(reportPath, dataDirectory, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(reportPath, sourcePath, StringComparison.OrdinalIgnoreCase))
             return 2;
-        if (args.Length == 5 && string.Equals(reportPath, Path.GetFullPath(args[4]), StringComparison.OrdinalIgnoreCase))
+        if (args.Length >= 5 && string.Equals(reportPath, Path.GetFullPath(args[4]), StringComparison.OrdinalIgnoreCase))
             return 2;
+        if (args.Length == 6 && string.Equals(reportPath, Path.GetFullPath(args[5]), StringComparison.OrdinalIgnoreCase))
+            return 2;
+        var previousDataDirectory = Environment.GetEnvironmentVariable("HEEPOS_DATA");
         Environment.SetEnvironmentVariable("HEEPOS_DATA", args[2]);
-        var keyPath = args.Length == 5 ? args[4] : null;
+        var keyPath = args.Length >= 5 ? args[4] : null;
+        var passwordPath = args.Length == 6 ? args[5] : null;
+        string? temporaryKeyPath = null;
         try
         {
+            if (keyPath is not null && BackupKeyEncryption.IsEncryptedKeyFile(keyPath))
+            {
+                if (string.IsNullOrWhiteSpace(passwordPath) || !File.Exists(passwordPath))
+                    throw new InvalidOperationException(
+                        "Kunci backup terenkripsi memerlukan kata sandi. Gunakan wizard installer atau tools/Decrypt-BackupKey.ps1.");
+                var password = File.ReadAllText(passwordPath).TrimEnd('\r', '\n');
+                if (password.Length == 0)
+                    throw new InvalidOperationException("Kata sandi kunci backup kosong.");
+                temporaryKeyPath = BackupKeyEncryption.DecryptToTemporaryFile(keyPath, password);
+                keyPath = temporaryKeyPath;
+            }
             var service = new RestoreService();
             bool success;
             string message;
@@ -48,6 +64,14 @@ public static class RestoreCommand
         {
             try { File.WriteAllText(args[3], ex.Message, new UTF8Encoding(false)); } catch { }
             return 1;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HEEPOS_DATA", previousDataDirectory);
+            if (temporaryKeyPath is not null)
+            {
+                try { if (File.Exists(temporaryKeyPath)) File.Delete(temporaryKeyPath); } catch { }
+            }
         }
     }
 }

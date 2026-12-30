@@ -41,8 +41,11 @@ public sealed partial class SaleRepository
         sale.PaidAmount = sale.Payments.Sum(p => p.Amount);
         sale.PaymentMethod = sale.Payments.Count > 1 ? "Campuran" : sale.Payments[0].Method;
         var giftCardAmount = sale.Payments.Where(p => p.Method == "Gift Card").Sum(p => p.Amount);
-        if (!sale.FromSync && giftCardAmount > 0)
-            LanSyncService.EnsureGiftCardHostAvailable();
+        if (giftCardAmount > 0 && string.IsNullOrWhiteSpace(sale.GiftCardCode))
+            throw new InvalidOperationException("Kode gift card wajib diisi untuk pembayaran Gift Card.");
+        var giftReservationId = !sale.FromSync && giftCardAmount > 0
+            ? LanSyncService.ReserveGiftCardForPayment(sale.GiftCardCode, giftCardAmount)
+            : null;
 
         if (sale.Rounding != 0 && (sale.Payments.Count != 1 || sale.Payments[0].Method != "Tunai"))
             throw new InvalidOperationException("Pembulatan hanya berlaku untuk pembayaran tunai penuh.");
@@ -267,6 +270,8 @@ public sealed partial class SaleRepository
         {
             var giftCardCode = (sale.GiftCardCode ?? "").Trim().ToUpperInvariant();
             var balance = GiftCardRepository.Redeem(conn, tx, giftCardCode, saleId, sale.GiftCardAmount);
+            if (!string.IsNullOrWhiteSpace(giftReservationId))
+                GiftCardRepository.SaveSaleReservationId(conn, tx, saleId, giftReservationId);
             using var noteCmd = conn.CreateCommand();
             noteCmd.Transaction = tx;
             noteCmd.CommandText = "UPDATE sales SET note=$note WHERE id=$id";

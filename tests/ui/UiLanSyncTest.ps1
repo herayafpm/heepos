@@ -395,7 +395,10 @@ try {
     Check 'host isi nama perangkat' (Set-Field $hostRoot 'Nama perangkat' 'Host QA') ''
     Check 'host isi port LAN' (Set-Field $hostRoot 'Port host LAN' $Port) ''
     Check 'host isi kode pasangan' (Set-Field $hostRoot 'Kode pasangan' $PairCode) ''
+    Check 'host isi rahasia per outlet (enkripsi sesi per outlet)' (Set-Field $hostRoot 'Rahasia per outlet (khusus host)' 'PUSAT=RAHASIA-QA-OUTLET-1') ''
     Check 'host centang TLS LAN' (Set-Check -Root $hostRoot -Name 'Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN' -Want $true) ''
+    $legacyToggle = Find-UiaRegex -Root $hostRoot -Pattern 'Mode ketat' -TimeoutMs 1200
+    Check 'opsi mode ketat kode pasangan lama sudah dihapus dari UI' ($null -eq $legacyToggle) ''
     $hostSaveCount = Count-UiaRegex -Root $hostRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan'
     Invoke-Button -Root $hostRoot -Name 'Simpan & Terapkan' -TimeoutMs 5000
     Check 'host menyimpan konfigurasi LAN' (Wait-UiaCountAbove -Root $hostRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan' -Before $hostSaveCount -TimeoutMs 10000) ''
@@ -419,6 +422,7 @@ try {
     Check 'terminal isi port host LAN' (Set-Field $termRoot 'Port host LAN' $Port) ''
     Check 'terminal isi alamat host loopback' (Set-Field $termRoot 'Alamat host (khusus terminal)' "127.0.0.1:$Port") ''
     Check 'terminal isi kode pasangan' (Set-Field $termRoot 'Kode pasangan' $PairCode) ''
+    Check 'terminal isi rahasia outlet (enkripsi sesi per outlet)' (Set-Field $termRoot 'Rahasia outlet (khusus terminal)' 'RAHASIA-QA-OUTLET-1') ''
     Check 'terminal centang TLS LAN' (Set-Check -Root $termRoot -Name 'Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN' -Want $true) ''
     $termSaveCount = Count-UiaRegex -Root $termRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan'
     Invoke-Button -Root $termRoot -Name 'Simpan & Terapkan' -TimeoutMs 5000
@@ -435,6 +439,13 @@ try {
     Check 'kode pasangan salah ditolak dan errornya tampil' ($null -ne $wrongErr) $(if ($wrongErr) { $wrongErr.Current.Name } else { '' })
     Shot 'terminal-kode-salah'
     Check 'terminal kembalikan kode pasangan benar' (Set-Field $termRoot 'Kode pasangan' $PairCode) ''
+
+    # ---------- Tolak rahasia outlet salah (kunci sesi per outlet) ----------
+    Check 'terminal isi rahasia outlet salah' (Set-Field $termRoot 'Rahasia outlet (khusus terminal)' 'RAHASIA-SALAH-QA-1') ''
+    Invoke-Button -Root $termRoot -Name 'Tes Koneksi Host' -TimeoutMs 5000
+    $wrongSecretErr = Find-UiaRegex -Root $termRoot -Pattern 'Host menolak pesan|Host LAN tidak merespons|TLS LAN gagal|tidak dapat terhubung|kode pasangan salah' -TimeoutMs 15000
+    Check 'rahasia outlet salah ditolak di lapisan enkripsi' ($null -ne $wrongSecretErr) $(if ($wrongSecretErr) { $wrongSecretErr.Current.Name } else { '' })
+    Check 'terminal kembalikan rahasia outlet benar' (Set-Field $termRoot 'Rahasia outlet (khusus terminal)' 'RAHASIA-QA-OUTLET-1') ''
 
     # ---------- Pairing/TLS benar ----------
     $connectCountBefore = Count-UiaRegex -Root $termRoot -Pattern 'Host terhubung: Host QA'
