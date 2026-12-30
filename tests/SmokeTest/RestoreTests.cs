@@ -193,20 +193,31 @@ internal static partial class Program
     {
         var source = Path.Combine(temp, "backup dengan spasi.db");
         File.Copy(Path.Combine(temp, "restore-valid-source.db"), source);
-        var report = Path.Combine(temp, "hasil restore.txt");
-        var hash = UpdateService.ComputeSha256(source);
-        Check("Perintah installer memvalidasi backup dengan spasi", RestoreCommand.Run(new[] {
-            "validate", source, AppPaths.DataDirectory, report }) == 0 && File.ReadAllText(report).Contains("valid") &&
-            UpdateService.ComputeSha256(source) == hash, "validate CLI");
-        var activeHash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
-        Check("Perintah installer menolak input tidak valid", RestoreCommand.Run(new[] {
-            "restore", Path.Combine(temp, "missing-table.db"), AppPaths.DataDirectory, report }) == 1 &&
-            UpdateService.ComputeSha256(AppPaths.DatabasePath) == activeHash, File.ReadAllText(report));
-        Check("Perintah installer memakai restore atomik yang sama", RestoreCommand.Run(new[] {
-            "restore", source, AppPaths.DataDirectory, report }) == 0 && Db.CheckIntegrity().Ok &&
-            File.ReadAllText(report).Contains("Cadangan data lama:"), "restore CLI");
-        Check("Argumen CLI salah ditolak", RestoreCommand.Run(new[] { "restore" }) == 2 &&
-            RestoreCommand.Run(new[] { "validate", "relative.db", AppPaths.DataDirectory, report }) == 2, "argumen CLI");
+        var reportDirectory = Path.Combine(Path.GetTempPath(), "heepos-smoke-report-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(reportDirectory);
+        var report = Path.Combine(reportDirectory, "hasil restore.txt");
+        try
+        {
+            var hash = UpdateService.ComputeSha256(source);
+            Check("Perintah installer memvalidasi backup dengan spasi", RestoreCommand.Run(new[] {
+                "validate", source, AppPaths.DataDirectory, report }) == 0 && File.ReadAllText(report).Contains("valid") &&
+                UpdateService.ComputeSha256(source) == hash, "validate CLI");
+            var activeHash = UpdateService.ComputeSha256(AppPaths.DatabasePath);
+            Check("Perintah installer menolak input tidak valid", RestoreCommand.Run(new[] {
+                "restore", Path.Combine(temp, "missing-table.db"), AppPaths.DataDirectory, report }) == 1 &&
+                UpdateService.ComputeSha256(AppPaths.DatabasePath) == activeHash, File.ReadAllText(report));
+            Check("Perintah installer memakai restore atomik yang sama", RestoreCommand.Run(new[] {
+                "restore", source, AppPaths.DataDirectory, report }) == 0 && Db.CheckIntegrity().Ok &&
+                File.ReadAllText(report).Contains("Cadangan data lama:"), "restore CLI");
+            Check("Argumen CLI salah ditolak", RestoreCommand.Run(new[] { "restore" }) == 2 &&
+                RestoreCommand.Run(new[] { "validate", "relative.db", AppPaths.DataDirectory, report }) == 2, "argumen CLI");
+            Check("Laporan di folder data ditolak", RestoreCommand.Run(new[] {
+                "validate", source, AppPaths.DataDirectory, Path.Combine(AppPaths.DataDirectory, "laporan.txt") }) == 2, "laporan data");
+        }
+        finally
+        {
+            try { if (Directory.Exists(reportDirectory)) Directory.Delete(reportDirectory, true); } catch (IOException) { }
+        }
     }
 
     private static void TestRestoreRequiresRestart(string temp)

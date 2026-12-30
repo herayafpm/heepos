@@ -152,8 +152,58 @@ public sealed class BackupService
     private static void ReplaceFile(string source, string destination)
     {
         try { File.Replace(source, destination, null); }
-        catch (PlatformNotSupportedException) { File.Move(source, destination, overwrite: true); }
-        catch (IOException) { File.Move(source, destination, overwrite: true); }
+        catch (PlatformNotSupportedException) { ReplaceViaBackup(source, destination); }
+        catch (IOException) { ReplaceViaBackup(source, destination); }
+    }
+
+    private static void ReplaceViaBackup(string source, string destination)
+    {
+        if (!File.Exists(destination))
+        {
+            File.Move(source, destination);
+            return;
+        }
+        var previous = destination + ".bak-" + Guid.NewGuid().ToString("N");
+        File.Move(destination, previous);
+        try
+        {
+            File.Move(source, destination);
+        }
+        catch
+        {
+            if (!File.Exists(destination) && File.Exists(previous))
+                File.Move(previous, destination);
+            throw;
+        }
+        try { File.Delete(previous); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warning("backup", "Salinan backup lama gagal dihapus: " + previous + " (" + ex.Message + ")");
+        }
+    }
+
+    private static void CleanupStalePartials(string folder)
+    {
+        foreach (var pattern in new[] { "pos-*.db.partial-*", "pos-*.db.partial-*.enc" })
+        {
+            foreach (var file in Directory.EnumerateFiles(folder, pattern))
+            {
+                try { File.Delete(file); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Warning("backup", "File parsial backup gagal dibersihkan: " + file + " (" + ex.Message + ")");
+                }
+            }
+        }
+        if (!Directory.Exists(AppPaths.DataDirectory)) return;
+        foreach (var file in Directory.EnumerateFiles(AppPaths.DataDirectory, "backup-staging-*.db"))
+        {
+            try { File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLog.Warning("backup", "Staging backup lama gagal dibersihkan: " + file + " (" + ex.Message + ")");
+            }
+        }
     }
 
     private BackupResult CreateBackup()
@@ -176,6 +226,7 @@ public sealed class BackupService
                 throw new InvalidOperationException("Folder backup belum diatur.");
             Directory.CreateDirectory(folder);
             var quotaBytes = QuotaBytes(quotaGb);
+            CleanupStalePartials(folder);
             // Retention may make room before the quota check, but must retain a validated
             // recovery point as well as the newest named backup, even when it is corrupt.
             var pruned = PruneOldBackups(folder, retentionEnabled, retentionDays);
@@ -417,6 +468,9 @@ public sealed class BackupService
     {
         if (!Directory.Exists(folder)) return 0;
         return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.TopDirectoryOnly)
+            .Where(f => !f.Name.Contains(".partial-", StringComparison.OrdinalIgnoreCase) &&
+                        !f.Name.Contains(".old-", StringComparison.OrdinalIgnoreCase) &&
+                        !f.Name.Contains(".bak-", StringComparison.OrdinalIgnoreCase))
             .Sum(f => f.Length);
     }
 }

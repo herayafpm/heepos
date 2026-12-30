@@ -18,10 +18,12 @@ namespace HeePOS.Services;
 /// </summary>
 public sealed class LanDashboardServer : IDisposable
 {
+    private const int MaxConcurrentConnections = 32;
+    private readonly SemaphoreSlim _connections = new(MaxConcurrentConnections, MaxConcurrentConnections);
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private Task? _loop;
-    private string _pairCode = "";
+    private string _accessToken = "";
     private bool _useTls;
     private X509Certificate2? _certificate;
     private LanRateLimiter _rateLimiter = new();
@@ -35,11 +37,7 @@ public sealed class LanDashboardServer : IDisposable
     {
         if (IsRunning) Stop();
         var listenPort = port ?? settings.DashboardPort;
-        _pairCode = settings.SyncPairCode.Trim();
-        if (_pairCode.Length < LanSyncService.LegacyMinPairCodeLength)
-            throw new InvalidOperationException("Kode pasangan host minimal 4 karakter sebelum dasbor web diaktifkan.");
-        if (LanSyncService.IsLegacyPairCode(_pairCode))
-            AppLog.Warning("dashboard", "Kode pasangan dasbor lama (<8 karakter) masih diterima; ganti dengan kode baru.");
+        _accessToken = LanSyncService.EnsureDashboardToken(settings);
         _rateLimiter = new LanRateLimiter();
         _useTls = settings.DashboardTls;
         _certificate = _useTls ? LanCertificate.GetOrCreate() : null;
@@ -82,7 +80,12 @@ public sealed class LanDashboardServer : IDisposable
             try
             {
                 var client = await listener.AcceptTcpClientAsync(cancellation);
-                _ = Task.Run(() => HandleClientAsync(client, cancellation));
+                if (!_connections.Wait(0)) { client.Dispose(); continue; }
+                _ = Task.Run(async () =>
+                {
+                    try { await HandleClientAsync(client, cancellation); }
+                    finally { _connections.Release(); }
+                });
             }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
@@ -110,18 +113,30 @@ public sealed class LanDashboardServer : IDisposable
                 if (_useTls && _certificate is not null)
                 {
                     ssl = new SslStream(stream, false);
-                    await ssl.AuthenticateAsServerAsync(_certificate, false,
-                        SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                    await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = _certificate,
+                        ClientCertificateRequired = false,
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                        CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                    }, timeout.Token);
                     stream = ssl;
                 }
                 try
                 {
                     var request = await ReadRequestAsync(stream, timeout.Token);
                     if (request is null) return;
-                    var (status, contentType, body) = Route(request, remoteKey);
+                    var (status, contentType, body, retryAfter) = Route(request, remoteKey);
                     var bytes = Encoding.UTF8.GetBytes(body);
-                    var head = $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
-                    var headBytes = Encoding.ASCII.GetBytes(head);
+                    var headers = new StringBuilder();
+                    headers.Append($"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {bytes.Length}\r\n");
+                    headers.Append("Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n");
+                    headers.Append("X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n");
+                    headers.Append("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'\r\n");
+                    if (_useTls) headers.Append("Strict-Transport-Security: max-age=31536000\r\n");
+                    if (retryAfter > 0) headers.Append($"Retry-After: {retryAfter}\r\n");
+                    headers.Append("\r\n");
+                    var headBytes = Encoding.ASCII.GetBytes(headers.ToString());
                     await stream.WriteAsync(headBytes, timeout.Token);
                     await stream.WriteAsync(bytes, timeout.Token);
                     await stream.FlushAsync(timeout.Token);
@@ -155,11 +170,12 @@ public sealed class LanDashboardServer : IDisposable
         return first.Length >= 2 && first[0].StartsWith("GET", StringComparison.OrdinalIgnoreCase) ? first[1] : null;
     }
 
-    private (string Status, string ContentType, string Body) Route(string target, string remoteKey)
+    private (string Status, string ContentType, string Body, int RetryAfterSeconds) Route(string target, string remoteKey)
     {
         if (_rateLimiter.IsBlocked(remoteKey, out var retryAfter))
             return ("429 Too Many Requests", "text/html; charset=utf-8",
-                "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Terlalu banyak percobaan</h2><p>Coba lagi beberapa saat lagi.</p></body>");
+                "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Terlalu banyak percobaan</h2><p>Coba lagi beberapa saat lagi.</p></body>",
+                Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)));
         string path = target;
         string query = "";
         var q = target.IndexOf('?');
@@ -171,11 +187,11 @@ public sealed class LanDashboardServer : IDisposable
             if (eq <= 0) continue;
             parameters[Uri.UnescapeDataString(part[..eq])] = Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '));
         }
-        if (!parameters.TryGetValue("code", out var code) || !FixedTimeEquals(code, _pairCode))
+        if (!parameters.TryGetValue("code", out var code) || !FixedTimeEquals(code, _accessToken))
         {
             _rateLimiter.RecordFailure(remoteKey);
             return ("401 Unauthorized", "text/html; charset=utf-8",
-                "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Akses ditolak</h2><p>Kode pasangan dasbor tidak sesuai.</p></body>");
+                "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HeePOS</title><body style=\"font-family:sans-serif;padding:24px\"><h2>Akses ditolak</h2><p>Token dasbor tidak sesuai.</p></body>", 0);
         }
         _rateLimiter.Reset(remoteKey);
         IDisposable? outletScope = null;
@@ -183,17 +199,17 @@ public sealed class LanDashboardServer : IDisposable
         {
             if (parameters.TryGetValue("outlet", out var outletCode) && !string.IsNullOrWhiteSpace(outletCode))
             {
-                var outletDb = OutletDatabaseService.ResolveDatabasePath(outletCode);
+                var outletDb = OutletDatabaseService.ResolveDatabasePath(outletCode, initializeDatabase: false);
                 if (outletDb is not null) outletScope = Db.UseOutletDatabase(outletDb);
             }
             if (path == "/api/summary")
-                return ("200 OK", "application/json; charset=utf-8", BuildJson());
-            return ("200 OK", "text/html; charset=utf-8", BuildHtml());
+                return ("200 OK", "application/json; charset=utf-8", BuildJson(), 0);
+            return ("200 OK", "text/html; charset=utf-8", BuildHtml(), 0);
         }
         catch (Exception ex)
         {
             return ("404 Not Found", "text/html; charset=utf-8",
-                $"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"font-family:sans-serif;padding:24px\"><h2>Outlet tidak ditemukan</h2><p>{WebUtility.HtmlEncode(ex.Message)}</p></body>");
+                $"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"font-family:sans-serif;padding:24px\"><h2>Outlet tidak ditemukan</h2><p>{WebUtility.HtmlEncode(ex.Message)}</p></body>", 0);
         }
         finally
         {

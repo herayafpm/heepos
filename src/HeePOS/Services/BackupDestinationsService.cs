@@ -61,7 +61,7 @@ public static class BackupDestinationsService
             try
             {
                 if (!Directory.Exists(folder)) throw new InvalidOperationException("Folder tujuan tidak ditemukan.");
-                if (string.Equals(Path.GetFullPath(folder).TrimEnd('\\', '/'), sourceFolder.TrimEnd('\\', '/'),
+                if (string.Equals(CanonicalDirectory(folder), CanonicalDirectory(sourceFolder),
                         StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Folder tujuan sama dengan folder backup utama.");
                 var target = Path.Combine(folder, Path.GetFileName(sourceFile));
@@ -82,7 +82,8 @@ public static class BackupDestinationsService
                 }
                 finally
                 {
-                    try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+                    try { if (File.Exists(temp)) File.Delete(temp); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
                 var message = $"Tersalin & terverifikasi: {target}";
                 results.Add(new BackupDestinationResult(folder, true, message, Path.GetFileName(sourceFile), DateTime.Now));
@@ -153,5 +154,18 @@ public static class BackupDestinationsService
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string CanonicalDirectory(string path)
+    {
+        var full = Path.GetFullPath(path).TrimEnd('\\', '/');
+        try
+        {
+            var info = new DirectoryInfo(full);
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            if (target is not null) return Path.GetFullPath(target.FullName).TrimEnd('\\', '/');
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return full;
     }
 }

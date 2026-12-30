@@ -85,7 +85,7 @@ pwsh -NoProfile -File tools/Release.ps1 -Version <versi-berikutnya> -DryRun
 
 Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).
 
-Panduan lain: [code signing](docs/CODE-SIGNING.md) | [daftar periksa uji lapangan](docs/UJI-LAPANGAN.md) | [migrasi & rollback](docs/MIGRASI-ROLLBACK.md) | [panduan pengguna](docs/panduan/README.md).
+Panduan lain: [code signing](docs/CODE-SIGNING.md) | [checklist rilis](docs/CHECKLIST-RILIS.md) | [daftar periksa uji lapangan](docs/UJI-LAPANGAN.md) | [templat log uji lapangan](docs/TEMPLATE-LOG-UJI-LAPANGAN.md) | [provenance & SBOM](docs/PROVENANCE.md) | [migrasi & rollback](docs/MIGRASI-ROLLBACK.md) | [panduan pengguna](docs/panduan/README.md).
 
 ## Kontribusi dan keamanan
 

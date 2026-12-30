@@ -59,6 +59,30 @@ public sealed class SettingsRepository
         lock (_lock) _cache[key] = value;
     }
 
+    private static string SafeAuditSettingValue(string key, string? value)
+    {
+        if (value is null) return "(tidak ada)";
+        if (key.Contains("secret", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("hash", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("token", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("password", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("pair_code", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("nonce", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("recovery", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("qris.payload", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("install.id", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("logo_path", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("update.source", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("backup.folder", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("backup.destinations", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("report.export_folder", StringComparison.OrdinalIgnoreCase) ||
+            key.Contains("host_address", StringComparison.OrdinalIgnoreCase))
+            return "(disembunyikan)";
+        var clean = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (clean.Length == 0) return "(kosong)";
+        return clean.Length > 80 ? clean[..77] + "..." : clean;
+    }
+
     public string Get(string key, string fallback = "")
     {
         lock (_lock) return _cache.TryGetValue(key, out var value) ? value : fallback;
@@ -156,7 +180,16 @@ public sealed class SettingsRepository
             if (auditDetail is not null)
                 AuditLog.Write(conn, tx, auditAction, auditDetail);
             else if (changedKeys.Length > 0)
-                AuditLog.Write(conn, tx, "settings.saved", "Pengaturan diperbarui: " + string.Join(", ", changedKeys));
+            {
+                var descriptions = entries
+                    .Where(e => changedKeys.Contains(e.Key, StringComparer.OrdinalIgnoreCase))
+                    .Select(e =>
+                    {
+                        var oldValue = snapshot.TryGetValue(e.Key, out var previous) ? previous : "(tidak ada)";
+                        return $"{e.Key}: '{SafeAuditSettingValue(e.Key, oldValue)}' -> '{SafeAuditSettingValue(e.Key, e.Value)}'";
+                    });
+                AuditLog.Write(conn, tx, "settings.saved", "Pengaturan diperbarui: " + string.Join("; ", descriptions));
+            }
             tx.Commit();
             foreach (var entry in entries) snapshot[entry.Key] = entry.Value;
             _cache.Clear();
@@ -252,6 +285,7 @@ public sealed class SettingsRepository
     public bool SyncAuto { get => GetBool("sync.auto_sync", true); set => Set("sync.auto_sync", value); }
     public bool DashboardEnabled { get => GetBool("dashboard.enabled", false); set => Set("dashboard.enabled", value); }
     public int DashboardPort { get => (int)Math.Clamp(GetLong("dashboard.port", 47778), 1024, 65535); set => Set("dashboard.port", (long)value); }
+    public string DashboardToken { get => Get("dashboard.token"); set => Set("dashboard.token", value); }
     public bool SyncTls { get => GetBool("sync.tls", false); set => Set("sync.tls", value); }
     public string SyncHostCert { get => Get("sync.host_cert"); set => Set("sync.host_cert", value); }
     public bool DashboardTls { get => GetBool("dashboard.tls", false); set => Set("dashboard.tls", value); }

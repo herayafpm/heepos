@@ -462,6 +462,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void BackupNow()
     {
+        if (!RequireOwnerAccess()) return;
         var result = Views.BackgroundOperationWindow.Run(AppWindows.Owner, "Backup Data",
             (progress, _) =>
             {

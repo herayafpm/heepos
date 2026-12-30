@@ -69,18 +69,23 @@ public static class OffsiteBackup
         if (string.IsNullOrWhiteSpace(targetFolder) || !Directory.Exists(targetFolder))
             throw new InvalidOperationException("Folder tujuan tidak ditemukan. Pastikan USB sudah terpasang.");
         var sourceFolder = Path.GetFullPath(Path.GetDirectoryName(source)!);
-        if (string.Equals(Path.GetFullPath(targetFolder).TrimEnd('\\', '/'), sourceFolder.TrimEnd('\\', '/'),
+        if (string.Equals(CanonicalDirectory(targetFolder), CanonicalDirectory(sourceFolder),
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Pilih folder di USB atau komputer lain, bukan folder backup itu sendiri.");
 
         var target = Path.Combine(targetFolder, Path.GetFileName(source));
-        var temp = target + ".tmp";
+        var temp = target + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            File.Copy(source, temp, true);
+            using (var input = File.OpenRead(source))
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                input.CopyTo(output);
+                output.Flush(flushToDisk: true);
+            }
             if (Hash(source) != Hash(temp))
                 throw new IOException("Salinan tidak cocok dengan aslinya. Coba lagi atau gunakan USB lain.");
-            File.Move(temp, target, true);
+            File.Move(temp, target, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -89,7 +94,8 @@ public static class OffsiteBackup
         }
         finally
         {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         settings.SetMany([(LastSetting, DateTime.Now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
@@ -102,5 +108,18 @@ public static class OffsiteBackup
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string CanonicalDirectory(string path)
+    {
+        var full = Path.GetFullPath(path).TrimEnd('\\', '/');
+        try
+        {
+            var info = new DirectoryInfo(full);
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            if (target is not null) return Path.GetFullPath(target.FullName).TrimEnd('\\', '/');
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return full;
     }
 }

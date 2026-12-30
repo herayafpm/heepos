@@ -28,7 +28,9 @@ public sealed class RestoreCommandTests
         Assert.True(BackupCrypto.IsEncrypted(backup));
 
         var key = Path.Combine(TestBootstrap.DataDirectory, "command-" + Guid.NewGuid().ToString("N") + ".key");
-        var report = Path.Combine(TestBootstrap.DataDirectory, "command-" + Guid.NewGuid().ToString("N") + ".txt");
+        var reportDir = Path.Combine(Path.GetTempPath(), "heepos-restore-report-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(reportDir);
+        var report = Path.Combine(reportDir, "report.txt");
         File.Copy(BackupCrypto.KeyPath, key, true);
         try
         {
@@ -41,11 +43,26 @@ public sealed class RestoreCommandTests
             Assert.Equal(2, RestoreCommand.Run([
                 "validate", backup, TestBootstrap.DataDirectory, report, "relative.key"
             ]));
+
+            // Laporan tidak boleh menimpa kunci, backup, atau file di folder data.
+            Assert.Equal(2, RestoreCommand.Run(["validate", backup, TestBootstrap.DataDirectory, key, key]));
+            Assert.Equal(2, RestoreCommand.Run(["validate", backup, TestBootstrap.DataDirectory, backup]));
+            Assert.Equal(2, RestoreCommand.Run([
+                "validate", backup, TestBootstrap.DataDirectory,
+                Path.Combine(TestBootstrap.DataDirectory, "laporan.txt"), key
+            ]));
+            Assert.True(BackupCrypto.IsValidKeyFile(key));
+            Assert.True(File.Exists(backup));
+
+            // Database aktif tidak boleh dipakai sebagai sumber restore.
+            var activeSource = new RestoreService().Restore(AppPaths.DatabasePath);
+            Assert.False(activeSource.Success);
+            Assert.Contains("database aktif", activeSource.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
             if (File.Exists(key)) File.Delete(key);
-            if (File.Exists(report)) File.Delete(report);
+            if (Directory.Exists(reportDir)) Directory.Delete(reportDir, true);
         }
     }
 

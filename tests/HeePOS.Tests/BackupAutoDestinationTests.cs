@@ -63,6 +63,35 @@ public sealed class BackupAutoDestinationTests
     }
 
     [Fact]
+    public void Stale_partial_files_are_cleaned_and_do_not_block_backup()
+    {
+        var settings = new SettingsRepository();
+        var originalFolder = settings.BackupFolder;
+        var originalRetention = settings.Get("backup.retention_enabled");
+        var temp = Path.Combine(Path.GetTempPath(), "heepos-partial-cleanup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var partial = Path.Combine(temp, "pos-20200101-010101.db.partial-lama");
+        var staging = Path.Combine(TestBootstrap.DataDirectory, "backup-staging-lama-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            File.WriteAllBytes(partial, new byte[128]);
+            File.WriteAllBytes(staging, new byte[128]);
+            settings.SetMany([("backup.folder", temp), ("backup.retention_enabled", false)], "uji pembersihan partial");
+            var result = new BackupService(settings).BackupNow();
+            Assert.True(result.Success, result.Message);
+            Assert.False(File.Exists(partial));
+            Assert.False(File.Exists(staging));
+            Assert.Single(Directory.GetFiles(temp, "pos-*.db"), f => !f.Contains(".partial-"));
+        }
+        finally
+        {
+            settings.SetMany([("backup.folder", originalFolder), ("backup.retention_enabled", originalRetention)], "selesai uji pembersihan partial");
+            try { Directory.Delete(temp, true); } catch (IOException) { }
+            try { if (File.Exists(staging)) File.Delete(staging); } catch { }
+        }
+    }
+
+    [Fact]
     public void Auto_copy_can_be_disabled_and_manual_copy_still_works()
     {
         var settings = new SettingsRepository();

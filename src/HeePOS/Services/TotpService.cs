@@ -90,10 +90,12 @@ public static class TotpService
         if (code.Length != 6) return false;
 
         var current = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
+        var provided = System.Text.Encoding.ASCII.GetBytes(code);
         for (var drift = -1; drift <= 1; drift++)
         {
             var step = current + drift;
-            if (ComputeCode(base32Secret, step) == code)
+            var expected = System.Text.Encoding.ASCII.GetBytes(ComputeCode(base32Secret, step));
+            if (CryptographicOperations.FixedTimeEquals(expected, provided))
             {
                 matchedStep = step;
                 return true;

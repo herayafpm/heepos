@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text.Json;
 
 namespace HeePOS.Services;
 
@@ -101,6 +102,8 @@ public sealed class LanReplayCache
     private readonly TimeProvider _clock;
     private readonly TimeSpan _ttl;
     private readonly int _maxEntries;
+    private readonly long _maxBytes;
+    private long _totalBytes;
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
@@ -108,13 +111,16 @@ public sealed class LanReplayCache
     {
         public required LanResponse Response { get; init; }
         public required DateTimeOffset StoredAt { get; init; }
+        public required long SizeBytes { get; init; }
     }
 
-    public LanReplayCache(TimeProvider? clock = null, TimeSpan? ttl = null, int maxEntries = 2048)
+    public LanReplayCache(TimeProvider? clock = null, TimeSpan? ttl = null, int maxEntries = 2048,
+        long maxBytes = 8L * 1024 * 1024)
     {
         _clock = clock ?? TimeProvider.System;
         _ttl = ttl ?? TimeSpan.FromMinutes(10);
         _maxEntries = Math.Max(16, maxEntries);
+        _maxBytes = Math.Max(1024, maxBytes);
     }
 
     public bool TryGet(string key, out LanResponse? response)
@@ -136,22 +142,38 @@ public sealed class LanReplayCache
     public void Put(string key, LanResponse response)
     {
         var now = _clock.GetUtcNow();
+        var size = EstimateBytes(response);
+        if (size > _maxBytes / 2) return;
         lock (_gate)
         {
             Prune(now);
-            if (_entries.Count >= _maxEntries)
+            Remove(key);
+            while (_entries.Count >= _maxEntries || _totalBytes + size > _maxBytes)
             {
-                var oldest = _entries.OrderBy(pair => pair.Value.StoredAt).First().Key;
-                _entries.Remove(oldest);
+                var oldest = _entries.OrderBy(pair => pair.Value.StoredAt).First();
+                Remove(oldest.Key);
+                if (_entries.Count == 0) break;
             }
-            _entries[key] = new Entry { Response = response, StoredAt = now };
+            _entries[key] = new Entry { Response = response, StoredAt = now, SizeBytes = size };
+            _totalBytes += size;
         }
+    }
+
+    private void Remove(string key)
+    {
+        if (_entries.Remove(key, out var removed)) _totalBytes = Math.Max(0, _totalBytes - removed.SizeBytes);
+    }
+
+    private static long EstimateBytes(LanResponse response)
+    {
+        try { return JsonSerializer.SerializeToUtf8Bytes(response).Length; }
+        catch { return long.MaxValue; }
     }
 
     private void Prune(DateTimeOffset now)
     {
         var expired = _entries.Where(pair => now - pair.Value.StoredAt > _ttl)
             .Select(pair => pair.Key).ToList();
-        foreach (var key in expired) _entries.Remove(key);
+        foreach (var key in expired) Remove(key);
     }
 }

@@ -70,6 +70,8 @@ public sealed partial class LanSyncService
             findOutlet.AddParam("$c", dto.OutletCode.Trim());
             if (findOutlet.ExecuteScalar() is long id) outletId = id;
         }
+        ValidateRemoteSale(conn, tx, dto, memberId);
+        var verifiedCostTotal = checked(dto.Items.Sum(i => i.UnitCost * i.Qty));
 
         using (var sale = conn.CreateCommand())
         {
@@ -97,7 +99,7 @@ public sealed partial class LanSyncService
             sale.AddParam("$taxIncluded", dto.TaxIncluded ? 1 : 0); sale.AddParam("$taxAmount", dto.TaxAmount);
             sale.AddParam("$total", dto.Total); sale.AddParam("$paid", dto.PaidAmount); sale.AddParam("$change", dto.ChangeAmount);
             sale.AddParam("$method", dto.PaymentMethod); sale.AddParam("$detail", dto.PaymentDetail ?? "");
-            sale.AddParam("$cost", dto.CostTotal); sale.AddParam("$note", dto.Note ?? "");
+            sale.AddParam("$cost", verifiedCostTotal); sale.AddParam("$note", dto.Note ?? "");
             sale.AddParam("$member", memberId); sale.AddParam("$memberName", dto.MemberName ?? "");
             sale.AddParam("$pointsEarned", dto.PointsEarned); sale.AddParam("$pointsRedeemed", dto.PointsRedeemed);
             sale.AddParam("$operatorName", dto.OperatorName ?? ""); sale.AddParam("$rounding", dto.Rounding);
@@ -229,30 +231,11 @@ public sealed partial class LanSyncService
         if (dto.GiftCardAmount > 0)
         {
             if (string.IsNullOrWhiteSpace(dto.GiftCardCode)) throw new InvalidOperationException("Gift card tanpa kode pada penjualan sinkronisasi.");
-            var giftCode = dto.GiftCardCode.Trim().ToUpperInvariant();
-            using (var exists = conn.CreateCommand())
-            {
-                exists.Transaction = tx;
-                exists.CommandText = "SELECT COUNT(*) FROM gift_cards WHERE code=$c COLLATE NOCASE";
-                exists.AddParam("$c", giftCode);
-                if (Convert.ToInt64(exists.ExecuteScalar()) == 0)
-                {
-                    using var create = conn.CreateCommand();
-                    create.Transaction = tx;
-                    create.CommandText = """
-                        INSERT INTO gift_cards(code,initial_balance,balance,active,expires_at,sync_uuid,created_at,updated_at)
-                        VALUES($c,$b,$b,1,NULL,$uuid,$now,$now)
-                        """;
-                    create.AddParam("$c", giftCode); create.AddParam("$b", dto.GiftCardAmount);
-                    create.AddParam("$uuid", SyncIds.NewUuid()); create.AddParam("$now", now);
-                    create.ExecuteNonQuery();
-                }
-            }
-            GiftCardRepository.Redeem(conn, tx, giftCode, saleId, dto.GiftCardAmount);
+            GiftCardRepository.Redeem(conn, tx, dto.GiftCardCode.Trim().ToUpperInvariant(), saleId, dto.GiftCardAmount);
         }
         if (memberId.HasValue && (dto.PointsEarned != 0 || dto.PointsRedeemed != 0 || dto.Total > 0))
             MemberRepository.AddTransactionPoints(conn, tx, memberId.Value, dto.PointsEarned, dto.PointsRedeemed,
-                dto.Total, now, validateRedemption: false, reference: number, kind: "Penjualan");
+                dto.Total, now, validateRedemption: true, reference: number, kind: "Penjualan");
         var kasbonAmount = dto.Payments.Where(p => p.Method == "Kasbon").Sum(p => p.Amount);
         if (kasbonAmount > 0)
         {
@@ -270,5 +253,84 @@ public sealed partial class LanSyncService
         SyncRepository.LogChange(conn, tx, "sale", dto.SyncUuid, "upsert",
             new { number, total = dto.Total, from = "terminal" });
         return true;
+    }
+
+    private static void ValidateRemoteSale(SqliteConnection conn, SqliteTransaction tx, LanSaleDto dto, long? memberId)
+    {
+        if (string.IsNullOrWhiteSpace(dto.PaymentMethod))
+            throw new InvalidOperationException("Metode pembayaran penjualan sinkronisasi kosong.");
+        if (!decimal.TryParse(dto.TaxRate ?? "0", NumberStyles.Number, CultureInfo.InvariantCulture, out var taxRate) ||
+            taxRate < 0 || taxRate > 100)
+            throw new InvalidOperationException("Tarif pajak penjualan sinkronisasi tidak valid.");
+        if (dto.Items.Any(i => i.Qty <= 0 || i.UnitPrice < 0 || i.UnitCost < 0 || i.DiscountAmount < 0 ||
+                               i.UnitFactor < 1 || i.DiscountAmount > checked(i.UnitPrice * i.Qty) ||
+                               i.LineTotal != checked(i.UnitPrice * i.Qty - i.DiscountAmount)))
+            throw new InvalidOperationException("Jumlah, harga, atau diskon barang sinkronisasi tidak valid.");
+        var computedCost = checked(dto.Items.Sum(i => i.UnitCost * i.Qty));
+        if (dto.CostTotal < 0 || (dto.CostTotal != 0 && dto.CostTotal != computedCost))
+            throw new InvalidOperationException("Total biaya barang sinkronisasi tidak valid.");
+        if (dto.PointsEarned < 0 || dto.PointsRedeemed < 0)
+            throw new InvalidOperationException("Poin transaksi sinkronisasi tidak valid.");
+        if (!memberId.HasValue && (dto.PointsEarned != 0 || dto.PointsRedeemed != 0 ||
+                                   dto.MemberDiscount != 0 || dto.TierDiscount != 0))
+            throw new InvalidOperationException("Diskon atau poin member membutuhkan member yang valid.");
+        if (memberId.HasValue)
+        {
+            var rules = LoyaltyRules.Read(conn, tx);
+            long spend;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "SELECT COALESCE(total_spend,0) FROM members WHERE id=$id";
+                cmd.AddParam("$id", memberId.Value);
+                spend = Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+            }
+            var tier = MemberTierRepository.Resolve(conn, tx, spend);
+            var expectedPoints = checked(rules.Earn(dto.Total) * tier.PointMultiplier / 10);
+            if (dto.PointsEarned != expectedPoints || dto.MemberDiscount != rules.Discount(dto.PointsRedeemed))
+                throw new InvalidOperationException("Poin atau diskon member pada penjualan sinkronisasi tidak sesuai aturan host.");
+        }
+
+        var sale = new Sale
+        {
+            Subtotal = dto.Subtotal, ItemDiscountTotal = dto.ItemDiscountTotal,
+            TransactionDiscount = dto.TransactionDiscount, MemberDiscount = dto.MemberDiscount,
+            TierDiscount = dto.TierDiscount, PromoDiscount = dto.PromoDiscount,
+            VoucherDiscount = dto.VoucherDiscount, GiftCardAmount = dto.GiftCardAmount,
+            TaxRate = taxRate, TaxIncluded = dto.TaxIncluded, TaxAmount = dto.TaxAmount,
+            Rounding = dto.Rounding, Total = dto.Total,
+            Items = dto.Items.Select(i => new SaleItem
+            {
+                Qty = i.Qty, UnitPrice = i.UnitPrice, UnitCost = i.UnitCost,
+                DiscountAmount = i.DiscountAmount, LineTotal = i.LineTotal, UnitFactor = i.UnitFactor
+            }).ToList(),
+            Payments = dto.Payments.Select(p => new SalePayment
+            {
+                Method = p.Method, Amount = p.Amount, Detail = p.Detail ?? ""
+            }).ToList()
+        };
+        if (sale.Payments.Count == 0)
+            sale.Payments.Add(new SalePayment { Method = dto.PaymentMethod, Amount = dto.PaidAmount, Detail = dto.PaymentDetail ?? "" });
+        SaleTotals.Verify(sale);
+        var expectedChange = PaymentSettlement.CalculateChange(sale.Total, sale.Payments);
+        if (dto.PaidAmount != sale.Payments.Sum(p => p.Amount) || dto.ChangeAmount != expectedChange)
+            throw new InvalidOperationException("Pembayaran atau kembalian penjualan sinkronisasi tidak sesuai total.");
+
+        if (dto.VoucherDiscount > 0 && string.IsNullOrWhiteSpace(dto.VoucherCode))
+            throw new InvalidOperationException("Potongan voucher tanpa kode pada penjualan sinkronisasi.");
+        var giftCardPayments = sale.Payments.Where(p => p.Method == "Gift Card").Sum(p => p.Amount);
+        if (dto.GiftCardAmount != giftCardPayments)
+            throw new InvalidOperationException("Nominal gift card tidak sesuai rincian pembayaran.");
+        if (dto.GiftCardAmount > 0)
+        {
+            if (string.IsNullOrWhiteSpace(dto.GiftCardCode))
+                throw new InvalidOperationException("Gift card tanpa kode pada penjualan sinkronisasi.");
+            using var exists = conn.CreateCommand();
+            exists.Transaction = tx;
+            exists.CommandText = "SELECT COUNT(*) FROM gift_cards WHERE code=$c COLLATE NOCASE";
+            exists.AddParam("$c", dto.GiftCardCode.Trim().ToUpperInvariant());
+            if (Convert.ToInt64(exists.ExecuteScalar()) == 0)
+                throw new InvalidOperationException($"Gift card {dto.GiftCardCode} tidak ditemukan di host.");
+        }
     }
 }

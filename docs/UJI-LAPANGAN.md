@@ -1,26 +1,28 @@
 # Daftar periksa uji lapangan fisik dan rilis HeePOS
 
-Dokumen ini dipakai sebelum rilis dianggap siap produksi. Isi **Status**, **Penguji/Tanggal**, dan **Bukti** pada setiap baris. Jangan menandai lulus tanpa bukti yang bisa diperiksa ulang.
+Dokumen ini dipakai sebelum rilis dianggap siap produksi. Isi **Status**, **Penguji/Tanggal**, dan **Bukti** pada setiap baris. Jangan menandai lulus tanpa bukti yang bisa diperiksa ulang. Untuk mencatat satu sesi pengujian gunakan [TEMPLATE-LOG-UJI-LAPANGAN.md](TEMPLATE-LOG-UJI-LAPANGAN.md); urutan gate rilis ada di [CHECKLIST-RILIS.md](CHECKLIST-RILIS.md) dan bukti rantai pasok di [PROVENANCE.md](PROVENANCE.md).
 
-## Hasil otomatis yang sudah lulus (28 Desember 2026)
+## Hasil otomatis yang sudah lulus (29-30 Desember 2026)
 
 | Pemeriksaan | Hasil |
 | --- | --- |
-| xUnit + coverage | 391 lulus; baris 53,46%, cabang 39,05% |
-| Smoke test | 682 pemeriksaan lulus |
+| xUnit + coverage | 407 lulus; baris 54,41%, cabang 40,35% |
+| Smoke test | 683 pemeriksaan lulus |
 | Matriks restore skema 2-22 | 172 pemeriksaan lulus |
 | Simulasi listrik mati SQLite (`tests/PowerLossTest.ps1`) | Lulus |
 | Uji beban 10.000 produk / 50.000 transaksi (`SmokeTest --perf 10000 50000`) | Lulus 22,6 detik: buat transaksi 3.243 ms, ringkasan 365 hari 69 ms, snapshot laporan 809 ms, ekspor Excel 266 ms, backup 7.838 ms, validasi backup 3.546 ms |
 | Uji mandiri rotasi kunci manifest (`tests/UpdateKeyRotationSelfTest.ps1`) | Lulus: dual-sign `update.json.sig` + `.sig2`, verifikasi kunci lama/baru, pembersihan `.sig2` basi, override `HEEPOS_UPDATE_KEY`/`HEEPOS_UPDATE_KEY_NEXT`, penolakan kunci hilang |
-| QA installer Windows Sandbox (`tests/ui/Start-InstallerSandbox.ps1`) | 79 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.13.0 -> 1.14.0 dan 1.14.0 -> 1.15.0 |
-| Uji upgrade UI wizard (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus pada upgrade 1.13.0 -> 1.14.0 dan 1.14.0 -> 1.15.0 |
-| Update dalam aplikasi GitHub Releases (`tests/ui/Start-AppUpdateSandbox.ps1`) | 32 pemeriksaan lulus untuk 1.12.0 -> 1.13.0, 1.13.0 -> 1.14.0, dan 1.14.0 -> 1.15.0: manifest/checksum, unduh, pasang senyap, buka ulang, login, data akun utuh |
-| Uji UI PIN step-up + kunci idle (`tests/ui/Start-AuditUxSandbox.ps1`) | 48 pemeriksaan lulus pada 1.15.0: aktivasi PIN + authenticator, PIN salah ditolak tanpa menutup dialog, Batal tidak menyimpan, PIN benar melanjutkan aksi, kunci otomatis 1 menit menutup dialog Voucher lalu menampilkan login, login ulang mengaktifkan kembali jendela utama |
-| Uji UI dasbor web LAN (`tests/ui/Start-DashboardSandbox.ps1`) | 49 pemeriksaan lulus pada 1.15.0: HTTP/HTTPS, `/api/summary`, HTML ringkasan + stok menipis, kode benar/salah/401, rate limit 429, outlet `CBG` database terpisah + 404 outlet tidak dikenal, nonaktifkan dasbor menghentikan layanan |
-| Uji UI ekspor laporan terjadwal (`tests/ui/Start-ReportExportSandbox.ps1`) | 34 pemeriksaan lulus: aktifkan, folder, interval/periode/retensi, simpan, ekspor manual Excel + PDF valid, retensi menghapus 2 laporan lama, folder tidak valid gagal dengan pesan jelas tanpa mengubah laporan terbaru |
-| Uji UI backup + kunci + backup lama + restore (`tests/ui/Start-BackupRestoreSandbox.ps1`) | 62 pemeriksaan lulus: ekspor `backup.key` terverifikasi, enkripsi backup lama plaintext, atur folder backup + tujuan valid/tidak valid, salin otomatis terverifikasi hash + status `GAGAL`, retensi menghapus backup lama, ubah data, restore lewat file picker, login ulang, data kembali |
-| Uji UI wizard restore installer (`tests/ui/Start-InstallerRestoreSandbox.ps1`) | 46 pemeriksaan lulus: fresh install interaktif, backup rusak ditolak di halaman Backup Key, backup `.db` terenkripsi + `backup.key` lintas komputer, kunci salah ditolak, restore berhasil, nama toko + produk kembali di aplikasi |
-| Uji UI LAN host + terminal (`tests/ui/Start-LanSyncSandbox.ps1`) | 68 pemeriksaan lulus: dua instance data terpisah, kode pasangan salah ditolak, TLS + pin, sinkron katalog dua arah, rotasi sertifikat + tolak pin lama + hapus pin, sinkron otomatis |
+| Uji mandiri keamanan kunci SupportTool (`tests/SupportKeySafetySelfTest.ps1`) | Lulus: penolakan folder repo, tidak menimpa kunci, ACL, verifikasi token `SupportTool.ps1` dan `PosSupportTool.exe` |
+| Uji mandiri SBOM (`tests/SbomSelfTest.ps1`) | Lulus: CycloneDX 1.5, 34 komponen NuGet, metadata versi/commit, tanpa kunci privat |
+| QA installer Windows Sandbox 1.16.0 (`tests/ui/Start-InstallerSandbox.ps1`) | 79 pemeriksaan: instal, restore v2-22, fixture invalid, uninstall, upgrade 1.15.0 -> 1.16.0 |
+| Uji upgrade UI wizard 1.15.0 -> 1.16.0 (`tests/ui/Start-UiSandbox.ps1`) | Advanced 118, OpenApp 113, Clean 94 pemeriksaan lulus (data akun/produk/transaksi/kas tetap ada) |
+| Update dalam aplikasi 1.15.0 -> 1.16.0 (`tests/ui/Start-AppUpdateSandbox.ps1`) | GitHub Releases 32 pemeriksaan lulus; mode folder lokal/USB 35 pemeriksaan lulus: manifest/checksum, unduh/salin lokal, pasang senyap, buka ulang, login, data akun utuh |
+| Uji UI PIN step-up + kunci idle (`tests/ui/Start-AuditUxSandbox.ps1`) | 48 pemeriksaan lulus pada 1.16.0: aktivasi PIN + authenticator, PIN salah ditolak tanpa menutup dialog, Batal tidak menyimpan, PIN benar melanjutkan aksi, kunci otomatis 1 menit menutup dialog Voucher lalu menampilkan login, login ulang mengaktifkan kembali jendela utama |
+| Uji UI dasbor web LAN (`tests/ui/Start-DashboardSandbox.ps1`) | 51 pemeriksaan lulus pada kandidat audit (49 pada 1.16.0): token dasbor 20 karakter terpisah dari kode pasangan, kode pasangan ditolak 401 di dasbor, HTTP/HTTPS, `/api/summary`, HTML ringkasan + stok menipis, kode benar/salah/401, rate limit 429, outlet `CBG` database terpisah + 404 outlet tidak dikenal, nonaktifkan dasbor menghentikan layanan |
+| Uji UI ekspor laporan terjadwal (`tests/ui/Start-ReportExportSandbox.ps1`) | 34 pemeriksaan lulus pada 1.16.0: aktifkan, folder, interval/periode/retensi, simpan, ekspor manual Excel + PDF valid, retensi menghapus 2 laporan lama, folder tidak valid gagal dengan pesan jelas tanpa mengubah laporan terbaru |
+| Uji UI backup + kunci + backup lama + restore (`tests/ui/Start-BackupRestoreSandbox.ps1`) | 62 pemeriksaan lulus pada 1.16.0: ekspor `backup.key` terverifikasi, enkripsi backup lama plaintext, atur folder backup + tujuan valid/tidak valid, salin otomatis terverifikasi hash + status `GAGAL`, retensi menghapus backup lama, ubah data, restore lewat file picker, login ulang, data kembali |
+| Uji UI wizard restore installer (`tests/ui/Start-InstallerRestoreSandbox.ps1`) | 46 pemeriksaan lulus pada 1.16.0: fresh install interaktif, backup rusak ditolak di halaman Backup Key, backup `.db` terenkripsi + `backup.key` lintas komputer, kunci salah ditolak, restore berhasil, nama toko + produk kembali di aplikasi |
+| Uji UI LAN host + terminal (`tests/ui/Start-LanSyncSandbox.ps1`) | 68 pemeriksaan lulus pada 1.16.0: dua instance data terpisah, kode pasangan salah ditolak, TLS + pin, sinkron katalog dua arah, rotasi sertifikat + tolak pin lama + hapus pin, sinkron otomatis |
 | Verifikasi paket (`tools/VerifyRelease.ps1`) | 22 pemeriksaan; manifest bertanda tangan; Authenticode `NotSigned` |
 | Pipeline code signing `-RequireSigned` (sertifikat self-signed sementara) | 25 pemeriksaan; Authenticode `Valid` untuk installer/app/helper; artefak uji dihapus |
 
@@ -138,3 +140,4 @@ Bukti: `verification-<versi>.json`, sidik sertifikat, tautan rilis.
 - Rilis 1.13.0 tetap **unsigned** (Authenticode `NotSigned`) karena sertifikat CA publik belum tersedia; pipeline `-RequireSigned` sudah diverifikasi dengan sertifikat self-signed sementara yang sudah dihapus.
 - Uji otomatis tidak menggantikan uji perangkat fisik, jaringan toko nyata, atau SmartScreen di PC bersih.
 - Rilis 1.14.0 tetap unsigned (Authenticode `NotSigned`); sertifikat CA produksi belum tersedia.
+- Rilis 1.16.0 tetap unsigned (Authenticode `NotSigned`); QA sandbox 7 blok lulus dan diarsipkan sebagai `qa-summary-1.16.0.json/.md`. Uji perangkat fisik dan SmartScreen PC bersih tetap wajib dilakukan manual sebelum rilis produksi.

@@ -10,6 +10,16 @@ public static class RestoreCommand
     {
         if (args.Length is not (4 or 5) || args[0] is not ("validate" or "restore") ||
             args.Skip(1).Any(path => !Path.IsPathFullyQualified(path))) return 2;
+        var sourcePath = Path.GetFullPath(args[1]);
+        var dataDirectory = Path.GetFullPath(args[2]).TrimEnd('\\', '/');
+        var reportPath = Path.GetFullPath(args[3]);
+        var dataPrefix = dataDirectory + Path.DirectorySeparatorChar;
+        if (reportPath.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(reportPath, dataDirectory, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(reportPath, sourcePath, StringComparison.OrdinalIgnoreCase))
+            return 2;
+        if (args.Length == 5 && string.Equals(reportPath, Path.GetFullPath(args[4]), StringComparison.OrdinalIgnoreCase))
+            return 2;
         Environment.SetEnvironmentVariable("HEEPOS_DATA", args[2]);
         var keyPath = args.Length == 5 ? args[4] : null;
         try

@@ -4,7 +4,9 @@
 # senyap + aplikasi terbuka kembali, lalu login dan verifikasi versi baru.
 param(
     [string]$OldVersion = '1.12.0',
-    [Parameter(Mandatory = $true)][string]$NewVersion
+    [Parameter(Mandatory = $true)][string]$NewVersion,
+    [ValidateSet('GitHub', 'Folder')][string]$SourceMode = 'GitHub',
+    [string]$UpdateFolder = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -54,6 +56,32 @@ function Get-EditElementsSorted([object]$Root) {
         } catch { }
     }
     return @(@($items | Sort-Object Top, Left) | ForEach-Object { $_.El })
+}
+function Find-EditNearLabel([object]$Root, [string]$Label, [int]$TimeoutMs = 4000) {
+    $labelEl = Find-UiaByName -Root $Root -Name $Label -TimeoutMs $TimeoutMs -ControlType ([System.Windows.Automation.ControlType]::Text)
+    if ($null -eq $labelEl) { return $null }
+    $lr = $labelEl.Current.BoundingRectangle
+    $best = $null; $bestScore = [double]::MaxValue
+    foreach ($e in @(Get-UiaAll -Root $Root -ControlType ([System.Windows.Automation.ControlType]::Edit))) {
+        try {
+            $r = $e.Current.BoundingRectangle
+            if ($r.Width -le 10 -or $r.Height -le 5) { continue }
+            $dy = $r.Top - $lr.Bottom
+            if ($dy -lt -25 -or $dy -gt 220) { continue }
+            $dx = [Math]::Abs($r.Left - $lr.Left)
+            $score = $dy + $dx
+            if ($score -lt $bestScore) { $bestScore = $score; $best = $e }
+        } catch { }
+    }
+    if ($null -ne $best) { return $best }
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $node = $walker.GetParent($labelEl)
+    for ($depth = 0; $depth -lt 4 -and $null -ne $node; $depth++) {
+        $edits = @(Get-UiaAll -Root $node -ControlType ([System.Windows.Automation.ControlType]::Edit))
+        if ($edits.Count -eq 1) { return $edits[0] }
+        $node = $walker.GetParent($node)
+    }
+    return $null
 }
 function Get-NavButton([object]$MainRoot, [string]$Title) {
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
@@ -258,27 +286,49 @@ try {
     Check 'kartu Pembaruan Aplikasi tampil' ($null -ne $updateText) ''
     $github = Find-UiaByName -Root $mainRoot -Name 'Ambil pembaruan langsung dari GitHub Releases' -TimeoutMs 5000 -ControlType ([System.Windows.Automation.ControlType]::CheckBox)
     Check 'opsi GitHub Releases tersedia' ($null -ne $github) ''
-    $state = $github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
-    if ($state -ne [System.Windows.Automation.ToggleState]::On) {
-        $github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Start-Sleep -Milliseconds 400
-    }
-    Check 'sumber GitHub Releases aktif' ($github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) ''
-    $repoEdit = $null
-    foreach ($e in @(Get-UiaAll -Root $mainRoot -ControlType ([System.Windows.Automation.ControlType]::Edit))) {
-        try {
-            if ($e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq 'herayafpm/heepos') { $repoEdit = $e; break }
-        } catch { }
-    }
-    if ($null -eq $repoEdit) {
-        $allEdits = @(Get-EditElementsSorted $mainRoot)
-        if ($allEdits.Count -gt 0) {
-            Set-UiaValue -Element $allEdits[0] -Value 'herayafpm/heepos'
-            $repoEdit = $allEdits[0]
+    if ($SourceMode -eq 'Folder') {
+        Check 'folder sumber pembaruan tersedia' (-not [string]::IsNullOrWhiteSpace($UpdateFolder) -and (Test-Path -LiteralPath $UpdateFolder -PathType Container)) $UpdateFolder
+        $state = $github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+        if ($state -ne [System.Windows.Automation.ToggleState]::Off) {
+            $github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+            Start-Sleep -Milliseconds 400
         }
+        Check 'sumber GitHub nonaktif untuk mode folder' ($github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::Off) ''
+        $folderEdit = Find-EditNearLabel -Root $mainRoot -Label 'Folder sumber pembaruan (mode folder lokal)' -TimeoutMs 5000
+        Check 'field folder sumber pembaruan ditemukan' ($null -ne $folderEdit) ''
+        if ($null -ne $folderEdit) { Set-UiaValue -Element $folderEdit -Value $UpdateFolder }
+        Start-Sleep -Milliseconds 300
+        $folderValue = ''
+        if ($null -ne $folderEdit) { try { $folderValue = [string]$folderEdit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { } }
+        Check 'jalur folder sumber pembaruan terisi' ($folderValue -eq $UpdateFolder) $folderValue
+        Invoke-Button -Root $mainRoot -Name 'Simpan Pengaturan Pembaruan' -TimeoutMs 5000
+        $savedText = Find-UiaRegex -Root $mainRoot -Pattern 'Pengaturan pembaruan disimpan' -TimeoutMs 5000
+        Check 'pengaturan sumber folder disimpan' ($null -ne $savedText) ''
+        Shot 'tentang-sumber-folder'
     }
-    Check 'repositori GitHub herayafpm/heepos terpasang' ($null -ne $repoEdit) ''
-    Shot 'tentang-siap-periksa'
+    else {
+        $state = $github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+        if ($state -ne [System.Windows.Automation.ToggleState]::On) {
+            $github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+            Start-Sleep -Milliseconds 400
+        }
+        Check 'sumber GitHub Releases aktif' ($github.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) ''
+        $repoEdit = $null
+        foreach ($e in @(Get-UiaAll -Root $mainRoot -ControlType ([System.Windows.Automation.ControlType]::Edit))) {
+            try {
+                if ($e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq 'herayafpm/heepos') { $repoEdit = $e; break }
+            } catch { }
+        }
+        if ($null -eq $repoEdit) {
+            $allEdits = @(Get-EditElementsSorted $mainRoot)
+            if ($allEdits.Count -gt 0) {
+                Set-UiaValue -Element $allEdits[0] -Value 'herayafpm/heepos'
+                $repoEdit = $allEdits[0]
+            }
+        }
+        Check 'repositori GitHub herayafpm/heepos terpasang' ($null -ne $repoEdit) ''
+        Shot 'tentang-siap-periksa'
+    }
 
     Log 'klik Periksa Pembaruan'
     Invoke-Button -Root $mainRoot -Name 'Periksa Pembaruan' -TimeoutMs 5000
@@ -365,6 +415,7 @@ catch {
 finally {
     $report = [ordered]@{
         date = (Get-Date).ToString('o'); oldVersion = $OldVersion; newVersion = $NewVersion
+        sourceMode = $SourceMode; updateFolder = $(if ($SourceMode -eq 'Folder') { $UpdateFolder } else { '' })
         user = (whoami); fatal = $fatal; failures = $script:failures
         totalChecks = $checks.Count; passed = @($checks | Where-Object status -eq 'PASS').Count
         checks = @($checks.ToArray())

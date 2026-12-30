@@ -475,6 +475,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         OnPropertyChanged(nameof(ChangelogText));
         OnPropertyChanged(nameof(VersionLabel));
         UpdateBackupUsage();
-        RefreshAuditLogs();
+        LoadAuditLogs();
     }
 }

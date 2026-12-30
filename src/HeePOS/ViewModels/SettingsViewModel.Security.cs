@@ -14,8 +14,17 @@ namespace HeePOS.ViewModels;
 
 public sealed partial class SettingsViewModel
 {
+    private bool RequireOwnerRole()
+    {
+        if (OperatorSession.IsOwner) return true;
+        _dialogs.Error("Masuk sebagai pemilik untuk tindakan ini.", "Keamanan");
+        return false;
+    }
+
     private void EnablePin()
     {
+        if (!RequireOwnerRole()) return;
+        if (!_auth.HasPendingSupportRecovery && !_dialogs.RequireOwner()) return;
         var dialog = new PinSetupWindow(_auth, _auth.HasPendingSupportRecovery) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() == true)
         {
@@ -60,6 +69,7 @@ public sealed partial class SettingsViewModel
 
     private void ResetPinTotp()
     {
+        if (!RequireOwnerRole()) return;
         var dialog = new TotpResetWindow(_auth) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() == true)
         {
@@ -70,6 +80,7 @@ public sealed partial class SettingsViewModel
 
     private void SupportReset()
     {
+        if (!RequireOwnerRole()) return;
         if (_auth.HasPendingSupportRecovery) { EnablePin(); return; }
         var dialog = new SupportResetWindow(_auth) { Owner = AppWindows.Owner };
         if (dialog.ShowDialog() != true) return;
@@ -109,6 +120,7 @@ public sealed partial class SettingsViewModel
 
     private void OpenDataFolder()
     {
+        if (!_dialogs.RequireOwner()) return;
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", AppPaths.DataDirectory) { UseShellExecute = true });
@@ -121,12 +133,20 @@ public sealed partial class SettingsViewModel
 
     private void RefreshAuditLogs()
     {
+        if (!_dialogs.RequireOwner()) return;
+        LoadAuditLogs();
+    }
+
+    private void LoadAuditLogs()
+    {
         AuditLogs.Clear();
+        if (!OperatorSession.IsOwner) return;
         foreach (var entry in _settings.GetAuditLogs(500)) AuditLogs.Add(entry);
     }
 
     private void CheckDatabase()
     {
+        if (!_dialogs.RequireOwner()) return;
         var result = Db.CheckIntegrity();
         DatabaseCheckStatus = result.Message;
         if (result.Ok)
@@ -143,6 +163,7 @@ public sealed partial class SettingsViewModel
 
     private void OpenLogFolder()
     {
+        if (!_dialogs.RequireOwner()) return;
         try
         {
             Directory.CreateDirectory(AppLog.Folder);

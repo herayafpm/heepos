@@ -37,6 +37,7 @@ public static class BackupCrypto
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private const int KeySize = 32;
+    private const long MaxLegacyBytes = 512L * 1024 * 1024;
     private const int HeaderSize = MagicLength + NonceSize + 4;
     private const int FrameHeaderSize = 4 + 1;
     private const int AadSize = HeaderSize + 8 + 4 + 1;
@@ -71,20 +72,21 @@ public static class BackupCrypto
     /// <summary>Keep a supplied key for later restores when this PC has none yet.</summary>
     public static void ImportKeyIfMissing(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || File.Exists(KeyPath)) return;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        if (IsValidKeyFile(KeyPath)) return;
         var key = ReadKey(path);
         Directory.CreateDirectory(AppPaths.DataDirectory);
+        var replaceInvalid = File.Exists(KeyPath);
         try
         {
-            using var stream = new FileStream(KeyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            stream.Write(key);
+            WriteKeyAtomically(KeyPath, key, overwrite: replaceInvalid);
             try { File.SetAttributes(KeyPath, File.GetAttributes(KeyPath) | FileAttributes.Hidden); }
             catch (Exception) { /* hidden is cosmetic */ }
             ProtectKeyFile(KeyPath);
         }
-        catch (IOException) when (File.Exists(KeyPath))
+        catch (IOException) when (IsValidKeyFile(KeyPath))
         {
-            // Another process created the key first.
+            // Another process created a complete key first; keep it.
         }
     }
 
@@ -121,6 +123,7 @@ public static class BackupCrypto
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 EncryptChunked(input, output, key);
+                output.Flush(flushToDisk: true);
             }
             File.Move(temporary, destination);
         }
@@ -129,6 +132,62 @@ public static class BackupCrypto
             TryDelete(temporary);
             throw;
         }
+    }
+
+    public static void EncryptBytesToFile(byte[] plaintext, string destinationPath)
+    {
+        var key = LoadOrCreateKey();
+        var destination = Path.GetFullPath(destinationPath);
+        var directory = Path.GetDirectoryName(destination);
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+        var temporary = destination + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var input = new MemoryStream(plaintext, writable: false))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                EncryptChunked(input, output, key);
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, destination, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporary);
+            throw;
+        }
+    }
+
+    public static byte[] DecryptFileToBytes(string sourcePath, string? keyPath = null, int maxBytes = 256 * 1024 * 1024)
+    {
+        var keyFile = ResolveKeyPath(keyPath);
+        if (!File.Exists(keyFile))
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(keyPath)
+                ? "Kunci backup tidak ditemukan. Salin file backup.key dari komputer asal ke folder data HeePOS."
+                : "File kunci backup tidak ditemukan: " + keyPath);
+        var key = ReadKey(keyFile);
+        using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var prefix = new byte[MagicLength];
+        ReadExactlyOrThrow(input, prefix, "Paket terenkripsi terpotong.");
+        using var output = new MemoryStream();
+        if (prefix.AsSpan().SequenceEqual(LegacyMagic))
+        {
+            DecryptLegacy(input, output, key);
+        }
+        else if (prefix.AsSpan().SequenceEqual(Magic))
+        {
+            var header = new byte[HeaderSize];
+            prefix.CopyTo(header, 0);
+            ReadExactlyOrThrow(input, header.AsSpan(MagicLength), "Paket terenkripsi terpotong.");
+            DecryptChunked(input, output, key, header, maxBytes);
+        }
+        else
+        {
+            throw new InvalidDataException("File bukan paket terenkripsi HeePOS.");
+        }
+        if (output.Length > maxBytes)
+            throw new InvalidDataException("Isi paket terenkripsi melebihi batas ukuran.");
+        return output.ToArray();
     }
 
     public static void DecryptToFile(string sourcePath, string destinationPath)
@@ -160,6 +219,7 @@ public static class BackupCrypto
                 {
                     using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                     DecryptLegacy(input, output, key);
+                    output.Flush(flushToDisk: true);
                 }
                 else if (prefix.AsSpan().SequenceEqual(Magic))
                 {
@@ -168,6 +228,7 @@ public static class BackupCrypto
                     ReadExactlyOrThrow(input, header.AsSpan(MagicLength), "Backup terenkripsi terpotong.");
                     using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                     DecryptChunked(input, output, key, header);
+                    output.Flush(flushToDisk: true);
                 }
                 else
                 {
@@ -260,7 +321,7 @@ public static class BackupCrypto
         output.Write(tag);
     }
 
-    private static void DecryptChunked(Stream input, Stream output, byte[] key, byte[] header)
+    private static void DecryptChunked(Stream input, Stream output, byte[] key, byte[] header, long maxOutputBytes = long.MaxValue)
     {
         var baseNonce = header.AsSpan(MagicLength, NonceSize);
         var chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(
@@ -302,6 +363,8 @@ public static class BackupCrypto
                 DeriveNonce(baseNonce, index, nonce);
                 BuildAad(header, index, count, flags, aad);
                 gcm.Decrypt(nonce, ciphertext, tag, plaintext, aad);
+                if (output.Length + count > maxOutputBytes)
+                    throw new InvalidDataException("Isi paket terenkripsi melebihi batas ukuran.");
                 output.Write(plaintext);
                 CryptographicOperations.ZeroMemory(plaintext);
 
@@ -326,8 +389,10 @@ public static class BackupCrypto
     private static void DecryptLegacy(Stream input, Stream output, byte[] key)
     {
         var remaining = input.Length - input.Position;
-        if (remaining < NonceSize + TagSize || remaining > int.MaxValue)
-            throw new InvalidDataException("File bukan backup terenkripsi HeePOS.");
+        if (remaining < NonceSize + TagSize || remaining > MaxLegacyBytes)
+            throw new InvalidDataException(remaining > MaxLegacyBytes
+                ? "Backup format lama terlalu besar untuk didekripsi oleh versi ini."
+                : "File bukan backup terenkripsi HeePOS.");
         var payload = new byte[(int)remaining];
         ReadExactlyOrThrow(input, payload, "Backup terenkripsi terpotong.");
 
@@ -405,22 +470,45 @@ public static class BackupCrypto
         for (var attempt = 0; attempt < 3; attempt++)
         {
             if (File.Exists(path)) return ReadKey(path);
+            var key = RandomNumberGenerator.GetBytes(KeySize);
             try
             {
-                var key = RandomNumberGenerator.GetBytes(KeySize);
-                using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    stream.Write(key);
+                WriteKeyAtomically(path, key, overwrite: false);
                 try { File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden); }
                 catch (Exception) { /* hidden is cosmetic; encryption does not depend on it */ }
                 ProtectKeyFile(path);
                 return key;
             }
-            catch (IOException) when (File.Exists(path))
+            catch (IOException) when (IsValidKeyFile(path))
             {
-                // Another process won the race; read its key instead.
+                // Another process won the race with a complete key; read its key instead.
             }
         }
         return ReadKey(path);
+    }
+
+    private static void WriteKeyAtomically(string path, byte[] key, bool overwrite)
+    {
+        var full = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(full);
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+        var temp = full + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(key);
+                stream.Flush(flushToDisk: true);
+            }
+            if (!IsValidKeyFile(temp))
+                throw new IOException("Ukuran kunci backup sementara tidak valid.");
+            File.Move(temp, full, overwrite);
+            temp = "";
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(temp)) TryDelete(temp);
+        }
     }
 
     private static bool ProtectKeyFile(string path)

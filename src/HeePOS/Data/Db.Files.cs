@@ -156,6 +156,24 @@ public static partial class Db
             }
 
             File.Move(temp, targetPath, overwrite: true);
+            try
+            {
+                using var auditConn = Open();
+                using var auditTx = auditConn.BeginTransaction();
+                using var audit = auditConn.CreateCommand();
+                audit.Transaction = auditTx;
+                audit.CommandText = "INSERT INTO audit_logs(action,detail,created_at) VALUES('backup.export.plaintext',$detail,$now)";
+                audit.AddParam("$detail",
+                    $"Ekspor database plaintext skema {schemaVersion?.ToString() ?? "terkini"} ke {Path.GetFullPath(targetPath)}");
+                audit.AddParam("$now", Db.Iso(DateTime.Now));
+                audit.ExecuteNonQuery();
+                auditTx.Commit();
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
+                throw new InvalidOperationException("Audit ekspor database plaintext gagal; file ekspor dibatalkan.", ex);
+            }
         }
         finally
         {

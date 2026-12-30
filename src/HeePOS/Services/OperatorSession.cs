@@ -211,7 +211,12 @@ public static class OperatorSession
         int failures;
         using (var reader = command.ExecuteReader())
         {
-            if (!reader.Read()) return false;
+            if (!reader.Read())
+            {
+                AuditLog.Write(connection, transaction, "operator.failed", username.Trim());
+                transaction.Commit();
+                return false;
+            }
             id = reader.GetInt64(0);
             name = reader.GetString(1);
             role = reader.GetString(2);
@@ -221,7 +226,11 @@ public static class OperatorSession
         }
 
         if (DateTimeOffset.TryParse(locked, out var until) && until > DateTimeOffset.UtcNow)
+        {
+            AuditLog.Write(connection, transaction, "operator.failed", username.Trim() + " (akun terkunci)");
+            transaction.Commit();
             throw new InvalidOperationException("Akun dikunci sementara. Coba kembali setelah dua menit.");
+        }
 
         var parts = hash.Split(':');
         var salt = Convert.FromBase64String(parts[0]);

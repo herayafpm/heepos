@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$OldInstaller,
     [string]$NewVersion = '',
+    [ValidateSet('GitHub', 'Folder')][string]$SourceMode = 'GitHub',
+    [string]$LocalPackageDirectory = '',
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'hasil\appupdate'),
     [int]$TimeoutSeconds = 560
 )
@@ -23,6 +25,30 @@ foreach ($name in @('UiTestLib.ps1', 'UiAppUpdateTest.ps1', 'RunAppUpdateTest.ps
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $share $name) -Force
 }
 Copy-Item -LiteralPath $OldInstaller -Destination (Join-Path $share "HeePOS-Setup-$oldVer.exe") -Force
+if ($SourceMode -eq 'Folder') {
+    if (-not $LocalPackageDirectory) { throw 'Mode Folder memerlukan -LocalPackageDirectory berisi update.json, signature, dan installer.' }
+    $packageDir = (Resolve-Path -LiteralPath $LocalPackageDirectory).Path
+    $manifestPath = Join-Path $packageDir 'update.json'
+    $signaturePath = Join-Path $packageDir 'update.json.sig'
+    $secondaryPath = Join-Path $packageDir 'update.json.sig2'
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "update.json tidak ditemukan: $manifestPath" }
+    if (-not (Test-Path -LiteralPath $signaturePath -PathType Leaf)) { throw "update.json.sig tidak ditemukan: $signaturePath" }
+    $manifest = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+    $packageFile = [string]$manifest.file
+    if (-not $packageFile -or $packageFile -match '[\\/:]' -or $packageFile -notmatch '\.exe$') { throw "Nama installer manifest tidak valid: $packageFile" }
+    $packageInstaller = Join-Path $packageDir $packageFile
+    if (-not (Test-Path -LiteralPath $packageInstaller -PathType Leaf)) { throw "Installer manifest tidak ditemukan: $packageInstaller" }
+    if ([string]$manifest.version -ne $NewVersion) { throw "Versi manifest $($manifest.version) berbeda dari target $NewVersion." }
+    $sharePackage = Join-Path $share 'update-source'
+    New-Item -ItemType Directory -Force -Path $sharePackage | Out-Null
+    Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $sharePackage 'update.json') -Force
+    Copy-Item -LiteralPath $signaturePath -Destination (Join-Path $sharePackage 'update.json.sig') -Force
+    if (Test-Path -LiteralPath $secondaryPath -PathType Leaf) {
+        Copy-Item -LiteralPath $secondaryPath -Destination (Join-Path $sharePackage 'update.json.sig2') -Force
+    }
+    Copy-Item -LiteralPath $packageInstaller -Destination (Join-Path $sharePackage $packageFile) -Force
+}
+$extraGuestArgs = if ($SourceMode -eq 'Folder') { ' -SourceMode Folder -UpdateFolder C:\QA\update-source' } else { ' -SourceMode GitHub' }
 
 $shareXml = [System.Security.SecurityElement]::Escape($share)
 $wsb = @"
@@ -35,14 +61,14 @@ $wsb = @"
     </MappedFolder>
   </MappedFolders>
   <LogonCommand>
-    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunAppUpdateTest.ps1 -Tag appupdate -OldVersion $oldVer -NewVersion $NewVersion</Command>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QA\RunAppUpdateTest.ps1 -Tag appupdate -OldVersion $oldVer -NewVersion $NewVersion$extraGuestArgs</Command>
   </LogonCommand>
 </Configuration>
 "@
 $wsbPath = Join-Path $root 'run-appupdate.wsb'
 Set-Content -LiteralPath $wsbPath -Value $wsb -Encoding ASCII
 
-Write-Host "sandbox root: $root"
+Write-Host "sandbox root: $root mode=$SourceMode"
 Start-Process -FilePath "$env:SystemRoot\System32\WindowsSandbox.exe" -ArgumentList ('"' + $wsbPath + '"')
 $logFile = Join-Path $share 'guest-app-update-log.txt'
 $sw = [Diagnostics.Stopwatch]::StartNew()

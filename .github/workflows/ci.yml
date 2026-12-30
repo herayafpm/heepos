@@ -41,9 +41,9 @@ jobs:
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1
-      - name: Scan tracked files for secrets
+      - name: Scan working tree for secrets including ignored files
         shell: pwsh
-        run: ./tools/CheckSecrets.ps1
+        run: ./tools/CheckSecrets.ps1 -IncludeIgnored
       - name: Restore locked dependencies
         run: dotnet restore HeePOS.slnx --locked-mode --nologo
       - name: Build Release
@@ -118,6 +118,9 @@ jobs:
       - name: Test support key safety (PowerShell tool)
         shell: pwsh
         run: ./tests/SupportKeySafetySelfTest.ps1
+      - name: Test release SBOM generator
+        shell: pwsh
+        run: ./tests/SbomSelfTest.ps1
       - name: Check version consistency
         shell: pwsh
         run: ./tools/CheckVersionConsistency.ps1
@@ -161,6 +164,12 @@ jobs:
       - name: Test package verification negative cases
         shell: pwsh
         run: ./tests/PackagingVerificationSelfTest.ps1
+      - name: Generate release SBOM
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $version = [string](@($props.Project.PropertyGroup.HeePosVersion | Where-Object { $_ })[0])
+          ./tools/New-ReleaseSbom.ps1 -OutputPath (Join-Path $env:RUNNER_TEMP "sbom-$version.cdx.json")
       - name: Attest build provenance for installer artifacts
         if: github.event_name != 'pull_request'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -181,3 +190,4 @@ jobs:
             installer/output/update.json.sig
             installer/output/verification-*.json
             SHA256SUMS.txt
+            ${{ runner.temp }}/sbom-*.cdx.json

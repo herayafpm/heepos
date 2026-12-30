@@ -21,29 +21,45 @@ public static class OutletDatabaseService
         return Path.IsPathRooted(path) ? Path.GetFullPath(path) : Path.GetFullPath(Path.Combine(AppPaths.DataDirectory, path));
     }
 
-    /// <summary>Mengembalikan path database untuk kode outlet; null berarti database utama (outlet pusat).</summary>
-    public static string? ResolveDatabasePath(string outletCode)
+    /// <summary>
+    /// Mengembalikan path database untuk kode outlet; null berarti database utama (outlet pusat).
+    /// Outlet non-pusat tanpa database terpisah ditolak agar tidak diam-diam memakai data pusat.
+    /// </summary>
+    public static string? ResolveDatabasePath(string outletCode, bool initializeDatabase = true)
     {
-        string? configured;
+        string configured;
+        var isDefault = false;
         using (var conn = Db.Open())
         using (var cmd = conn.CreateCommand())
         {
             if (string.IsNullOrWhiteSpace(outletCode))
             {
-                cmd.CommandText = "SELECT db_path FROM outlets WHERE is_default=1 LIMIT 1";
+                cmd.CommandText = "SELECT db_path,is_default FROM outlets WHERE is_default=1 LIMIT 1";
             }
             else
             {
-                cmd.CommandText = "SELECT db_path FROM outlets WHERE code=$c COLLATE NOCASE AND active=1 LIMIT 1";
+                cmd.CommandText = "SELECT db_path,is_default FROM outlets WHERE code=$c COLLATE NOCASE AND active=1 LIMIT 1";
                 cmd.AddParam("$c", outletCode.Trim());
             }
-            var value = cmd.ExecuteScalar();
-            if (value is null) throw new InvalidOperationException($"Outlet \"{outletCode}\" tidak terdaftar di host.");
-            configured = value as string ?? "";
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) throw new InvalidOperationException($"Outlet \"{outletCode}\" tidak terdaftar di host.");
+            configured = reader.IsDBNull(0) ? "" : reader.GetString(0);
+            isDefault = !reader.IsDBNull(1) && reader.GetInt64(1) != 0;
         }
-        if (string.IsNullOrWhiteSpace(configured)) return null;
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            if (isDefault) return null;
+            throw new InvalidOperationException($"Outlet \"{outletCode}\" belum memiliki database terpisah.");
+        }
         var full = ResolveFullPath(configured);
-        Db.InitializeDatabaseFile(full);
+        if (initializeDatabase)
+        {
+            Db.InitializeDatabaseFile(full);
+        }
+        else if (!File.Exists(full))
+        {
+            throw new InvalidOperationException($"File database outlet \"{outletCode}\" tidak ditemukan.");
+        }
         return full;
     }
 

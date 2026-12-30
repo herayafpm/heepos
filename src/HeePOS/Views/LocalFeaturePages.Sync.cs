@@ -24,7 +24,7 @@ internal static partial class LocalFeaturePages
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
         var syncOutletCode = new HintBox { Hint = "Contoh: PUSAT atau CABANG2 (kosong = outlet aktif perangkat)", MaxLength = 20 };
         var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
-        var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)" };
+        var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)" };
         var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
         var dashboardTls = new CheckBox { Content = "Gunakan HTTPS/TLS untuk dasbor web" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, Margin = new Thickness(0, 10, 0, 0) };
@@ -61,8 +61,9 @@ internal static partial class LocalFeaturePages
                 var dport = SyncRuntime.DashboardRunning ? SyncRuntime.DashboardPort : settings.DashboardPort;
                 var ip = addresses.FirstOrDefault() ?? "127.0.0.1";
                 var scheme = SyncRuntime.DashboardRunning ? (SyncRuntime.DashboardTls ? "https" : "http") : (settings.DashboardTls ? "https" : "http");
+                var dashboardToken = LanSyncService.EnsureDashboardToken(settings);
                 dashboardText = SyncRuntime.DashboardRunning
-                    ? $" Dasbor web AKTIF: {scheme}://{ip}:{dport}/?code={settings.SyncPairCode} (buka dari ponsel di Wi-Fi yang sama)."
+                    ? $" Dasbor web AKTIF: {scheme}://{ip}:{dport}/?code={dashboardToken} (buka dari ponsel di Wi-Fi yang sama; token dasbor terpisah dari kode pasangan)."
                     : " Dasbor web belum aktif.";
             }
             var tlsText = SyncRuntime.HostRunning && SyncRuntime.HostTls
@@ -114,6 +115,12 @@ internal static partial class LocalFeaturePages
                 page.Hint("Kode pasangan lama (<8 karakter) masih didukung untuk kompatibilitas. Minta host memakai kode 8-20 karakter bila memungkinkan.");
             if (selectedMode == "terminal" && address.Text.Trim().Length == 0)
                 throw new InvalidOperationException("Alamat host LAN wajib diisi untuk mode Terminal.");
+            if (dashboardEnabled.IsChecked == true)
+            {
+                var currentToken = settings.DashboardToken.Trim();
+                if (currentToken.Length < 16 || currentToken.Equals(code, StringComparison.OrdinalIgnoreCase))
+                    settings.DashboardToken = LanSyncService.GenerateDashboardToken();
+            }
             settings.SetMany([
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
@@ -140,6 +147,7 @@ internal static partial class LocalFeaturePages
             settings.DashboardEnabled = dashboardEnabled.IsChecked == true;
             settings.DashboardPort = dp;
             settings.DashboardTls = dashboardTls.IsChecked == true;
+            if (settings.DashboardEnabled) LanSyncService.EnsureDashboardToken(settings);
             SyncRuntime.Restart(settings);
             Load();
         });

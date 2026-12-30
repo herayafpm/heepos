@@ -186,6 +186,7 @@ public sealed class AuthService
                 ? Db.Iso(DateTime.Now.Add(TotpLockDuration)) : "")];
         });
         if (accepted && auditDetail is not null) Audit("pin.reset.totp", auditDetail);
+        if (!accepted) Audit("pin.totp_failed", "Kode authenticator gagal atau sudah dipakai");
         return accepted;
     }
 
@@ -266,6 +267,12 @@ public sealed class AuthService
         {
             string Read(string key) => state.TryGetValue(key, out var value) ? value : "";
             var nonce = Read("support.nonce");
+            var nonceAt = Read("support.nonce_at");
+            if (!DateTime.TryParse(nonceAt, out var created) || created > DateTime.Now || created <= DateTime.Now.AddDays(-1))
+            {
+                result = SupportTokenResult.Fail("Permintaan reset sudah kedaluwarsa. Buat permintaan baru.");
+                return [];
+            }
             result = _supportTokens.Verify(token, Read("install.id"), nonce);
             if (!result.Success) return [];
             var protectedToken = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
@@ -273,6 +280,7 @@ public sealed class AuthService
                 ("support.recovery_token", Convert.ToBase64String(protectedToken)), ("support.recovery_nonce", nonce)];
         });
         if (result.Success) Audit("pin.reset.support", "Token diverifikasi; setup PIN baru dapat dilanjutkan sampai token kedaluwarsa");
+        else Audit("pin.reset.support_failed", "Token bantuan ditolak");
         return result;
     }
 

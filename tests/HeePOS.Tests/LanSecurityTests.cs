@@ -1,6 +1,10 @@
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using HeePOS.Data;
 using HeePOS.Models;
@@ -71,6 +75,59 @@ public sealed class LanSecurityUnitTests
         Assert.Same(response, cached);
         clock.Advance(TimeSpan.FromMinutes(11));
         Assert.False(cache.TryGet("Device|PUSAT|req-1|hash", out _));
+    }
+
+    [Fact]
+    public void Replay_cache_skips_oversized_responses_and_enforces_byte_budget()
+    {
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        var cache = new LanReplayCache(clock, TimeSpan.FromMinutes(10), maxEntries: 16, maxBytes: 4096);
+        var large = new LanResponse
+        {
+            Ok = true,
+            Catalog = new LanCatalogDto
+            {
+                Products = Enumerable.Range(0, 200).Select(i => new LanProductDto
+                {
+                    Barcode = "BIG-" + i, Name = new string('x', 100)
+                }).ToList()
+            }
+        };
+        cache.Put("besar", large);
+        Assert.False(cache.TryGet("besar", out _));
+
+        for (var i = 0; i < 20; i++)
+        {
+            var response = new LanResponse { Ok = true, Token = new string('a', 400) };
+            cache.Put("kecil-" + i, response);
+        }
+        Assert.False(cache.TryGet("kecil-0", out _));
+        Assert.True(cache.TryGet("kecil-19", out var last) && last is not null);
+    }
+
+    [Fact]
+    public void Dashboard_token_is_random_persisted_and_never_the_sync_pair_code()
+    {
+        var settings = new SettingsRepository();
+        var oldCode = settings.SyncPairCode;
+        var oldToken = settings.DashboardToken;
+        try
+        {
+            settings.SetMany([("sync.pair_code", "PASANGAN1234"), ("dashboard.token", "")], "uji token dasbor");
+            var first = LanSyncService.EnsureDashboardToken(settings);
+            Assert.True(first.Length >= 16);
+            Assert.NotEqual("PASANGAN1234", first);
+            Assert.Equal(first, LanSyncService.EnsureDashboardToken(settings));
+
+            settings.Set("dashboard.token", "PASANGAN1234");
+            var rotated = LanSyncService.EnsureDashboardToken(settings);
+            Assert.NotEqual("PASANGAN1234", rotated);
+            Assert.Equal(rotated, settings.DashboardToken);
+        }
+        finally
+        {
+            settings.SetMany([("sync.pair_code", oldCode), ("dashboard.token", oldToken)], "selesai uji token dasbor");
+        }
     }
 
     [Fact]
@@ -337,6 +394,204 @@ public sealed class LanSecurityIntegrationTests
             host.Stop();
             settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
                 ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji sync context LAN");
+        }
+    }
+
+    [Fact]
+    public async Task Tls_pin_is_not_learned_when_host_response_is_rejected()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var pairCode = Unique("PAIR");
+        using var certificate = LanCertificate.GetOrCreate();
+        try
+        {
+            var serverTask = Task.Run(async () =>
+            {
+                using var client = await listener.AcceptTcpClientAsync();
+                using var ssl = new SslStream(client.GetStream(), false);
+                await ssl.AuthenticateAsServerAsync(certificate, false,
+                    SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                var key = LanCrypto.DeriveKey(pairCode);
+                var json = await LanCrypto.ReceiveAsync(ssl, key);
+                var request = JsonSerializer.Deserialize<LanRequest>(json)!;
+                var reply = new LanResponse { Ok = false, Error = "ditolak", RequestId = request.RequestId };
+                await LanCrypto.SendAsync(ssl, JsonSerializer.Serialize(reply), key);
+                await Task.Delay(300);
+            });
+            string? learned = null;
+            Exception? clientError = null;
+            LanResponse? response = null;
+            try
+            {
+                response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode,
+                    new LanRequest { Type = "ping" }, useTls: true, learnFingerprint: fp => learned = fp);
+            }
+            catch (Exception ex) { clientError = ex; }
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(10));
+            if (clientError is not null) throw clientError;
+            Assert.NotNull(response);
+            Assert.False(response!.Ok);
+            Assert.Null(learned);
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact]
+    public async Task Lan_host_rejects_sync_without_issued_at_timestamp()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var port = FreePort();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Waktu")], "uji waktu wajib LAN");
+            host.Start(settings, port);
+            using var client = new TcpClient();
+            client.Connect(IPAddress.Loopback, port);
+            using var stream = client.GetStream();
+            var key = LanCrypto.DeriveKey(pairCode);
+            var request = new LanRequest
+            {
+                Type = "sync", DeviceId = Guid.NewGuid().ToString("D"), DeviceName = "Terminal Lama",
+                IssuedAtUtc = ""
+            };
+            await LanCrypto.SendAsync(stream, JsonSerializer.Serialize(request), key);
+            var reply = JsonSerializer.Deserialize<LanResponse>(await LanCrypto.ReceiveAsync(stream, key))!;
+            Assert.False(reply.Ok);
+            Assert.Contains("waktu", reply.Error, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji waktu wajib LAN");
+        }
+    }
+
+    [Fact]
+    public void Lan_host_rejects_forged_sale_values_without_changing_stock()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var port = FreePort();
+        var pairCode = Unique("PAIR");
+        var product = new Product
+        {
+            Barcode = Unique("BAR"), Name = "Produk Validasi LAN", Unit = "pcs",
+            CostPrice = 4_000, SellPrice = 10_000, Stock = 5
+        };
+        new ProductRepository().Save(product);
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Validasi")], "uji validasi penjualan LAN");
+            host.Start(settings, port);
+            LanSaleDto Sale(string suffix, long qty, long lineTotal, long paid, string method, string giftCode = "") => new()
+            {
+                SyncUuid = Guid.NewGuid().ToString("D"), Number = "INV-BAD-" + suffix + "-" + Unique("1")[..6],
+                CreatedAt = DateTime.Now, Subtotal = lineTotal, Total = lineTotal, PaidAmount = paid,
+                PaymentMethod = method, CostTotal = checked(4_000 * qty),
+                GiftCardCode = giftCode, GiftCardAmount = giftCode.Length > 0 ? paid : 0,
+                Items = [new LanSaleItemDto
+                {
+                    Barcode = product.Barcode, Name = product.Name, Qty = qty, UnitPrice = 10_000,
+                    UnitCost = 4_000, LineTotal = lineTotal, UnitName = "pcs", UnitFactor = 1
+                }],
+                Payments = [new LanPaymentDto { Method = method, Amount = paid }]
+            };
+            var request = new LanRequest
+            {
+                Type = "sync", DeviceId = Guid.NewGuid().ToString("D"), DeviceName = "Terminal Jahat",
+                Sales =
+                [
+                    Sale("neg", -5, -50_000, -50_000, "Tunai"),
+                    Sale("kurang", 1, 10_000, 9_000, "QRIS"),
+                    Sale("gift", 1, 10_000, 10_000, "Gift Card", "GC-TIDAK-ADA")
+                ]
+            };
+            var response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.Empty(response.AcceptedSaleUuids);
+            Assert.Contains("tidak valid", response.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Gift card", response.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(5, new ProductRepository().GetById(product.Id)!.Stock);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji validasi penjualan LAN");
+        }
+    }
+
+    [Fact]
+    public void Lan_host_keeps_received_po_quantity_monotonic()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var port = FreePort();
+        var pairCode = Unique("PAIR");
+        var product = new Product
+        {
+            Barcode = Unique("PO"), Name = "Produk PO Monoton", Unit = "pcs",
+            CostPrice = 1_000, SellPrice = 2_000, Stock = 5
+        };
+        new ProductRepository().Save(product);
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host PO Monoton")], "uji PO monoton");
+            host.Start(settings, port);
+            var poUuid = Guid.NewGuid().ToString("D");
+            var deviceId = Guid.NewGuid().ToString("D");
+            string? token = null;
+            foreach (var receivedQty in new[] { 10L, 5L, 10L })
+            {
+                var request = new LanRequest
+                {
+                    Type = "sync", DeviceId = deviceId, DeviceName = "Terminal PO", Token = token ?? "",
+                    PurchaseOrders = [new LanPurchaseOrderDto
+                    {
+                        SyncUuid = poUuid, Number = "PO-MONO-" + Unique("1")[..5], SupplierName = Unique("SUP"),
+                        Status = "Received", OrderDate = DateTime.Now, ReceivedAt = DateTime.Now, Total = 10_000,
+                        Items = [new LanPurchaseOrderItemDto
+                        {
+                            Barcode = product.Barcode, Name = product.Name, Qty = 10, UnitCost = 1_000,
+                            ReceivedQty = receivedQty, LineTotal = 10_000, UnitName = "pcs", UnitFactor = 1
+                        }]
+                    }]
+                };
+                var response = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+                Assert.True(response.AcceptedPurchaseOrderUuids.Contains(poUuid), $"qty={receivedQty} token='{response.Token}' err={response.Error}");
+                if (!string.IsNullOrWhiteSpace(response.Token)) token = response.Token;
+            }
+            Assert.Equal(15, new ProductRepository().GetById(product.Id)!.Stock);
+            using var conn = Db.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT received_qty FROM purchase_order_items WHERE purchase_order_id=(SELECT id FROM purchase_orders WHERE sync_uuid=$u)";
+            cmd.AddParam("$u", poUuid);
+            Assert.Equal(10L, Convert.ToInt64(cmd.ExecuteScalar()));
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji PO monoton");
         }
     }
 

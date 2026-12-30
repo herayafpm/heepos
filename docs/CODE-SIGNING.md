@@ -1,7 +1,7 @@
 # Code signing produksi HeePOS
 
-Status: **pipeline siap, sertifikat produksi belum tersedia**. Rilis 1.14.0 dan
-sebelumnya masih `Authenticode: NotSigned`. Dokumen ini menjelaskan cara
+Status: **pipeline siap, sertifikat produksi belum tersedia**. Rilis sampai
+1.16.0 masih `Authenticode: NotSigned`. Dokumen ini menjelaskan cara
 menghasilkan paket produksi yang ditandatangani dan cara memverifikasinya.
 
 Signature manifest pembaruan (`update.json.sig`, RSA-PSS) **berbeda** dari
@@ -124,7 +124,7 @@ uji SmartScreen di PC bersih.
 
 ## 9. Checklist penyiapan sertifikat produksi
 
-Status saat ini: **belum ada sertifikat produksi**, sehingga rilis 1.15.0 dan
+Status saat ini: **belum ada sertifikat produksi**, sehingga rilis 1.16.0 dan
 sebelumnya bertanda tangan manifest tetapi Authenticode `NotSigned`. Jangan
 memakai sertifikat self-signed untuk rilis publik.
 

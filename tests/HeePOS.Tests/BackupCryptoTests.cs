@@ -414,6 +414,32 @@ public sealed class BackupCryptoTests
         Assert.Equal(AccessControlType.Allow, rules[0].AccessControlType);
     }
 
+    [Fact]
+    public void Import_key_replaces_a_corrupt_partial_key_atomically()
+    {
+        var original = File.ReadAllBytes(BackupCrypto.KeyPath);
+        var imported = TempFile("import-key");
+        var replacement = RandomNumberGenerator.GetBytes(32);
+        File.WriteAllBytes(imported, replacement);
+        try
+        {
+            File.SetAttributes(BackupCrypto.KeyPath, FileAttributes.Normal);
+            File.WriteAllBytes(BackupCrypto.KeyPath, Array.Empty<byte>());
+            Assert.False(BackupCrypto.IsValidKeyFile(BackupCrypto.KeyPath));
+
+            BackupCrypto.ImportKeyIfMissing(imported);
+            Assert.True(BackupCrypto.IsValidKeyFile(BackupCrypto.KeyPath));
+            Assert.Equal(replacement, File.ReadAllBytes(BackupCrypto.KeyPath));
+            Assert.Empty(Directory.GetFiles(TestBootstrap.DataDirectory, "backup.key.tmp-*"));
+        }
+        finally
+        {
+            File.SetAttributes(BackupCrypto.KeyPath, FileAttributes.Normal);
+            File.WriteAllBytes(BackupCrypto.KeyPath, original);
+            TryDelete(imported);
+        }
+    }
+
     private static string TempFile(string prefix)
         => Path.Combine(TestBootstrap.DataDirectory, $"{prefix}-{Guid.NewGuid():N}.db");
 

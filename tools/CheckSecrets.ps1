@@ -1,15 +1,16 @@
-# Pemindai rahasia lokal untuk file yang dilacak Git (pelengkap secret scanning GitHub).
+# Pemindai rahasia lokal untuk file yang dilacak Git (atau seluruh working tree dengan -IncludeIgnored).
 # Memeriksa pola kunci/token umum dan nama berkas sensitif. Tidak menggantikan
 # GitHub Secret Protection (validity checks / non-provider patterns berbayar).
 param(
-    [string]$Root = (Join-Path $PSScriptRoot '..')
+    [string]$Root = (Join-Path $PSScriptRoot '..'),
+    [switch]$IncludeIgnored
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($Root)
 if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "Folder sumber tidak ditemukan: $root" }
 
 $gitDir = Join-Path $root '.git'
-if (Test-Path -LiteralPath $gitDir) {
+if ((Test-Path -LiteralPath $gitDir) -and -not $IncludeIgnored) {
     $raw = & git -C $root ls-files -z 2>$null
     if ($LASTEXITCODE -ne 0) { throw "Gagal membaca daftar file Git di $root." }
     $files = @($raw -split "`0" | Where-Object { $_ })

@@ -15,7 +15,7 @@ public static class LanCrypto
 {
     private const int NonceSize = 12;
     private const int TagSize = 16;
-    private const int MaxFrame = 64 * 1024 * 1024;
+    private const int MaxFrame = 16 * 1024 * 1024;
     private static readonly ConcurrentDictionary<string, byte[]> KeyCache = new();
 
     public static byte[] DeriveKey(string pairCode)

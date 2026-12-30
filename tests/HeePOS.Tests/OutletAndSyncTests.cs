@@ -380,6 +380,7 @@ public sealed class OutletAndSyncTests
     {
         var settings = new SettingsRepository();
         var oldCode = settings.SyncPairCode;
+        var oldDashboardToken = settings.DashboardToken;
         var oldTls = dashboard ? settings.DashboardTls : settings.SyncTls;
         var oldMode = settings.SyncMode;
         var oldPort = settings.SyncHostPort;
@@ -397,16 +398,18 @@ public sealed class OutletAndSyncTests
                 using var server = new LanDashboardServer();
                 server.Start(settings, port);
                 Assert.True(server.IsTls);
+                var token = LanSyncService.EnsureDashboardToken(settings);
                 using var client = new TcpClient();
                 client.Connect(IPAddress.Loopback, port);
                 using var ssl = new SslStream(client.GetStream(), false, (_, _, _, _) => true);
                 ssl.AuthenticateAsClient("HeePOS LAN");
-                var req = Encoding.ASCII.GetBytes($"GET /?code={code} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+                var req = Encoding.ASCII.GetBytes($"GET /?code={token} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
                 ssl.Write(req);
                 using var reader = new StreamReader(ssl, Encoding.UTF8);
                 var reply = reader.ReadToEnd();
                 Assert.Contains("200 OK", reply);
                 Assert.Contains("Toko TLS", reply);
+                Assert.Contains("Strict-Transport-Security:", reply);
                 server.Stop();
             }
             else
@@ -432,7 +435,7 @@ public sealed class OutletAndSyncTests
         }
         finally
         {
-            if (dashboard) settings.SetMany([("dashboard.tls", oldTls), ("sync.pair_code", oldCode)], "selesai TLS dasbor");
+            if (dashboard) settings.SetMany([("dashboard.tls", oldTls), ("sync.pair_code", oldCode), ("dashboard.token", oldDashboardToken)], "selesai TLS dasbor");
             else settings.SetMany([("sync.tls", oldTls), ("sync.pair_code", oldCode), ("sync.mode", oldMode),
                 ("sync.host_port", (long)oldPort), ("sync.device_name", oldName)], "selesai TLS LAN");
         }
