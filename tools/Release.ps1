@@ -151,12 +151,13 @@ if ($DryRun) {
         'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest, UpdateKeyRotationSelfTest, SbomSelfTest',
         'Restore locked, build Release -warnaserror, xUnit + coverage, smoke test, PowerLossTest, matriks restore',
         'Commit kode rilis + build installer (manifest bertanda tangan)',
-        'QA Windows Sandbox (installer/upgrade, update aplikasi mode folder, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA',
+        'QA Windows Sandbox (installer/upgrade, update aplikasi mode folder, wizard upgrade UI Advanced/OpenApp/Clean, restore wizard, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA',
         'Commit metadata SHA256SUMS',
         "Push branch, buat PR, tunggu checks, merge PR, pull main",
         "Buat & push tag v$Version",
         'Buat GitHub Release dan unggah installer, update.json, update.json.sig, SHA256SUMS.txt, SBOM, qa-summary-*.json/.md',
-        'Unduh ulang aset rilis dan verifikasi checksum + VerifyRelease.ps1 + SBOM'
+        'Unduh ulang aset rilis dan verifikasi checksum + VerifyRelease.ps1 + SBOM',
+        'QA pasca-rilis update dalam aplikasi 1.x -> versi baru dari GitHub Releases di Windows Sandbox'
     ) | ForEach-Object { Write-Host "  - $_" }
     Write-Host 'DryRun selesai: preflight lulus.'
     exit 0
@@ -256,6 +257,17 @@ try {
                 '-TimeoutSeconds', '560'
             )
             $qaExpectedQaBlocks++
+            foreach ($upgradeMode in @('Advanced', 'OpenApp', 'Clean')) {
+                Reset-SandboxHost
+                Run-Pwsh "QA UI upgrade wizard $upgradeMode" (Join-Path $root 'tests\ui\Start-UiSandbox.ps1') @(
+                    '-Mode', $upgradeMode,
+                    '-NewInstaller', $installerPath,
+                    '-OldInstaller', $previous,
+                    '-OutputDirectory', (Join-Path $sandboxResults 'upgrade'),
+                    '-TimeoutSeconds', '560'
+                )
+                $qaExpectedQaBlocks++
+            }
         }
         Reset-SandboxHost
         Run-Pwsh 'QA UI wizard restore installer' (Join-Path $root 'tests\ui\Start-InstallerRestoreSandbox.ps1') @(
@@ -309,6 +321,10 @@ try {
         )
         if ($previous) {
             $qaSummaries += Read-QaSummary 'app-update-folder' (Join-Path $sandboxResults 'appupdate-folder') 'ui-checks.json'
+            foreach ($upgradeMode in @('Advanced', 'OpenApp', 'Clean')) {
+                $qaSummaries += Read-QaSummary ("upgrade-" + $upgradeMode.ToLowerInvariant()) `
+                    (Join-Path $sandboxResults "upgrade\$upgradeMode") 'ui-checks.json'
+            }
         }
         foreach ($summary in $qaSummaries) {
             if ($summary.Contains('result') -and $summary.result -eq 'missing') {
@@ -484,6 +500,26 @@ try {
         Fail 'SBOM yang diunduh tidak valid atau versinya tidak sesuai.'
     }
     Write-Host "SBOM rilis terverifikasi: $(@($parsedSbom.components).Count) komponen NuGet."
+
+    if (-not $SkipSandboxQa -and $previous) {
+        Step 'QA pasca-rilis update dalam aplikasi dari GitHub Releases'
+        Reset-SandboxHost
+        Run-Pwsh 'QA pasca-rilis update GitHub' (Join-Path $root 'tests\ui\Start-AppUpdateSandbox.ps1') @(
+            '-OldInstaller', $previous,
+            '-NewVersion', $Version,
+            '-SourceMode', 'GitHub',
+            '-OutputDirectory', (Join-Path $sandboxResults 'appupdate-github'),
+            '-TimeoutSeconds', '560'
+        )
+        $postQa = Read-QaSummary 'app-update-github' (Join-Path $sandboxResults 'appupdate-github') 'ui-checks.json'
+        if ($postQa.Contains('result') -and $postQa.result -eq 'missing') {
+            Fail "Hasil QA pasca-rilis update GitHub tidak ditemukan: $($postQa.resultFile)"
+        }
+        if ([int]$postQa.failures -gt 0 -or [int]$postQa.passed -lt [int]$postQa.total -or [int]$postQa.total -le 0) {
+            Fail "QA pasca-rilis update GitHub gagal: passed=$($postQa.passed)/$($postQa.total) failures=$($postQa.failures)."
+        }
+        Write-Host "QA pasca-rilis update GitHub lulus: $($postQa.passed)/$($postQa.total) pemeriksaan."
+    }
 
     Write-Host ''
     Write-Host "Rilis $Version selesai: $releaseUrl" -ForegroundColor Green

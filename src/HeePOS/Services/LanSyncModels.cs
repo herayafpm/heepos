@@ -10,6 +10,7 @@ public sealed class LanRequest
     public string DeviceId { get; set; } = "";
     public string DeviceName { get; set; } = "";
     public string OutletCode { get; set; } = "";
+    public string OutletSecret { get; set; } = "";
     public string Token { get; set; } = "";
     public long SinceSeq { get; set; }
     public List<LanSaleDto> Sales { get; set; } = new();

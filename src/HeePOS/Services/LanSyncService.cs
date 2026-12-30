@@ -27,7 +27,15 @@ public sealed partial class LanSyncService
 
     public static string EnsurePairCode(SettingsRepository settings)
     {
-        if (!string.IsNullOrWhiteSpace(settings.SyncPairCode)) return settings.SyncPairCode;
+        var existing = settings.SyncPairCode.Trim();
+        if (!string.IsNullOrWhiteSpace(existing))
+        {
+            // Mode ketat (default) memigrasikan kode host lama 4-7 karakter secara otomatis
+            // ke kode acak 12 karakter; terminal perlu memasukkan kode baru dari host.
+            if (!(settings.SyncRequireStrongPairCode && settings.SyncMode == "host" && IsLegacyPairCode(existing)))
+                return existing;
+            AppLog.Warning("lan", "Kode pasangan host lama (<8 karakter) dimigrasikan otomatis ke kode 12 karakter.");
+        }
         var code = GeneratePairCode();
         settings.SyncPairCode = code;
         return code;
@@ -37,6 +45,8 @@ public sealed partial class LanSyncService
     public const int LegacyMinPairCodeLength = 4;
     public const int GeneratedPairCodeLength = 12;
     public const int GeneratedDashboardTokenLength = 20;
+    public const int GeneratedOutletSecretLength = 20;
+    public const int MinOutletSecretLength = 8;
     private const string PairCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /// <summary>Membuat kode pasangan acak 12 karakter (sekitar 60 bit) tanpa karakter ambigu.</summary>
@@ -44,6 +54,74 @@ public sealed partial class LanSyncService
 
     /// <summary>Token dasbor acak terpisah dari kode pasangan sinkronisasi tulis.</summary>
     public static string GenerateDashboardToken() => GenerateCode(GeneratedDashboardTokenLength);
+
+    /// <summary>Rahasia acak per outlet untuk otorisasi sinkronisasi tambahan.</summary>
+    public static string GenerateOutletSecret() => GenerateCode(GeneratedOutletSecretLength);
+
+    /// <summary>Membaca peta rahasia outlet (JSON objek kode->rahasia) dari pengaturan host.</summary>
+    public static Dictionary<string, string> ParseOutletSecrets(string? json)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(json)) return result;
+        Dictionary<string, string>? parsed;
+        try { parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json); }
+        catch (JsonException ex) { throw new InvalidOperationException("Format rahasia outlet host tidak valid.", ex); }
+        if (parsed is null) return result;
+        foreach (var pair in parsed)
+        {
+            var code = (pair.Key ?? "").Trim().ToUpperInvariant();
+            var secret = (pair.Value ?? "").Trim();
+            if (code.Length is < 2 or > 20 || secret.Length < MinOutletSecretLength)
+                throw new InvalidOperationException($"Rahasia outlet untuk kode '{pair.Key}' tidak valid (rahasia minimal {MinOutletSecretLength} karakter).");
+            result[code] = secret;
+        }
+        return result;
+    }
+
+    public static string SerializeOutletSecrets(IReadOnlyDictionary<string, string> secrets)
+    {
+        var ordered = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in secrets) ordered[pair.Key.Trim().ToUpperInvariant()] = pair.Value.Trim();
+        return JsonSerializer.Serialize(ordered);
+    }
+
+    /// <summary>Format editor host: "KODE=RAHASIA; KODE2=RAHASIA2" atau dipisah baris.</summary>
+    public static string FormatOutletSecretsEditor(string? json)
+        => string.Join("; ", ParseOutletSecrets(json).Select(p => p.Key + "=" + p.Value));
+
+    /// <summary>Mengubah teks editor host menjadi JSON peta rahasia outlet yang tervalidasi.</summary>
+    public static string ParseOutletSecretsEditor(string? text)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        foreach (var raw in text.Split([';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var item = raw.Trim();
+            if (item.Length == 0) continue;
+            var separator = item.IndexOf('=');
+            if (separator <= 0) throw new InvalidOperationException("Format rahasia outlet harus KODE=RAHASIA, dipisahkan ';'.");
+            var code = item[..separator].Trim().ToUpperInvariant();
+            var secret = item[(separator + 1)..].Trim();
+            if (code.Length is < 2 or > 20)
+                throw new InvalidOperationException($"Kode outlet '{code}' harus 2-20 karakter.");
+            if (secret.Length < MinOutletSecretLength)
+                throw new InvalidOperationException($"Rahasia outlet untuk {code} minimal {MinOutletSecretLength} karakter.");
+            if (!result.TryAdd(code, secret))
+                throw new InvalidOperationException($"Kode outlet {code} duplikat pada rahasia outlet.");
+        }
+        return result.Count == 0 ? "" : SerializeOutletSecrets(result);
+    }
+
+    /// <summary>Validasi rahasia outlet terminal (kosong berarti tidak memakai rahasia tambahan).</summary>
+    public static string NormalizeTerminalOutletSecret(string? secret)
+    {
+        var value = (secret ?? "").Trim();
+        if (value.Length == 0) return "";
+        if (value.Length < MinOutletSecretLength)
+            throw new InvalidOperationException($"Rahasia outlet minimal {MinOutletSecretLength} karakter (atau kosongkan).");
+        if (value.Length > 128) throw new InvalidOperationException("Rahasia outlet terlalu panjang (maksimal 128 karakter).");
+        return value;
+    }
 
     private static string GenerateCode(int length)
     {
@@ -255,6 +333,7 @@ public sealed partial class LanSyncService
         {
             Type = "sync", DeviceId = device.Id, DeviceName = _settings.SyncDeviceName,
             OutletCode = outletCode,
+            OutletSecret = _settings.SyncOutletSecret.Trim(),
             Token = _settings.SyncToken, SinceSeq = _settings.SyncLastHostSeq,
             Sales = sales, Shifts = shifts, Products = products, Transfers = transfers,
             Members = members, Vouchers = vouchers, GiftCards = giftCards, PurchaseOrders = purchaseOrders,
@@ -370,7 +449,7 @@ public sealed partial class LanSyncService
     /// <summary>True bila DTO membawa operasi delta idempoten (bukan snapshot lama).</summary>
     internal static bool IsGiftCardOperation(LanGiftCardDto dto)
         => !string.IsNullOrWhiteSpace(dto.OperationId) &&
-           dto.OperationKind is "create" or "topup" or "adjust" or "set_active";
+           dto.OperationKind is "create" or "topup" or "adjust" or "refund" or "set_active";
 
     /// <summary>Format payload outbox gift card delta; null untuk payload lama (id numerik).</summary>
     internal static LanGiftCardOperation? ParseGiftCardOperation(string? payload)
@@ -379,7 +458,7 @@ public sealed partial class LanSyncService
         try
         {
             var op = JsonSerializer.Deserialize<LanGiftCardOperation>(payload, JsonOptions);
-            if (op is null || op.GiftCardId <= 0 || op.Kind is not ("create" or "topup" or "adjust" or "set_active"))
+            if (op is null || op.GiftCardId <= 0 || op.Kind is not ("create" or "topup" or "adjust" or "refund" or "set_active"))
                 return null;
             return op;
         }
@@ -395,7 +474,11 @@ public sealed partial class LanSyncService
         if (host.Length == 0) throw new InvalidOperationException("Alamat host LAN belum diisi.");
         ValidatePairCode(_settings.SyncPairCode, _settings.SyncRequireStrongPairCode);
         var response = SendRequest(host, _settings.SyncPairCode.Trim(),
-            new LanRequest { Type = "ping", DeviceId = "", DeviceName = _settings.SyncDeviceName }, timeoutMs: 5000,
+            new LanRequest
+            {
+                Type = "ping", DeviceId = "", DeviceName = _settings.SyncDeviceName,
+                OutletCode = _settings.SyncOutletCode.Trim(), OutletSecret = _settings.SyncOutletSecret.Trim()
+            }, timeoutMs: 5000,
             useTls: _settings.SyncTls,
             pinnedFingerprint: string.IsNullOrWhiteSpace(_settings.SyncHostCert) ? null : _settings.SyncHostCert,
             learnFingerprint: fp =>

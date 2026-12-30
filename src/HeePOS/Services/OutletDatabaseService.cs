@@ -25,6 +25,16 @@ public static class OutletDatabaseService
     /// Mengembalikan path database untuk kode outlet; null berarti database utama (outlet pusat).
     /// Outlet non-pusat tanpa database terpisah ditolak agar tidak diam-diam memakai data pusat.
     /// </summary>
+    /// <summary>Kode outlet pusat/default host untuk permintaan tanpa kode outlet.</summary>
+    public static string GetDefaultCode()
+    {
+        using var conn = Db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT code FROM outlets WHERE is_default=1 LIMIT 1";
+        return (cmd.ExecuteScalar() as string ?? "PUSAT").Trim().ToUpperInvariant();
+    }
+
+    // Fungsi ini memeriksa outlet di database aktif; pastikan dipanggil sebelum scope outlet berubah.
     public static string? ResolveDatabasePath(string outletCode, bool initializeDatabase = true)
     {
         string configured;

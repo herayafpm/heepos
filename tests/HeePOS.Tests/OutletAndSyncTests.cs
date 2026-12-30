@@ -58,6 +58,12 @@ public sealed class OutletAndSyncTests
         Assert.Equal(22_000, repo.GetByCode(code)!.Balance);
         Assert.True(Apply("op-adjust-ok", "adjust", -2_000));
         Assert.Equal(20_000, repo.GetByCode(code)!.Balance);
+        Assert.True(Apply("op-refund-1", "refund", 3_000));
+        Assert.Equal(23_000, repo.GetByCode(code)!.Balance);
+        Assert.True(Apply("op-refund-1", "refund", 3_000));
+        Assert.Equal(23_000, repo.GetByCode(code)!.Balance);
+        Assert.False(Apply("op-refund-bad", "refund", -1_000));
+        Assert.Equal(23_000, repo.GetByCode(code)!.Balance);
         Assert.Contains(new SyncRepository().GetConflicts(50), c => c.Entity == "gift_card" && c.EntityUuid == card.SyncUuid);
     }
 
@@ -352,6 +358,59 @@ public sealed class OutletAndSyncTests
             host.Stop();
             settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
                 ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji faktur LAN");
+        }
+    }
+
+    [Fact]
+    public void Host_requires_per_outlet_secret_when_configured()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var oldSecrets = settings.SyncOutletSecrets;
+        var defaultCode = new OutletRepository().GetAll().Single(o => o.IsDefault).Code.ToUpperInvariant();
+        var secret = LanSyncService.GenerateOutletSecret();
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Rahasia Outlet"),
+                ("sync.outlet_secrets", LanSyncService.ParseOutletSecretsEditor(defaultCode + "=" + secret))],
+                "uji rahasia outlet");
+            host.Start(settings, port);
+            var deviceId = Guid.NewGuid().ToString("D");
+            var request = new LanRequest
+            {
+                Type = "sync", DeviceId = deviceId, DeviceName = "Terminal Rahasia", OutletCode = defaultCode
+            };
+            var missing = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.False(missing.Ok);
+            Assert.Contains("Rahasia outlet tidak cocok", missing.Error);
+
+            request.RequestId = Guid.NewGuid().ToString("N");
+            request.OutletSecret = "RAHASIA-SALAH-123";
+            var wrong = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.False(wrong.Ok);
+            Assert.Contains("Rahasia outlet tidak cocok", wrong.Error);
+
+            request.RequestId = Guid.NewGuid().ToString("N");
+            request.OutletSecret = secret;
+            var accepted = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
+            Assert.True(accepted.Ok, accepted.Error);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName),
+                ("sync.outlet_secrets", oldSecrets)], "selesai uji rahasia outlet");
         }
     }
 
