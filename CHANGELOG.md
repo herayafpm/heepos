@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.17.0] - 30 Desember 2026
 
 - **QA update lanjutan 1.15.0 -> 1.16.0:** update dalam aplikasi via GitHub Releases lulus 32 pemeriksaan; wizard upgrade UI lulus mode Advanced (118), OpenApp (113), dan Clean (94). `Start-AppUpdateSandbox.ps1`/`UiAppUpdateTest.ps1` kini juga mendukung mode folder lokal/USB (`-SourceMode Folder -LocalPackageDirectory`) agar update dapat diuji sebelum rilis; `tools/Release.ps1` menjalankan QA update aplikasi mode folder dengan paket bertanda tangan lokal dan memasukkannya ke ringkasan QA. `Start-UiSandbox.ps1` kini mengembalikan exit code gagal bila runner guest gagal. QA dasbor UI diperluas menjadi 51 pemeriksaan (token dasbor terpisah + penolakan kode pasangan sinkronisasi di dasbor).
 - **Audit keamanan lanjutan (backup, LAN/dasbor, autentikasi):**
