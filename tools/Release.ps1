@@ -42,7 +42,21 @@ function Run-Pwsh([string]$Label, [string]$Script, [string[]]$Arguments = @(), [
     if ($Sta) { $argsList += '-STA' }
     $argsList += @('-File', $Script)
     $argsList += $Arguments
-    Run-External $Label $pwsh $argsList
+    $isSandbox = $Script -match '(?i)[\\/]tests[\\/]ui[\\/]Start-.*Sandbox\.ps1$'
+    $attempts = if ($isSandbox) { 2 } else { 1 }
+    for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+        Write-Host "> $pwsh $($argsList -join ' ')"
+        & $pwsh @argsList
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -eq 0) { return }
+        if ($isSandbox -and $exitCode -eq 2 -and $attempt -lt $attempts) {
+            Write-Warning "$Label timeout Windows Sandbox (exit 2); reset host dan ulangi sekali."
+            Reset-SandboxHost
+            Start-Sleep -Seconds 5
+            continue
+        }
+        Fail "$Label gagal (exit $exitCode)."
+    }
 }
 function Run-PwshCommand([string]$Label, [string]$Command) {
     Run-External $Label $pwsh @('-NoProfile', '-Command', $Command)
@@ -151,7 +165,7 @@ if ($DryRun) {
         'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest, UpdateKeyRotationSelfTest, SbomSelfTest',
         'Restore locked, build Release -warnaserror, xUnit + coverage, smoke test, PowerLossTest, matriks restore',
         'Commit kode rilis + build installer (manifest bertanda tangan)',
-        'QA Windows Sandbox (installer/upgrade, update aplikasi mode folder, wizard upgrade UI Advanced/OpenApp/Clean, restore wizard, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA',
+        'QA Windows Sandbox (installer/upgrade, update aplikasi mode folder, wizard upgrade UI Advanced/OpenApp/Clean, restore wizard, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA (retry sekali otomatis bila sandbox timeout exit 2)',
         'Commit metadata SHA256SUMS',
         "Push branch, buat PR, tunggu checks, merge PR, pull main",
         "Buat & push tag v$Version",
