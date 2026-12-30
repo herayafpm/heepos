@@ -61,7 +61,7 @@ dijalankan otomatis dan database lama dicadangkan menjadi `pos-sebelum-update-YY
 ```
 
 - Hapus `/RESTOREFILE` jika tidak ingin restore.
-- `/RESTOREKEY` hanya diperlukan untuk backup terenkripsi dari komputer lain.
+- `/RESTOREKEY` hanya diperlukan untuk backup terenkripsi dari komputer lain. Kunci `backup.key` mentah atau file terenkripsi kata sandi (`*.key`) dapat dipakai; untuk file terenkripsi isi kata sandi di halaman **Kata Sandi Kunci Backup** atau gunakan `/RESTOREKEYPASSWORD` pada instalasi senyap.
 - `/DIR` opsional; default-nya folder per pengguna.
 - Pesan berhasil/gagal restore tidak ditampilkan dalam mode senyap; periksa log setup di `%TEMP%\Setup Log*.txt` dan `restore-info.txt`.
 - Jika restore gagal di mode senyap, setup dibatalkan dan data lama tidak diganti (kecuali proses sudah sampai penggantian file; cadangan tersedia).

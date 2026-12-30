@@ -21,6 +21,7 @@
     <Compile Include="../../src/HeePOS/Infrastructure/AppLog.cs" Link="Shared/AppLog.cs" />
     <Compile Include="../../src/HeePOS/Infrastructure/SqliteProvider.cs" Link="Shared/SqliteProvider.cs" />
     <Compile Include="../../src/HeePOS/Services/BackupCrypto.cs" Link="Shared/BackupCrypto.cs" />
+    <Compile Include="../../src/HeePOS/Services/BackupKeyEncryption.cs" Link="Shared/BackupKeyEncryption.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreService.cs" Link="Shared/RestoreService.cs" />
     <Compile Include="../../src/HeePOS/Services/RestoreCommand.cs" Link="Shared/RestoreCommand.cs" />
   </ItemGroup>

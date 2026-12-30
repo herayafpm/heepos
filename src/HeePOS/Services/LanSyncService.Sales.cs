@@ -231,7 +231,11 @@ public sealed partial class LanSyncService
         if (dto.GiftCardAmount > 0)
         {
             if (string.IsNullOrWhiteSpace(dto.GiftCardCode)) throw new InvalidOperationException("Gift card tanpa kode pada penjualan sinkronisasi.");
-            GiftCardRepository.Redeem(conn, tx, dto.GiftCardCode.Trim().ToUpperInvariant(), saleId, dto.GiftCardAmount);
+            var giftCode = dto.GiftCardCode.Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(dto.GiftCardReservationId))
+                GiftCardRepository.ConsumeReservation(conn, tx, giftCode, dto.GiftCardAmount, dto.GiftCardReservationId, saleId);
+            else
+                GiftCardRepository.Redeem(conn, tx, giftCode, saleId, dto.GiftCardAmount);
         }
         if (memberId.HasValue && (dto.PointsEarned != 0 || dto.PointsRedeemed != 0 || dto.Total > 0))
             MemberRepository.AddTransactionPoints(conn, tx, memberId.Value, dto.PointsEarned, dto.PointsRedeemed,
@@ -297,7 +301,7 @@ public sealed partial class LanSyncService
         {
             cmd.Transaction = tx;
             cmd.CommandText = """
-                SELECT id,product_id,barcode,name,qty,unit_cost,unit_factor,returned_qty,is_stockless
+                SELECT id,product_id,barcode,name,qty,unit_cost,unit_factor,returned_qty,is_stockless,line_total
                 FROM sale_items WHERE sale_id=$id ORDER BY id
                 """;
             cmd.AddParam("$id", saleId);
@@ -308,7 +312,8 @@ public sealed partial class LanSyncService
                 {
                     Id = r.GetInt64(0), ProductId = r.GetInt64(1), Barcode = r.GetString(2), Name = r.GetString(3),
                     Qty = r.GetInt64(4), UnitCost = r.GetInt64(5), UnitFactor = r.GetInt64(6),
-                    ReturnedQty = r.GetInt64(7), IsStockless = r.GetInt64(8) != 0
+                    ReturnedQty = r.GetInt64(7), IsStockless = r.GetInt64(8) != 0,
+                    LineTotal = r.GetInt64(9)
                 });
             }
         }
@@ -354,6 +359,16 @@ public sealed partial class LanSyncService
         {
             if (status != "Completed") throw new InvalidOperationException($"Penjualan {number} tidak dapat diretur (status {status}).");
             if (dto.Items.Count == 0) throw new InvalidOperationException($"Retur penjualan {number} tidak memiliki item.");
+            long previousRefund;
+            using (var prev = conn.CreateCommand())
+            {
+                prev.Transaction = tx;
+                prev.CommandText = "SELECT COALESCE(SUM(refund_amount),0) FROM sale_returns WHERE sale_id=$id";
+                prev.AddParam("$id", saleId);
+                previousRefund = Convert.ToInt64(prev.ExecuteScalar() ?? 0L);
+            }
+            var previousReturned = items.ToDictionary(i => i.Id, i => i.ReturnedQty);
+            var returnQuantities = new Dictionary<long, long>();
             long returnId;
             using (var insert = conn.CreateCommand())
             {
@@ -401,12 +416,43 @@ public sealed partial class LanSyncService
                     insert.ExecuteNonQuery();
                 }
                 item.ReturnedQty += line.Qty;
+                returnQuantities[item.Id] = returnQuantities.GetValueOrDefault(item.Id) + line.Qty;
                 if (!item.IsStockless)
                 {
                     if (dto.Restocked) RestoreHostStock(conn, tx, item, line.Qty, "return", number, note);
                     else ProductRepository.InsertMovement(conn, item.ProductId, 0, "return-damaged", number,
                         item.UnitFactor <= 0 ? item.UnitCost : item.UnitCost / item.UnitFactor, note, tx);
                 }
+            }
+            // Paritas finansial: poin/member spend dan kasbon mengikuti aturan lokal.
+            if (memberId.HasValue)
+            {
+                var saleForBenefits = new Sale
+                {
+                    Id = saleId, Number = number, MemberId = memberId, Total = total,
+                    PointsEarned = pointsEarned, PointsRedeemed = pointsRedeemed,
+                    Items = items.Select(item => new SaleItem
+                    {
+                        Id = item.Id, Qty = item.Qty, LineTotal = item.LineTotal,
+                        ReturnedQty = previousReturned[item.Id], UnitFactor = item.UnitFactor
+                    }).ToList()
+                };
+                MemberRepository.ReverseReturnBenefits(conn, tx, saleForBenefits, returnQuantities,
+                    previousRefund + Math.Max(0, dto.RefundAmount));
+                long netCash, kasbonPaid;
+                using (var pay = conn.CreateCommand())
+                {
+                    pay.Transaction = tx;
+                    pay.CommandText = "SELECT COALESCE(SUM(amount),0) FROM sale_payments WHERE sale_id=$id AND method='Tunai'";
+                    pay.AddParam("$id", saleId);
+                    netCash = Math.Max(0, Convert.ToInt64(pay.ExecuteScalar() ?? 0L) - ChangeOfSale(conn, tx, saleId));
+                    pay.CommandText = "SELECT COALESCE(SUM(amount),0) FROM sale_payments WHERE sale_id=$id AND method='Kasbon'";
+                    kasbonPaid = Convert.ToInt64(pay.ExecuteScalar() ?? 0L);
+                }
+                long Credited(long cumulative) => Math.Clamp(cumulative - netCash, 0, kasbonPaid);
+                var reduce = Credited(previousRefund + Math.Max(0, dto.RefundAmount)) - Credited(previousRefund);
+                if (reduce > 0)
+                    MemberCreditRepository.Reverse(conn, tx, memberId.Value, saleId, reduce, "Retur", "Retur " + number);
             }
             AuditLog.Write(conn, tx, "sale.return.sync", $"{number}, refund {dto.RefundAmount:N0}");
         }
@@ -432,6 +478,16 @@ public sealed partial class LanSyncService
         public long UnitFactor { get; init; }
         public long ReturnedQty { get; set; }
         public bool IsStockless { get; init; }
+        public long LineTotal { get; init; }
+    }
+
+    private static long ChangeOfSale(SqliteConnection conn, SqliteTransaction tx, long saleId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT change_amount FROM sales WHERE id=$id";
+        cmd.AddParam("$id", saleId);
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
     }
 
     private static void RestoreHostStock(SqliteConnection conn, SqliteTransaction tx, HostSaleItem item,

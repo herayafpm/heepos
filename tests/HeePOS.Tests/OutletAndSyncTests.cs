@@ -478,6 +478,376 @@ public sealed class OutletAndSyncTests
             cmd.AddParam("$u", voidedSale.SyncUuid);
             Assert.Equal("Voided", cmd.ExecuteScalar() as string);
         }
+        using (var conn = Db.Open())
+        using (var tx = conn.BeginTransaction())
+        {
+            var unknown = Assert.Throws<InvalidOperationException>(() =>
+                LanSyncService.ApplyRemoteSaleAdjustment(conn, tx, new LanSaleAdjustmentDto
+                {
+                    OperationId = "missing-" + Guid.NewGuid().ToString("N"),
+                    SaleSyncUuid = Guid.NewGuid().ToString("D"),
+                    Kind = "void", RefundAmount = 10_000
+                }));
+            Assert.Contains("belum tersinkron", unknown.Message);
+            var voidedReturn = Assert.Throws<InvalidOperationException>(() =>
+                LanSyncService.ApplyRemoteSaleAdjustment(conn, tx, new LanSaleAdjustmentDto
+                {
+                    OperationId = "after-void-" + Guid.NewGuid().ToString("N"),
+                    SaleSyncUuid = voidedSale.SyncUuid,
+                    Kind = "return", RefundAmount = 10_000
+                }));
+            Assert.Contains("status Voided", voidedReturn.Message);
+        }
+    }
+
+    [Fact]
+    public void Host_sale_return_reverses_member_benefits_and_kasbon_cumulatively()
+    {
+        var settings = new SettingsRepository();
+        var rules = LoyaltyRules.Read(settings);
+        var product = NewProduct("Produk paritas retur", 15_250, 5_000, 10);
+        var member = new Member
+        {
+            Name = "Member Paritas " + Unique("M"),
+            Phone = "08" + Random.Shared.Next(100_000_000, 999_999_999),
+            Points = 100
+        };
+        new MemberRepository().Save(member);
+        var saved = new MemberRepository().GetByCodeOrPhone(member.Phone)!;
+        new MemberCreditRepository().SetCreditLimit(saved.Id, 50_000);
+        var tier = MemberTierRepository.ResolveForMember(saved.Id);
+        var pointsEarned = checked(rules.Earn(30_000) * tier.PointMultiplier / 10);
+        const long pointsRedeemed = 5;
+        var memberDiscount = rules.Discount(pointsRedeemed);
+        var saleDto = new LanSaleDto
+        {
+            SyncUuid = Guid.NewGuid().ToString("D"), Number = "PAR-" + Unique("1")[..10],
+            CreatedAt = DateTime.Now, Subtotal = 30_500, Total = 30_000,
+            PaidAmount = 30_000, ChangeAmount = 0, PaymentMethod = "Campuran",
+            PaymentDetail = "Tunai 10000 + Kasbon 20000", CostTotal = 10_000,
+            OperatorName = "Kasir Paritas", MemberCode = saved.Code, MemberName = saved.Name,
+            PointsEarned = pointsEarned, PointsRedeemed = pointsRedeemed, MemberDiscount = memberDiscount,
+            Items =
+            [new LanSaleItemDto
+            {
+                Barcode = product.Barcode, Name = product.Name, Qty = 2, UnitPrice = 15_250,
+                UnitCost = 5_000, LineTotal = 30_500, UnitName = product.Unit, UnitFactor = 1
+            }],
+            Payments =
+            [
+                new LanPaymentDto { Method = "Tunai", Amount = 10_000 },
+                new LanPaymentDto { Method = "Kasbon", Amount = 20_000 }
+            ]
+        };
+        bool ApplyAdjustment(LanSaleAdjustmentDto dto)
+        {
+            using var conn = Db.Open();
+            using var tx = conn.BeginTransaction();
+            var result = LanSyncService.ApplyRemoteSaleAdjustment(conn, tx, dto);
+            tx.Commit();
+            return result;
+        }
+        using (var conn = Db.Open())
+        using (var tx = conn.BeginTransaction())
+        {
+            Assert.True(LanSyncService.ApplyRemoteSale(conn, tx, saleDto));
+            tx.Commit();
+        }
+        var afterSale = new MemberRepository().GetById(saved.Id)!;
+        Assert.Equal(100 + pointsEarned - pointsRedeemed, afterSale.Points);
+        Assert.Equal(30_000, afterSale.TotalSpend);
+        Assert.Equal(20_000, new MemberCreditRepository().GetBalance(saved.Id));
+        Assert.Equal(8, new ProductRepository().GetById(product.Id)!.Stock);
+
+        LanSaleAdjustmentDto ReturnDto(string prefix, long amount) => new()
+        {
+            OperationId = prefix + "-" + Guid.NewGuid().ToString("N"),
+            SaleSyncUuid = saleDto.SyncUuid, Kind = "return", CreatedAt = DateTime.Now,
+            RefundAmount = amount, Restocked = true, Note = "retur " + prefix,
+            Items = [new LanSaleAdjustmentItemDto
+            {
+                ItemIndex = 0, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitFactor = 1, Amount = amount
+            }]
+        };
+        var first = ReturnDto("paritas-1", 15_000);
+        Assert.True(ApplyAdjustment(first));
+        Assert.True(ApplyAdjustment(first));
+        var partialEarned = (long)decimal.Floor((decimal)pointsEarned * 1 / 2);
+        var partialRedeemed = (long)decimal.Floor((decimal)pointsRedeemed * 1 / 2);
+        var afterFirst = new MemberRepository().GetById(saved.Id)!;
+        Assert.Equal(100 + pointsEarned - pointsRedeemed - partialEarned + partialRedeemed, afterFirst.Points);
+        Assert.Equal(15_000, afterFirst.TotalSpend);
+        Assert.Equal(15_000, new MemberCreditRepository().GetBalance(saved.Id));
+        Assert.Equal(9, new ProductRepository().GetById(product.Id)!.Stock);
+
+        var second = ReturnDto("paritas-2", 15_000);
+        Assert.True(ApplyAdjustment(second));
+        Assert.True(ApplyAdjustment(first));
+        Assert.True(ApplyAdjustment(second));
+        var finalMember = new MemberRepository().GetById(saved.Id)!;
+        Assert.Equal(100, finalMember.Points);
+        Assert.Equal(0, finalMember.TotalSpend);
+        Assert.Equal(0, new MemberCreditRepository().GetBalance(saved.Id));
+        Assert.Equal(10, new ProductRepository().GetById(product.Id)!.Stock);
+        using (var conn = Db.Open())
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*),COALESCE(SUM(refund_amount),0) FROM sale_returns r JOIN sales s ON s.id=r.sale_id WHERE s.sync_uuid=$u";
+                cmd.AddParam("$u", saleDto.SyncUuid);
+                using var r = cmd.ExecuteReader();
+                Assert.True(r.Read());
+                Assert.Equal(2L, r.GetInt64(0));
+                Assert.Equal(30_000L, r.GetInt64(1));
+            }
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT returned_qty FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.sync_uuid=$u";
+                cmd.AddParam("$u", saleDto.SyncUuid);
+                Assert.Equal(2L, Convert.ToInt64(cmd.ExecuteScalar()));
+            }
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT earned_reversed,redeemed_restored,spend_reversed FROM member_sale_reversals WHERE sale_id=(SELECT id FROM sales WHERE sync_uuid=$u)";
+                cmd.AddParam("$u", saleDto.SyncUuid);
+                using var r = cmd.ExecuteReader();
+                Assert.True(r.Read());
+                Assert.Equal(pointsEarned, r.GetInt64(0));
+                Assert.Equal(pointsRedeemed, r.GetInt64(1));
+                Assert.Equal(30_000L, r.GetInt64(2));
+            }
+        }
+        Assert.Contains(new MemberCreditRepository().GetEntries(saved.Id), e => e.Kind == "Retur" && e.Amount == -5_000);
+        Assert.Contains(new MemberCreditRepository().GetEntries(saved.Id), e => e.Kind == "Retur" && e.Amount == -15_000);
+    }
+
+    [Fact]
+    public void Terminal_void_and_return_enqueue_sale_adjustment_operations()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var product = NewProduct("Produk adjustment outbox", 10_000, 4_000, 5);
+        var sales = new SaleRepository();
+        var sync = new SyncRepository();
+        Sale Make() => new()
+        {
+            Subtotal = 10_000, Total = 10_000, PaidAmount = 10_000, PaymentMethod = "QRIS",
+            Payments = [new SalePayment { Method = "QRIS", Amount = 10_000 }],
+            Items = [new SaleItem
+            {
+                ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 10_000, UnitName = product.Unit
+            }]
+        };
+        try
+        {
+            settings.SetMany([("sync.mode", "terminal")], "uji outbox adjustment");
+            var before = sync.GetPendingOutbox(5000).Select(e => e.Seq).ToHashSet();
+            var voided = sales.CreateSale(Make());
+            sales.VoidSale(voided.Id, "uji void sinkron");
+            var added = sync.GetPendingOutbox(5000)
+                .Where(e => e.Entity == "sale_adjustment" && !before.Contains(e.Seq)).ToList();
+            Assert.Single(added);
+            Assert.Contains("\"Kind\":\"void\"", added[0].Payload);
+            sync.MarkOutboxSent(added.Select(e => e.Seq));
+
+            var beforeReturn = sync.GetPendingOutbox(5000).Select(e => e.Seq).ToHashSet();
+            var returned = sales.CreateSale(Make());
+            var ret = sales.CreateReturn(returned.Id, new Dictionary<long, long> { [returned.Items[0].Id] = 1 }, true, "uji retur sinkron");
+            var retAdded = sync.GetPendingOutbox(5000)
+                .Where(e => e.Entity == "sale_adjustment" && !beforeReturn.Contains(e.Seq)).ToList();
+            Assert.Single(retAdded);
+            Assert.Contains("\"Kind\":\"return\"", retAdded[0].Payload);
+            Assert.Contains("\"RefundAmount\":10000", retAdded[0].Payload);
+            sync.MarkOutboxSent(retAdded.Select(e => e.Seq));
+            Assert.Single(ret.Items);
+        }
+        finally
+        {
+            settings.SetMany([("sync.mode", oldMode)], "selesai uji outbox adjustment");
+        }
+    }
+
+    [Fact]
+    public void Host_gift_card_reservation_prevents_double_spend_and_is_consumed_by_sync_sale()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var product = NewProduct("Produk reservasi gift card", 10_000, 4_000, 10);
+        var code = Unique("GR");
+        new GiftCardRepository().Create(code, 50_000);
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Reservasi")], "uji reservasi gift card");
+            host.Start(settings, port);
+            var deviceId = Guid.NewGuid().ToString("D");
+            var reservationId = Guid.NewGuid().ToString("N");
+            var reserve = new LanRequest
+            {
+                Type = "gift_card_reserve", DeviceId = deviceId, DeviceName = "Terminal Reservasi",
+                ReservationId = reservationId, GiftCardCode = code, GiftCardAmount = 20_000
+            };
+            var reserved = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, reserve);
+            Assert.True(reserved.Ok, reserved.Error);
+            Assert.Equal(30_000, reserved.GiftCardBalance);
+            Assert.Equal(30_000, new GiftCardRepository().GetByCode(code)!.Balance);
+
+            var duplicate = new LanRequest
+            {
+                Type = "gift_card_reserve", DeviceId = deviceId, DeviceName = "Terminal Reservasi",
+                Token = reserved.Token,
+                ReservationId = reservationId, GiftCardCode = code, GiftCardAmount = 20_000
+            };
+            var duplicated = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, duplicate);
+            Assert.True(duplicated.Ok, duplicated.Error);
+            Assert.Equal(30_000, new GiftCardRepository().GetByCode(code)!.Balance);
+
+            var sale = new LanSaleDto
+            {
+                SyncUuid = Guid.NewGuid().ToString("D"), Number = "INV-RES-" + Unique("1")[..8],
+                CreatedAt = DateTime.Now, Subtotal = 20_000, Total = 20_000, PaidAmount = 20_000,
+                PaymentMethod = "Gift Card", GiftCardCode = code, GiftCardAmount = 20_000,
+                GiftCardReservationId = reservationId, CostTotal = 8_000, OperatorName = "Kasir Reservasi",
+                Items = [new LanSaleItemDto
+                {
+                    Barcode = product.Barcode, Name = product.Name, Qty = 2, UnitPrice = 10_000,
+                    UnitCost = 4_000, LineTotal = 20_000, UnitName = product.Unit, UnitFactor = 1
+                }],
+                Payments = [new LanPaymentDto { Method = "Gift Card", Amount = 20_000 }]
+            };
+            var sync = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, new LanRequest
+            {
+                Type = "sync", DeviceId = deviceId, DeviceName = "Terminal Reservasi",
+                Token = reserved.Token, Sales = [sale]
+            });
+            Assert.True(sync.Ok, sync.Error);
+            Assert.Contains(sale.SyncUuid, sync.AcceptedSaleUuids);
+            Assert.Equal(30_000, new GiftCardRepository().GetByCode(code)!.Balance);
+            using (var conn = Db.Open())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM gift_card_transactions WHERE note='Pembayaran penjualan (reservasi)' AND amount=-20000";
+                Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
+            }
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName)], "selesai uji reservasi gift card");
+        }
+    }
+
+    [Fact]
+    public void Reserve_gift_card_client_holds_balance_and_persists_session_token()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldHostPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var oldAddress = settings.SyncHostAddress;
+        var oldRequire = settings.Get("sync.gift_card_require_online");
+        var oldToken = settings.SyncToken;
+        var code = Unique("GC");
+        new GiftCardRepository().Create(code, 50_000);
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Klien Reservasi")], "uji klien reservasi");
+            host.Start(settings, port);
+            settings.SetMany([("sync.mode", "terminal"), ("sync.host_address", $"127.0.0.1:{port}"),
+                ("sync.gift_card_require_online", true)], "uji klien reservasi");
+            var reservationId = LanSyncService.ReserveGiftCardForPayment(code, 12_000, settings);
+            Assert.False(string.IsNullOrWhiteSpace(reservationId));
+            Assert.Equal(32, reservationId!.Length);
+            Assert.Equal(38_000, new GiftCardRepository().GetByCode(code)!.Balance);
+            Assert.False(string.IsNullOrWhiteSpace(settings.SyncToken));
+
+            var rejected = Assert.Throws<InvalidOperationException>(() =>
+                LanSyncService.ReserveGiftCardForPayment(code, 50_000, settings));
+            Assert.Contains("ditolak host", rejected.Message);
+            Assert.Equal(38_000, new GiftCardRepository().GetByCode(code)!.Balance);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldHostPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName),
+                ("sync.host_address", oldAddress), ("sync.gift_card_require_online", oldRequire),
+                ("sync.token", oldToken)], "selesai uji klien reservasi");
+        }
+    }
+
+    [Fact]
+    public void Reservation_rejects_mismatch_and_falls_back_to_redeem_after_expiry()
+    {
+        var product = NewProduct("Produk fallback reservasi", 10_000, 4_000, 5);
+        var code = Unique("GF");
+        new GiftCardRepository().Create(code, 25_000);
+        var sale = new SaleRepository().CreateSale(new Sale
+        {
+            Subtotal = 10_000, Total = 10_000, PaidAmount = 10_000, PaymentMethod = "QRIS",
+            Payments = [new SalePayment { Method = "QRIS", Amount = 10_000 }],
+            Items = [new SaleItem
+            {
+                ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 10_000, UnitName = product.Unit
+            }]
+        });
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        var reservationId = "res-" + Guid.NewGuid().ToString("N");
+        var now = Db.Iso(DateTime.Now);
+        var old = Db.Iso(DateTime.Now.AddMinutes(-30));
+        Assert.Equal(15_000, GiftCardRepository.Reserve(conn, tx, code, 10_000, reservationId, old));
+        Assert.Throws<InvalidOperationException>(() =>
+            GiftCardRepository.Reserve(conn, tx, code, 5_000, reservationId, now));
+        Assert.Throws<InvalidOperationException>(() =>
+            GiftCardRepository.ConsumeReservation(conn, tx, code, 5_000, reservationId, sale.Id));
+        Assert.Equal(1, GiftCardRepository.ReleaseExpiredReservations(conn, tx,
+            Db.Iso(DateTime.Now.AddMinutes(-15)), now));
+        Assert.Equal(15_000, GiftCardRepository.ConsumeReservation(conn, tx, code, 10_000, reservationId, sale.Id));
+        tx.Commit();
+        Assert.Equal(15_000, new GiftCardRepository().GetByCode(code)!.Balance);
+        using var check = conn.CreateCommand();
+        check.CommandText = "SELECT COUNT(*) FROM gift_card_transactions t JOIN gift_cards c ON c.id=t.gift_card_id WHERE c.code=$c AND t.note='Pembayaran penjualan' AND t.sale_id=$sale";
+        check.AddParam("$c", code); check.AddParam("$sale", sale.Id);
+        Assert.Equal(1L, Convert.ToInt64(check.ExecuteScalar()));
+    }
+
+    [Fact]
+    public void Expired_gift_card_reservation_is_released()
+    {
+        var code = Unique("GE");
+        new GiftCardRepository().Create(code, 25_000);
+        using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
+        var old = Db.Iso(DateTime.Now.AddMinutes(-30));
+        Assert.Equal(15_000, GiftCardRepository.Reserve(conn, tx, code, 10_000, "expired-" + Guid.NewGuid().ToString("N"), old));
+        Assert.Equal(1, GiftCardRepository.ReleaseExpiredReservations(conn, tx,
+            Db.Iso(DateTime.Now.AddMinutes(-15)), Db.Iso(DateTime.Now)));
+        Assert.Equal(0, GiftCardRepository.ReleaseExpiredReservations(conn, tx,
+            Db.Iso(DateTime.Now.AddMinutes(-15)), Db.Iso(DateTime.Now)));
+        tx.Commit();
+        Assert.Equal(25_000, new GiftCardRepository().GetByCode(code)!.Balance);
     }
 
     [Fact]

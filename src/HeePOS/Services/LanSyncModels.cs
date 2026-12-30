@@ -11,6 +11,9 @@ public sealed class LanRequest
     public string DeviceName { get; set; } = "";
     public string OutletCode { get; set; } = "";
     public string OutletSecret { get; set; } = "";
+    public string ReservationId { get; set; } = "";
+    public string GiftCardCode { get; set; } = "";
+    public long GiftCardAmount { get; set; }
     public string Token { get; set; } = "";
     public long SinceSeq { get; set; }
     public List<LanSaleDto> Sales { get; set; } = new();
@@ -33,6 +36,7 @@ public sealed class LanResponse
     public string RequestId { get; set; } = "";
     public bool Ok { get; set; }
     public string Error { get; set; } = "";
+    public long GiftCardBalance { get; set; }
     public string Token { get; set; } = "";
     public string HostDeviceId { get; set; } = "";
     public string HostName { get; set; } = "";
@@ -250,6 +254,7 @@ public sealed class LanSaleDto
     public long VoucherDiscount { get; set; }
     public string GiftCardCode { get; set; } = "";
     public long GiftCardAmount { get; set; }
+    public string GiftCardReservationId { get; set; } = "";
     public string DiscountLabel { get; set; } = "";
     public string TaxRate { get; set; } = "0";
     public bool TaxIncluded { get; set; }

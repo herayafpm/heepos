@@ -254,7 +254,7 @@ public sealed partial class SettingsViewModel
             if (password is null) return;
             var target = _dialogs.SaveFile(
                 "Kunci backup terenkripsi (*.key)|*.key|Semua file (*.*)|*.*",
-                "backup.key.terkunci", "Ekspor Kunci Backup Terenkripsi");
+                "backup.terkunci.key", "Ekspor Kunci Backup Terenkripsi");
             if (target is null) return;
             if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(BackupCrypto.KeyPath),
                     StringComparison.OrdinalIgnoreCase))
@@ -264,8 +264,9 @@ public sealed partial class SettingsViewModel
             }
             var sameDrive = BackupKeyExport.ExportEncrypted(target, password, _settings);
             _dialogs.Info("Kunci backup diekspor dalam bentuk terenkripsi kata sandi dan sudah diverifikasi. " +
-                "File ini dapat dibuka lewat Pulihkan Data di aplikasi (akan meminta kata sandi) atau didekripsi " +
-                "dengan tools/Decrypt-BackupKey.ps1 sebelum restore installer." +
+                "File ini dapat dibuka lewat Pulihkan Data di aplikasi (akan meminta kata sandi) atau " +
+                "langsung di wizard installer pada halaman Kata Sandi Kunci Backup. " +
+                "Simpan kata sandi terpisah dari file kunci." +
                 (sameDrive ? "\n\nPERHATIAN: lokasi ini satu drive dengan data HeePOS. Salin juga ke flashdisk atau komputer lain." : ""),
                 "Ekspor Kunci Backup Terenkripsi");
             OnPropertyChanged(nameof(BackupKeyStatus));

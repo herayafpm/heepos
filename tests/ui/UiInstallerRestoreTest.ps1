@@ -109,6 +109,29 @@ function Set-WizardEditValue([IntPtr]$Wizard, [string]$Path) {
     Log "wizard edit terisi='$value'"
     return ($value -eq $Path)
 }
+function Set-WizardPasswordValue([IntPtr]$Wizard, [string]$Value) {
+    $edits = @([UiNative]::Children($Wizard) | Where-Object { $_.Visible -and $_.Class -match 'Edit|TEdit' -and $_.Width -ge 100 })
+    Log ("wizard password edits: " + (($edits | ForEach-Object { "$($_.Class):$($_.Width)x$($_.Height)@$($_.Top)" }) -join ' | '))
+    if ($edits.Count -eq 0) { throw 'Tidak ada field kata sandi pada halaman wizard.' }
+    $edit = $edits | Sort-Object Width -Descending | Select-Object -First 1
+    [UiNative]::Activate($Wizard)
+    Start-Sleep -Milliseconds 200
+    [UiNative]::ClickWindow($edit.Handle)
+    Start-Sleep -Milliseconds 250
+    [System.Windows.Forms.Clipboard]::SetText($Value)
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 350
+    $readback = [UiNative]::TextSafe($edit.Handle)
+    if ($readback -ne $Value) {
+        Log "password paste readback length=$($readback.Length); mencoba WM_SETTEXT"
+        [void][UiNative]::SetControlText($edit.Handle, $Value)
+        Start-Sleep -Milliseconds 250
+        $readback = [UiNative]::TextSafe($edit.Handle)
+    }
+    Log "wizard password edit terisi length=$($readback.Length)"
+    return ($readback.Length -gt 0)
+}
 function Wait-SetupDialog([int]$ProcessId, [int]$TimeoutMs = 15000) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -266,8 +289,15 @@ try {
     $schema = [int]$fixturesManifest.schema
     $backupFile = Join-Path $FixtureDirectory "valid-v$schema.db"
     $keyFile = Join-Path $FixtureDirectory 'backup.key'
+    $encryptedKeyFile = Join-Path $FixtureDirectory 'backup.key.terkunci'
+    $encryptedKeyPassword = [string]$fixturesManifest.encryptedKeyPassword
     Check 'installer tersedia' (Test-Path -LiteralPath $Installer) $Installer
-    Check 'fixture backup dan kunci tersedia' ((Test-Path -LiteralPath $backupFile) -and (Test-Path -LiteralPath $keyFile)) $backupFile
+    Check 'fixture backup, kunci mentah, dan kunci terenkripsi tersedia' ((Test-Path -LiteralPath $backupFile) -and (Test-Path -LiteralPath $keyFile) -and (Test-Path -LiteralPath $encryptedKeyFile) -and -not [string]::IsNullOrWhiteSpace($encryptedKeyPassword)) $backupFile
+    if (Test-Path -LiteralPath $encryptedKeyFile) {
+        $encFixtureBytes = [IO.File]::ReadAllBytes($encryptedKeyFile)
+        $encFixtureHeader = [Text.Encoding]::ASCII.GetString($encFixtureBytes, 0, [Math]::Min(26, $encFixtureBytes.Length))
+        Check 'fixture kunci terenkripsi memakai format HeePOS' ($encFixtureHeader -eq 'HEEPOS-BACKUP-KEY-AESGCM-1') $encFixtureHeader
+    }
     $fixtureKeyHash = (Get-FileHash -LiteralPath $keyFile -Algorithm SHA256).Hash
     $wrongKey = Join-Path (Split-Path $FixtureDirectory -Parent) 'wrong.key'
     $keyBytes = [IO.File]::ReadAllBytes($keyFile)
@@ -374,8 +404,29 @@ try {
     Start-Sleep -Milliseconds 700
     $stillKey = Get-WizardTexts $wizHwnd
     Check 'wizard tetap di halaman Backup Key setelah kunci salah' (($stillKey -match 'backup\.key|Backup Key|Kunci Backup') -and ($stillKey -notmatch 'Start with clean data|Mulai dengan data bersih')) ''
-    Check 'field kunci terisi path kunci benar' (Set-WizardEditValue -Wizard $wizHwnd -Path $keyFile) $keyFile
-    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Key benar)')
+    Check 'field kunci terisi path kunci terenkripsi' (Set-WizardEditValue -Wizard $wizHwnd -Path $encryptedKeyFile) $encryptedKeyFile
+    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Kunci terenkripsi)')
+    $keyPassOk = Wait-WizardText -Wizard $wizHwnd -Pattern 'Encrypted Backup Key|Kata Sandi Kunci Backup' -TimeoutMs 10000
+    Check 'halaman Kata Sandi Kunci Backup tampil untuk kunci terenkripsi' $keyPassOk ''
+    Check 'halaman Kata Sandi Kunci Backup menjelaskan kunci terenkripsi' ((Get-WizardTexts $wizHwnd) -match 'password-protected|HEEPOS-BACKUP-KEY-AESGCM-1|terkunci|kata sandi') ''
+    Shot 'wizard-kata-sandi-kunci'
+    Check 'field kata sandi kunci terisi kata sandi salah' (Set-WizardPasswordValue -Wizard $wizHwnd -Value 'Sandi-salah-uji-123') ''
+    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Kata sandi salah)')
+    $passWrongDlg = Wait-SetupDialog -ProcessId $wizardPid -TimeoutMs 15000
+    Check 'kata sandi kunci salah menampilkan dialog penolakan' ($null -ne $passWrongDlg) ''
+    if ($passWrongDlg) {
+        $passWrongText = Get-DialogText -Hwnd $passWrongDlg.Handle
+        Log "dialog kata sandi kunci salah: title='$($passWrongDlg.Title)' text='$passWrongText'"
+        Check 'dialog kata sandi kunci salah menjelaskan kegagalan dekripsi' ($passWrongText -match 'Kata sandi|password|salah|rusak|invalid|wrong') $passWrongText
+        Shot 'wizard-kata-sandi-kunci-salah'
+        [void](Close-DialogButton -Hwnd $passWrongDlg.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $passWrongDlg.Handle -TimeoutMs 5000)
+    }
+    Start-Sleep -Milliseconds 700
+    $stillPass = Get-WizardTexts $wizHwnd
+    Check 'wizard tetap di halaman Kata Sandi Kunci Backup setelah kata sandi salah' (($stillPass -match 'Encrypted Backup Key|Kata Sandi Kunci Backup|password-protected') -and ($stillPass -notmatch 'Start with clean data|Mulai dengan data bersih')) ''
+    Check 'field kata sandi kunci terisi kata sandi benar' (Set-WizardPasswordValue -Wizard $wizHwnd -Value $encryptedKeyPassword) ''
+    [void](Click-WizardButton -Wizard $wizHwnd -Pattern '^&?Next>?$|^&?Berikutnya>?$' -Label 'Next (Kata sandi benar)')
     $confirmDlg = Wait-SetupDialog -ProcessId $wizardPid -TimeoutMs 20000
     Check 'dialog konfirmasi restore muncul' ($null -ne $confirmDlg) ''
     if ($confirmDlg) {
