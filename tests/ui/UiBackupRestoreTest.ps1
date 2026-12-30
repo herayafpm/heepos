@@ -382,7 +382,7 @@ try {
     Check 'file kunci backup hasil ekspor tersimpan' (Test-Path -LiteralPath $exportedKey) $exportedKey
     $appKeyPath = Join-Path $env:LOCALAPPDATA 'HeePOS\backup.key'
     $appKeyBytes = [IO.File]::ReadAllBytes($appKeyPath)
-    $appKeyHeader = [Text.Encoding]::ASCII.GetString($appKeyBytes, 0, [Math]::Min(26, $appKeyBytes.Length))
+    $appKeyHeader = [Text.Encoding]::ASCII.GetString($appKeyBytes, 0, [Math]::Min(25, $appKeyBytes.Length))
     $appKeyProtected = $appKeyHeader -eq 'HEEPOS-BACKUP-KEY-DPAPI-1' -and $appKeyBytes.Length -ne 32
     $exportedKeyLength = (Get-Item -LiteralPath $exportedKey).Length
     Check 'kunci hasil ekspor 32 byte dan kunci lokal terlindungi DPAPI' ($exportedKeyLength -eq 32 -and $appKeyProtected) "local=$($appKeyBytes.Length) exported=$exportedKeyLength"

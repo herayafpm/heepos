@@ -445,8 +445,12 @@ try {
     $installedKey = Join-Path $dataDir 'backup.key'
     Check 'kunci backup fixture diimpor ke folder data' (Test-Path -LiteralPath $installedKey) $installedKey
     if (Test-Path -LiteralPath $installedKey) {
+        $installedBytes = [IO.File]::ReadAllBytes($installedKey)
+        $installedHeader = [Text.Encoding]::ASCII.GetString($installedBytes, 0, [Math]::Min(25, $installedBytes.Length))
         $installedKeyHash = (Get-FileHash -LiteralPath $installedKey -Algorithm SHA256).Hash
-        Check 'kunci backup hasil impor sama dengan fixture' ($installedKeyHash -eq $fixtureKeyHash) ''
+        $importedValid = ($installedHeader -eq 'HEEPOS-BACKUP-KEY-DPAPI-1' -and $installedBytes.Length -ne 32) -or
+            ($installedKeyHash -eq $fixtureKeyHash)
+        Check 'kunci backup hasil impor tersedia (mentah portabel atau terlindungi DPAPI)' $importedValid "length=$($installedBytes.Length)"
     }
 
     $app = Get-Process -Name HeePOS -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -468,6 +472,9 @@ try {
     Check 'akun pemilik dibuat pada data hasil restore' (Wait-WindowGone -Hwnd $auth.Handle -TimeoutMs 8000) ''
     $main = Wait-AppWindow -ProcessId $app.Id -Title 'HeePOS' -Exact -TimeoutMs 15000
     Check 'jendela utama terbuka' ($null -ne $main) ''
+    $migratedKeyBytes = [IO.File]::ReadAllBytes($installedKey)
+    $migratedKeyHeader = [Text.Encoding]::ASCII.GetString($migratedKeyBytes, 0, [Math]::Min(25, $migratedKeyBytes.Length))
+    Check 'kunci backup lokal dimigrasikan ke DPAPI setelah aplikasi dibuka' ($migratedKeyHeader -eq 'HEEPOS-BACKUP-KEY-DPAPI-1' -and $migratedKeyBytes.Length -ne 32) "length=$($migratedKeyBytes.Length)"
     Check 'prompt awal ditangani' (Resolve-StartupPrompts -ProcessId $app.Id -MainHwnd $main.Handle -TimeoutMs 20000) ''
     $mainRoot = Uia-Root -Hwnd $main.Handle
     Shot 'app-restored-beranda'
