@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- **Penyelesaian rotasi kunci manifest pembaruan:** karena rilis transisi 1.17.0 belum dipakai luas, public key lama dihapus dari `src/HeePOS/Resources/update-public.pem` dan kunci rotasi fingerprint `bddfc82ac1ad7a234bf70dcb7b284baf6c7ebeb90fa04e765a06ed67251db577` menjadi satu-satunya kunci tepercaya. Rilis berikutnya ditandatangani hanya dengan kunci baru melalui `HEEPOS_UPDATE_KEY` (tanpa `HEEPOS_UPDATE_KEY_NEXT`); `update.json.sig2` tidak lagi diproduksi. Pengguna versi lama yang belum pernah memasang 1.17.0 perlu memasang installer 1.17.0/1.18.0 secara manual sekali. Prosedur dan status ada di `docs/CODE-SIGNING.md`.
 - **Bukti QA pasca-rilis 1.16.0 -> 1.17.0:** update dalam aplikasi via GitHub Releases lulus 32 pemeriksaan, mode folder lokal/USB lulus 35 pemeriksaan, dan wizard upgrade UI lulus mode Advanced (118), OpenApp (113), Clean (94); bukti diperbarui di `docs/UJI-LAPANGAN.md` dan `docs/PENGEMBANGAN.md`.
 
 ## [1.17.0] - 30 Desember 2026
