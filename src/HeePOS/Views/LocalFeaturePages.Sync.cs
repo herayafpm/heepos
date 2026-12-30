@@ -23,6 +23,8 @@ internal static partial class LocalFeaturePages
         var address = new HintBox { Hint = "Contoh: 192.168.1.10:47777", MaxLength = 120 };
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
         var syncOutletCode = new HintBox { Hint = "Contoh: PUSAT atau CABANG2 (kosong = outlet aktif perangkat)", MaxLength = 20 };
+        var outletSecret = new HintBox { Hint = "Rahasia outlet (khusus terminal; kosong = pakai kode pasangan)", MaxLength = 128 };
+        var outletSecretsEditor = new HintBox { Hint = "Khusus host: KODE=RAHASIA; KODE2=RAHASIA2 (kosong = tanpa rahasia outlet)", MaxLength = 512 };
         var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
         var requireStrongPairCode = new CheckBox { Content = "Mode ketat: tolak kode pasangan lama (<8 karakter; wajib kode 8-20 karakter)" };
         var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)" };
@@ -44,6 +46,8 @@ internal static partial class LocalFeaturePages
             requireStrongPairCode.IsChecked = settings.SyncRequireStrongPairCode;
             dashboardTls.IsChecked = settings.DashboardTls;
             syncOutletCode.Text = settings.SyncOutletCode;
+            outletSecret.Text = settings.SyncOutletSecret;
+            outletSecretsEditor.Text = LanSyncService.FormatOutletSecretsEditor(settings.SyncOutletSecrets);
             status.Text = string.IsNullOrWhiteSpace(settings.SyncLastStatus) ? "Belum ada sinkronisasi." : "Status: " + settings.SyncLastStatus;
             UpdateHostInfo();
         }
@@ -71,11 +75,15 @@ internal static partial class LocalFeaturePages
             var tlsText = SyncRuntime.HostRunning && SyncRuntime.HostTls
                 ? $" TLS aktif; fingerprint sertifikat host: {SyncRuntime.HostCertificateFingerprint}. "
                 : "";
+            var configuredOutletSecrets = "";
+            try { configuredOutletSecrets = string.Join(", ", LanSyncService.ParseOutletSecrets(settings.SyncOutletSecrets).Keys); }
+            catch (InvalidOperationException) { configuredOutletSecrets = "(format tidak valid)"; }
             hostInfo.Text = (SyncRuntime.HostRunning ? $"Host AKTIF di port {SyncRuntime.HostPort}. " : "Host belum aktif. ") +
                 $"Kode pasangan: {settings.SyncPairCode}. Alamat LAN: {string.Join(", ", addresses.DefaultIfEmpty("127.0.0.1"))}. " + tlsText +
                 (LanSyncService.IsLegacyPairCode(settings.SyncPairCode)
                     ? " PERHATIAN: kode pasangan lama (<8 karakter) masih didukung; buat kode baru 8-20 karakter saat semua terminal siap diperbarui. "
                     : "") +
+                (configuredOutletSecrets.Length > 0 ? $" Rahasia outlet terkonfigurasi: {configuredOutletSecrets}. " : "") +
                 "Izinkan port ini (dan port dasbor) di Windows Firewall jaringan privat." + dashboardText;
         }
         page.Field("Mode perangkat", mode);
@@ -84,6 +92,8 @@ internal static partial class LocalFeaturePages
         page.Field("Kode pasangan", pairCode);
         page.Field("Alamat host (khusus terminal)", address);
         page.Field("Kode outlet di host (khusus terminal; kosong = outlet aktif perangkat)", syncOutletCode);
+        page.Field("Rahasia outlet (khusus terminal)", outletSecret);
+        page.Field("Rahasia per outlet (khusus host)", outletSecretsEditor);
         page.Body.Children.Add(auto);
         page.Body.Children.Add(syncTls);
         page.Body.Children.Add(requireStrongPairCode);
@@ -108,6 +118,12 @@ internal static partial class LocalFeaturePages
                 code = LanSyncService.GeneratePairCode();
                 pairCode.Text = code;
             }
+            if (selectedMode == "host" && LanSyncService.IsLegacyPairCode(code) &&
+                code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
+            {
+                code = LanSyncService.GeneratePairCode();
+                pairCode.Text = code;
+            }
             var strictPairCode = requireStrongPairCode.IsChecked == true;
             if (selectedMode != "standalone")
                 LanSyncService.ValidatePairCode(code, strictPairCode);
@@ -119,6 +135,8 @@ internal static partial class LocalFeaturePages
                 page.Hint("Kode pasangan lama (<8 karakter) masih didukung untuk kompatibilitas. Minta host memakai kode 8-20 karakter bila memungkinkan.");
             if (selectedMode == "terminal" && address.Text.Trim().Length == 0)
                 throw new InvalidOperationException("Alamat host LAN wajib diisi untuk mode Terminal.");
+            var normalizedOutletSecret = LanSyncService.NormalizeTerminalOutletSecret(outletSecret.Text);
+            var outletSecretsJson = LanSyncService.ParseOutletSecretsEditor(outletSecretsEditor.Text);
             if (dashboardEnabled.IsChecked == true)
             {
                 var currentToken = settings.DashboardToken.Trim();
@@ -130,6 +148,7 @@ internal static partial class LocalFeaturePages
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
                 ("sync.tls", syncTls.IsChecked == true), ("sync.require_strong_pair_code", strictPairCode),
                 ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
+                ("sync.outlet_secret", normalizedOutletSecret), ("sync.outlet_secrets", outletSecretsJson),
                 ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp),
                 ("dashboard.tls", dashboardTls.IsChecked == true)
             ], "Pengaturan sinkronisasi LAN diperbarui");
@@ -169,7 +188,11 @@ internal static partial class LocalFeaturePages
             var code = pairCode.Text.Trim().ToUpperInvariant();
             if (host.Length == 0 || code.Length == 0) throw new InvalidOperationException("Isi alamat dan kode pasangan host.");
             var useTls = syncTls.IsChecked == true;
-            var response = LanSyncService.SendRequest(host, code, new LanRequest { Type = "ping", DeviceName = device.Text.Trim() },
+            var response = LanSyncService.SendRequest(host, code, new LanRequest
+            {
+                Type = "ping", DeviceName = device.Text.Trim(), OutletCode = syncOutletCode.Text.Trim().ToUpperInvariant(),
+                OutletSecret = outletSecret.Text.Trim()
+            },
                 useTls: useTls,
                 pinnedFingerprint: string.IsNullOrWhiteSpace(settings.SyncHostCert) ? null : settings.SyncHostCert,
                 learnFingerprint: fp =>

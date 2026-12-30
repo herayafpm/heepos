@@ -224,6 +224,19 @@ otomatis berikutnya memakai kunci baru. Kunci privat lama di
 `tools/UpdateKey/update-key.private.pem` sudah tidak dipakai dan sebaiknya
 dihapus/diarsipkan setelah cadangan terenkripsi dipastikan aman.
 
+Cadangkan kunci privat baru ke media/secret store terenkripsi yang terpisah dari
+komputer build. Periksa kecocokan kunci privat dengan public key tertanam dan
+posisi/ACL-nya dengan:
+
+```powershell
+$env:HEEPOS_UPDATE_KEY = 'E:\kunci\heepos-update-key.private.pem'
+pwsh -NoProfile -File tools/Check-UpdateKeyCustody.ps1
+```
+
+Skrip memeriksa kunci berada di luar repo, fingerprint cocok dengan
+`update-public.pem`, memperingatkan ACL yang belum ketat, dan memperingatkan
+bila kunci lama yang sudah dipensiunkan masih ada.
+
 `VerifyRelease.ps1` tetap menghitung satu pemeriksaan tanda tangan manifest
 (tidak mengubah jumlah pemeriksaan paket) dan menerima `.sig` atau `.sig2` yang
 cocok dengan kunci tertanam.

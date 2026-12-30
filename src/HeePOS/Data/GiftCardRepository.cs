@@ -179,6 +179,8 @@ public sealed class GiftCardRepository
             cmd.ExecuteNonQuery();
         }
         AddTransaction(conn, tx, card.Id, saleId, amount, "refund", note);
+        SyncRepository.LogChange(conn, tx, "gift_card", card.SyncUuid, "upsert", new { card.Code, balance });
+        EnqueueGiftCardOperation(conn, tx, card.SyncUuid, card.Id, "refund", amount);
     }
 
     private static void AddTransaction(SqliteConnection conn, SqliteTransaction tx, long cardId, long? saleId,

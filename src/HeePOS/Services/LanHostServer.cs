@@ -26,6 +26,7 @@ public sealed class LanHostServer : IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private string _pairCode = "";
+    private Dictionary<string, string> _outletSecrets = new(StringComparer.OrdinalIgnoreCase);
     private string _hostDeviceId = "";
     private string _hostName = "";
     private bool _useTls;
@@ -49,6 +50,7 @@ public sealed class LanHostServer : IDisposable
         LanSyncService.ValidatePairCode(_pairCode, settings.SyncRequireStrongPairCode);
         if (LanSyncService.IsLegacyPairCode(_pairCode))
             AppLog.Warning("lan", "Kode pasangan LAN lama (<8 karakter) masih diterima; ganti dengan kode baru agar lebih kuat.");
+        _outletSecrets = LanSyncService.ParseOutletSecrets(settings.SyncOutletSecrets);
         _rateLimiter = new LanRateLimiter();
         _authLimiter = new LanRateLimiter();
         _replayCache = new LanReplayCache();
@@ -243,6 +245,9 @@ public sealed class LanHostServer : IDisposable
                 response.Error = "Permintaan LAN kedaluwarsa. Periksa jam komputer lalu coba lagi.";
                 return response;
             }
+            var outletCode = string.IsNullOrWhiteSpace(request.OutletCode)
+                ? OutletDatabaseService.GetDefaultCode()
+                : request.OutletCode.Trim().ToUpperInvariant();
             var outletDatabasePath = OutletDatabaseService.ResolveDatabasePath(request.OutletCode);
             if (outletDatabasePath is not null) outletScope = Db.UseOutletDatabase(outletDatabasePath);
             var requestId = (request.RequestId ?? "").Trim();
@@ -254,7 +259,7 @@ public sealed class LanHostServer : IDisposable
                                  $"{Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))} detik.";
                 return response;
             }
-            if (!Authorize(request, response))
+            if (!ValidateOutletSecret(request, outletCode, response) || !Authorize(request, response))
             {
                 var delay = _authLimiter.RecordFailure(authKey);
                 if (delay > TimeSpan.Zero)
@@ -530,6 +535,15 @@ public sealed class LanHostServer : IDisposable
         {
             outletScope?.Dispose();
         }
+    }
+
+    private bool ValidateOutletSecret(LanRequest request, string outletCode, LanResponse response)
+    {
+        if (!_outletSecrets.TryGetValue(outletCode, out var expected) || string.IsNullOrWhiteSpace(expected)) return true;
+        var supplied = (request.OutletSecret ?? "").Trim();
+        if (supplied.Length > 0 && ConstantTimeEquals(supplied, expected)) return true;
+        response.Error = $"Rahasia outlet tidak cocok untuk outlet {outletCode}.";
+        return false;
     }
 
     private bool Authorize(LanRequest request, LanResponse response)

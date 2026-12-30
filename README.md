@@ -93,7 +93,7 @@ Proyek ini dikembangkan terbuka dan saat ini masih memiliki keterbatasan berikut
 
 - **Installer belum ditandatangani secara digital (Authenticode).** Sertifikat code signing produksi (OV/EV atau Azure Trusted Signing) belum tersedia, sehingga Windows SmartScreen dapat menampilkan peringatan dan Smart App Control dapat memblokir installer. Manifest pembaruan tetap ditandatangani RSA-PSS dan diverifikasi aplikasi.
 - **Uji perangkat fisik dan lapangan belum dijalankan.** Pengujian otomatis sudah mencakup Windows Sandbox dan data sintetis, tetapi printer termal/A4, scanner barcode, timbangan, laci kas, QRIS nyata, jaringan multi-PC dengan firewall, SmartScreen di PC bersih, dan simulasi listrik mati fisik perlu diuji di perangkat nyata.
-- Batasan desain lain (isolasi secret per outlet, `backup.key` ekspor mentah, layanan GitHub lanjutan, dan repo arsip privat) dijelaskan di [SECURITY.md](SECURITY.md).
+- Batasan desain lain (kunci enkripsi frame LAN tetap memakai kode pasangan bersama meski ada rahasia otorisasi per outlet, `backup.key` ekspor mentah, layanan GitHub lanjutan, dan repo arsip privat) dijelaskan di [SECURITY.md](SECURITY.md).
 
 **Ajakan berkontribusi:** jika Anda memiliki sertifikat/akses code signing, perangkat toko nyata, laboratorium pengujian Windows bersih, atau ingin mengembangkan HeePOS bersama, silakan buka issue melalui [templat kolaborasi](https://github.com/herayafpm/heepos/issues/new/choose) atau hubungi pemelihara [@herayafpm](https://github.com/herayafpm). Kami terbuka untuk diskusi pengembangan bersama, pengujian lapangan bersama, atau dukungan sertifikat penandatanganan.
 

@@ -307,11 +307,14 @@ public sealed partial class LanSyncService
             if (delta > 0) AddGiftCardTransaction(conn, tx, id, delta, "topup", "Saldo awal sinkronisasi", now);
             finalBalance = delta;
         }
-        else if (kind is "topup" or "adjust")
+        else if (kind is "topup" or "adjust" or "refund")
         {
+            if (kind == "refund" && delta <= 0)
+                return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
+                    "gift_card_delta_invalid", $"Nominal refund gift card {code} harus lebih dari nol.");
             if (existing is null)
             {
-                if (delta < 0)
+                if (kind == "refund" || delta < 0)
                     return RecordGiftCardOperationConflict(conn, tx, dto, deviceId,
                         "gift_card_missing", $"Gift card {code} tidak ditemukan di host untuk operasi {kind}.");
                 using (var insert = conn.CreateCommand())
@@ -328,8 +331,7 @@ public sealed partial class LanSyncService
                     insert.ExecuteNonQuery();
                 }
                 var id = Convert.ToInt64(Scalar(conn, tx, "SELECT last_insert_rowid()"));
-                AddGiftCardTransaction(conn, tx, id, delta,
-                    kind == "adjust" ? "adjust" : "topup", "Sinkronisasi delta", now);
+                AddGiftCardTransaction(conn, tx, id, delta, TransactionKind(kind), "Sinkronisasi delta", now);
                 finalBalance = delta;
             }
             else
@@ -353,7 +355,7 @@ public sealed partial class LanSyncService
                     update.ExecuteNonQuery();
                 }
                 AddGiftCardTransaction(conn, tx, existing.Value, delta,
-                    kind == "adjust" ? "adjust" : "topup", "Sinkronisasi delta", now);
+                    TransactionKind(kind), "Sinkronisasi delta", now);
                 finalBalance = newBalance;
             }
         }
@@ -386,6 +388,9 @@ public sealed partial class LanSyncService
             new { Code = code, Balance = finalBalance });
         return true;
     }
+
+    private static string TransactionKind(string kind)
+        => kind is "adjust" or "refund" ? kind : "topup";
 
     private static bool RecordGiftCardOperationConflict(SqliteConnection conn, SqliteTransaction tx,
         LanGiftCardDto dto, string? deviceId, string resolution, string detail)

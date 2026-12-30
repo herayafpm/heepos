@@ -161,6 +161,51 @@ public sealed class LanSecurityUnitTests
     }
 
     [Fact]
+    public void Outlet_secret_helpers_validate_and_roundtrip_editor_format()
+    {
+        var json = LanSyncService.ParseOutletSecretsEditor("pusat=RAHASIA-OUTLET-1; CBG=RAHASIA-OUTLET-2");
+        var map = LanSyncService.ParseOutletSecrets(json);
+        Assert.Equal("RAHASIA-OUTLET-1", map["PUSAT"]);
+        Assert.Equal("RAHASIA-OUTLET-2", map["CBG"]);
+        Assert.Equal("CBG=RAHASIA-OUTLET-2; PUSAT=RAHASIA-OUTLET-1", LanSyncService.FormatOutletSecretsEditor(json));
+        Assert.Equal(json, LanSyncService.ParseOutletSecretsEditor(LanSyncService.FormatOutletSecretsEditor(json)));
+        Assert.Equal("", LanSyncService.ParseOutletSecretsEditor("  "));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ParseOutletSecretsEditor("PUSAT"));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ParseOutletSecretsEditor("PUSAT=pendek"));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ParseOutletSecretsEditor("PUSAT=RAHASIA-OUTLET-1; PUSAT=RAHASIA-OUTLET-2"));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.ParseOutletSecrets("{bukan json"));
+        Assert.Equal("", LanSyncService.NormalizeTerminalOutletSecret(" "));
+        Assert.Equal("RAHASIA-123", LanSyncService.NormalizeTerminalOutletSecret(" RAHASIA-123 "));
+        Assert.Throws<InvalidOperationException>(() => LanSyncService.NormalizeTerminalOutletSecret("pendek"));
+    }
+
+    [Fact]
+    public void Strict_default_migrates_legacy_host_pair_code_to_generated_code()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldCode = settings.SyncPairCode;
+        var oldStrictRaw = settings.Get("sync.require_strong_pair_code");
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.pair_code", "LAMA12"), ("sync.require_strong_pair_code", "")], "uji migrasi kode host");
+            Assert.True(settings.SyncRequireStrongPairCode);
+            var migrated = LanSyncService.EnsurePairCode(settings);
+            Assert.NotEqual("LAMA12", migrated);
+            Assert.Equal(LanSyncService.GeneratedPairCodeLength, migrated.Length);
+            Assert.Equal(migrated, settings.SyncPairCode);
+
+            settings.SetMany([("sync.pair_code", "LAMA12"), ("sync.require_strong_pair_code", false)], "uji nonaktif ketat");
+            Assert.Equal("LAMA12", LanSyncService.EnsurePairCode(settings));
+        }
+        finally
+        {
+            settings.SetMany([("sync.mode", oldMode), ("sync.pair_code", oldCode),
+                ("sync.require_strong_pair_code", oldStrictRaw)], "selesai uji migrasi kode host");
+        }
+    }
+
+    [Fact]
     public void Strict_pair_code_policy_rejects_legacy_codes_only_when_enabled()
     {
         LanSyncService.ValidatePairCode("LAMA12", rejectLegacy: false);
