@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.18.0] - 30 Desember 2026
 
 - **Hardening backup key dengan DPAPI:** salinan lokal `backup.key` di folder data kini dibungkus Windows DPAPI (`CurrentUser`) dengan entropi aplikasi dan ACL ketat; file mentah 32 byte dari versi lama tetap diterima lalu otomatis dimigrasikan saat aplikasi dibuka. **Ekspor Kunci Backup** tetap menulis kunci mentah portabel untuk restore di komputer lain dan cadangan, dengan verifikasi salinan serta sidik jari kunci mentah yang kompatibel dengan ekspor lama. Restore, fixture QA, dan tes backup/restore diperbarui; `backup.key` lokal yang disalin ke akun/komputer lain ditolak dengan pesan jelas.
 - **Pembersihan berkas sementara sensitif saat startup:** `TemporaryFileCleanup` menghapus sisa `heepos-validate-*.db` (+ WAL/SHM), `heepos-plaintext-*.db`, direktori `heepos-catalog-*`, staging restore/enkripsi `restore-*.tmp`, `backup.key.tmp-*`, `*.enc-*`, serta folder unduhan update yang lebih dari sehari, tanpa menyentuh database aktif atau file lain.
