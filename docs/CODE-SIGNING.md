@@ -210,6 +210,13 @@ Setelah rilis transisi terpasang luas, langkah 4 memakai `HEEPOS_UPDATE_KEY` =
 kunci baru tanpa `HEEPOS_UPDATE_KEY_NEXT`, lalu hapus blok public key lama dari
 `update-public.pem`.
 
+Status persiapan rotasi (30 Desember 2026): public key baru dengan fingerprint
+SHA-256 `bddfc82ac1ad7a234bf70dcb7b284baf6c7ebeb90fa04e765a06ed67251db577`
+sudah ditambahkan ke `src/HeePOS/Resources/update-public.pem`; blok kunci lama
+tetap dipertahankan. Kunci privat baru disimpan di luar repositori dan belum
+dipakai sebagai penanda tangan utama. Rilis berikutnya harus menjadi rilis
+transisi dual-sign dengan `HEEPOS_UPDATE_KEY_NEXT` menunjuk kunci privat baru.
+
 `VerifyRelease.ps1` tetap menghitung satu pemeriksaan tanda tangan manifest
 (tidak mengubah jumlah pemeriksaan paket) dan menerima `.sig` atau `.sig2` yang
 cocok dengan kunci tertanam.
