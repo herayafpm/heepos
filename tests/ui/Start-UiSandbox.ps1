@@ -74,3 +74,5 @@ if (Test-Path -LiteralPath $src) {
     Write-Warning "Hasil tidak ditemukan di $src"
 }
 if ($log -notmatch 'done exit=') { Write-Warning 'Sandbox belum selesai dalam batas waktu'; exit 2 }
+if ($log -notmatch 'done exit=0(\D|$)') { exit 1 }
+exit 0

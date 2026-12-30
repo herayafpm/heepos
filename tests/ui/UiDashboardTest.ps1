@@ -424,28 +424,36 @@ try {
     Check 'isi port LAN' (Set-Field -Root $mainRoot -Label 'Port host LAN' -Value $LanPort) ''
     Check 'isi kode pasangan' (Set-Field -Root $mainRoot -Label 'Kode pasangan' -Value $PairCode) ''
     Check 'isi port dasbor' (Set-Field -Root $mainRoot -Label 'Port dasbor web pemilik' -Value $DashPort) ''
-    Check 'centang aktifkan dasbor web' (Set-Check -Root $mainRoot -Name 'Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)' -Want $true) ''
+    Check 'centang aktifkan dasbor web' (Set-Check -Root $mainRoot -Name 'Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)' -Want $true) ''
     $saveCount = Count-UiaRegex -Root $mainRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan'
     Invoke-Button -Root $mainRoot -Name 'Simpan & Terapkan' -TimeoutMs 5000
     Check 'host menyimpan konfigurasi dasbor' (Wait-UiaCountAbove -Root $mainRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan' -Before $saveCount -TimeoutMs 10000) ''
     [void](Dismiss-FirewallPrompt -TimeoutMs 4000)
-    $httpInfo = Find-UiaRegex -Root $mainRoot -Pattern "Dasbor web AKTIF: http://[^ ]+:$DashPort/\?code=$PairCode" -TimeoutMs 8000
+    $httpInfo = Find-UiaRegex -Root $mainRoot -Pattern "Dasbor web AKTIF: http://[^ ]+:$DashPort/\?code=[A-Za-z0-9]+" -TimeoutMs 8000
     Check 'dasbor web HTTP aktif tampil di host' ($null -ne $httpInfo) $(if ($httpInfo) { $httpInfo.Current.Name } else { '' })
+    $dashCode = ''
+    if ($null -ne $httpInfo) {
+        $mCode = [regex]::Match([string]$httpInfo.Current.Name, '\?code=([A-Za-z0-9]+)')
+        if ($mCode.Success) { $dashCode = $mCode.Groups[1].Value }
+    }
+    Check 'token dasbor terpisah dari kode pasangan' ($dashCode.Length -ge 16 -and $dashCode -ne $PairCode) "tokenLen=$($dashCode.Length) beda=$($dashCode -ne $PairCode)"
     Shot 'dashboard-http-aktif'
 
-    $html = Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$PairCode"
+    $html = Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$dashCode"
     Log ("html status=$($html.Status) len=$($html.Body.Length) head=" + $html.Body.Substring(0, [Math]::Min(500, $html.Body.Length)))
     Check 'GET / dengan kode benar mengembalikan 200' ($html.Status -eq 200) "status=$($html.Status)"
     Check 'HTML dasbor memuat nama toko' ($html.Body -match '<title>HeePOS - Toko</title>' -and $html.Body -match 'Dasbor pemilik LAN') ''
     Check 'HTML dasbor memuat ringkasan penjualan dan stok menipis' ($html.Body -match 'Penjualan hari ini' -and $html.Body -match 'Produk Dashboard QA' -and $html.Body -match 'Stok menipis: <b>1</b>') ''
-    $api = Invoke-LocalHttp "http://127.0.0.1:$DashPort/api/summary?code=$PairCode"
+    $api = Invoke-LocalHttp "http://127.0.0.1:$DashPort/api/summary?code=$dashCode"
     $apiJson = $api.Body | ConvertFrom-Json
     Check 'GET /api/summary mengembalikan JSON ringkasan benar' ($api.Status -eq 200 -and $apiJson.store -eq 'Toko' -and [int]$apiJson.low_stock -eq 1 -and [int]$apiJson.today.transactions -eq 0) $api.Body
     $missing = Invoke-LocalHttp "http://127.0.0.1:$DashPort/"
     Check 'tanpa kode ditolak 401' ($missing.Status -eq 401 -and $missing.Body -match 'Akses ditolak') "status=$($missing.Status)"
     $wrong = Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=SALAHKODE123"
     Check 'kode salah ditolak 401' ($wrong.Status -eq 401) "status=$($wrong.Status)"
-    $reset = Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$PairCode"
+    $pairOnDashboard = Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$PairCode"
+    Check 'kode pasangan sinkronisasi tidak membuka dasbor' ($pairOnDashboard.Status -eq 401) "status=$($pairOnDashboard.Status)"
+    $reset = Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$dashCode"
     Check 'kode benar setelah satu kegagalan tetap 200' ($reset.Status -eq 200) "status=$($reset.Status)"
     $lastWrong = $null
     for ($i = 1; $i -le 6; $i++) {
@@ -459,10 +467,10 @@ try {
     Invoke-Button -Root $mainRoot -Name 'Simpan & Terapkan' -TimeoutMs 5000
     Check 'host menyimpan konfigurasi HTTPS dasbor' (Wait-UiaCountAbove -Root $mainRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan' -Before $saveCount2 -TimeoutMs 10000) ''
     [void](Dismiss-FirewallPrompt -TimeoutMs 4000)
-    $httpsInfo = Find-UiaRegex -Root $mainRoot -Pattern "Dasbor web AKTIF: https://[^ ]+:$DashPort/\?code=$PairCode" -TimeoutMs 8000
+    $httpsInfo = Find-UiaRegex -Root $mainRoot -Pattern "Dasbor web AKTIF: https://[^ ]+:$DashPort/\?code=$dashCode" -TimeoutMs 8000
     Check 'dasbor web HTTPS aktif tampil di host' ($null -ne $httpsInfo) $(if ($httpsInfo) { $httpsInfo.Current.Name } else { '' })
     Shot 'dashboard-https-aktif'
-    $https = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$PairCode" -InsecureTls
+    $https = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$dashCode" -InsecureTls
     Check 'GET HTTPS kode benar mengembalikan 200 dan data toko' ($https.Status -eq 200 -and $https.Body -match '<title>HeePOS - Toko</title>' -and $https.Body -match 'Produk Dashboard QA') "status=$($https.Status)"
     $httpsWrong = Invoke-LocalHttp "https://127.0.0.1:$DashPort/api/summary?code=SALAHKODE" -InsecureTls
     Check 'GET HTTPS kode salah ditolak 401' ($httpsWrong.Status -eq 401) "status=$($httpsWrong.Status)"
@@ -499,18 +507,18 @@ try {
     Invoke-Button -Root $outletRoot -Name 'Tutup' -TimeoutMs 5000
     Start-Sleep -Milliseconds 400
 
-    $outletHtml = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$PairCode&outlet=CBG" -InsecureTls
+    $outletHtml = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$dashCode&outlet=CBG" -InsecureTls
     Check 'dasbor HTTPS outlet CBG mengembalikan data outlet' ($outletHtml.Status -eq 200 -and
         $outletHtml.Body -match 'Cabang Dashboard QA' -and $outletHtml.Body -match 'Penjualan hari ini') "status=$($outletHtml.Status)"
-    $outletApi = Invoke-LocalHttp "https://127.0.0.1:$DashPort/api/summary?code=$PairCode&outlet=CBG" -InsecureTls
+    $outletApi = Invoke-LocalHttp "https://127.0.0.1:$DashPort/api/summary?code=$dashCode&outlet=CBG" -InsecureTls
     $outletJson = $outletApi.Body | ConvertFrom-Json
     Check 'API dasbor outlet CBG memakai database outlet' ($outletApi.Status -eq 200 -and $outletJson.store -eq 'Cabang Dashboard QA') $outletApi.Body
-    $unknownOutlet = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$PairCode&outlet=TIDAKADA" -InsecureTls
+    $unknownOutlet = Invoke-LocalHttp "https://127.0.0.1:$DashPort/?code=$dashCode&outlet=TIDAKADA" -InsecureTls
     Check 'outlet tidak dikenal mengembalikan 404' ($unknownOutlet.Status -eq 404 -and $unknownOutlet.Body -match 'Outlet tidak ditemukan') "status=$($unknownOutlet.Status)"
     Shot 'dashboard-outlet-cbg'
 
     Check 'kembali ke Sinkronisasi untuk menonaktifkan dasbor' (Select-Nav -MainRoot $mainRoot -Title 'Sinkronisasi') ''
-    Check 'hapus centang aktifkan dasbor web' (Set-Check -Root $mainRoot -Name 'Aktifkan dasbor web pemilik di host (read-only, dilindungi kode pasangan)' -Want $false) ''
+    Check 'hapus centang aktifkan dasbor web' (Set-Check -Root $mainRoot -Name 'Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)' -Want $false) ''
     $saveCount3 = Count-UiaRegex -Root $mainRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan'
     Invoke-Button -Root $mainRoot -Name 'Simpan & Terapkan' -TimeoutMs 5000
     Check 'host menyimpan penonaktifan dasbor' (Wait-UiaCountAbove -Root $mainRoot -Pattern 'Pengaturan sinkronisasi disimpan dan diterapkan' -Before $saveCount3 -TimeoutMs 10000) ''
@@ -518,7 +526,7 @@ try {
     $stillActive = Find-UiaRegex -Root $mainRoot -Pattern 'Dasbor web AKTIF' -TimeoutMs 1200
     Check 'status Dasbor web AKTIF hilang setelah dinonaktifkan' ($null -eq $stillActive) ''
     $downFailed = $false
-    try { [void](Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$PairCode") } catch { $downFailed = $true }
+    try { [void](Invoke-LocalHttp "http://127.0.0.1:$DashPort/?code=$dashCode") } catch { $downFailed = $true }
     Check 'dasbor tidak lagi melayani permintaan setelah dinonaktifkan' $downFailed ''
     Shot 'dashboard-nonaktif'
     Log 'SEMUA TAHAP SELESAI'

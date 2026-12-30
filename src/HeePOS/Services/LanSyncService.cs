@@ -36,16 +36,32 @@ public sealed partial class LanSyncService
     public const int MinPairCodeLength = 8;
     public const int LegacyMinPairCodeLength = 4;
     public const int GeneratedPairCodeLength = 12;
+    public const int GeneratedDashboardTokenLength = 20;
     private const string PairCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /// <summary>Membuat kode pasangan acak 12 karakter (sekitar 60 bit) tanpa karakter ambigu.</summary>
-    public static string GeneratePairCode()
+    public static string GeneratePairCode() => GenerateCode(GeneratedPairCodeLength);
+
+    /// <summary>Token dasbor acak terpisah dari kode pasangan sinkronisasi tulis.</summary>
+    public static string GenerateDashboardToken() => GenerateCode(GeneratedDashboardTokenLength);
+
+    private static string GenerateCode(int length)
     {
-        var chars = new char[GeneratedPairCodeLength];
-        Span<byte> bytes = stackalloc byte[GeneratedPairCodeLength];
+        var chars = new char[length];
+        Span<byte> bytes = stackalloc byte[length];
         System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
         for (var i = 0; i < chars.Length; i++) chars[i] = PairCodeAlphabet[bytes[i] % PairCodeAlphabet.Length];
         return new string(chars);
+    }
+
+    public static string EnsureDashboardToken(SettingsRepository settings)
+    {
+        var existing = settings.DashboardToken.Trim();
+        if (existing.Length >= 16 && !string.Equals(existing, settings.SyncPairCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            return existing;
+        var token = GenerateDashboardToken();
+        settings.DashboardToken = token;
+        return token;
     }
 
     /// <summary>Kode lama 4-7 karakter tetap diterima agar terminal yang sudah dipasang tidak putus.</summary>
@@ -338,9 +354,9 @@ public sealed partial class LanSyncService
             client.ConnectAsync(host, port, cts.Token).AsTask().GetAwaiter().GetResult();
             using var raw = client.GetStream();
             Stream stream = raw;
+            string? observed = null;
             if (useTls)
             {
-                string? observed = null;
                 ssl = new SslStream(raw, false, (_, cert, _, _) =>
                 {
                     if (cert is null) return false;
@@ -354,8 +370,6 @@ public sealed partial class LanSyncService
                     TargetHost = "HeePOS LAN",
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
                 }, cts.Token).GetAwaiter().GetResult();
-                if (string.IsNullOrWhiteSpace(pinnedFingerprint) && observed is not null)
-                    learnFingerprint?.Invoke(observed);
                 stream = ssl;
             }
             var key = LanCrypto.DeriveKey(pairCode);
@@ -368,6 +382,10 @@ public sealed partial class LanSyncService
                            ?? throw new InvalidOperationException("Balasan host kosong.");
             if (!string.Equals(response.RequestId, request.RequestId, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Balasan host tidak cocok dengan permintaan (kemungkinan replay). Perbarui host dan terminal ke versi yang sama.");
+            // Pin hanya dipelajari setelah host membuktikan dirinya dengan balasan
+            // berautentikasi AES-GCM dan RequestId yang cocok.
+            if (useTls && response.Ok && string.IsNullOrWhiteSpace(pinnedFingerprint) && observed is not null)
+                learnFingerprint?.Invoke(observed);
             return response;
         }
         catch (OperationCanceledException) { throw new InvalidOperationException("Host LAN tidak merespons (timeout). Periksa alamat, port, firewall, dan host aktif."); }

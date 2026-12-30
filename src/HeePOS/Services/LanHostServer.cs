@@ -19,6 +19,8 @@ namespace HeePOS.Services;
 /// </summary>
 public sealed class LanHostServer : IDisposable
 {
+    private const int MaxConcurrentConnections = 32;
+    private readonly SemaphoreSlim _connections = new(MaxConcurrentConnections, MaxConcurrentConnections);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -102,7 +104,12 @@ public sealed class LanHostServer : IDisposable
             try
             {
                 var client = await listener.AcceptTcpClientAsync(cancellation);
-                _ = Task.Run(() => HandleClientAsync(client, cancellation));
+                if (!_connections.Wait(0)) { client.Dispose(); continue; }
+                _ = Task.Run(async () =>
+                {
+                    try { await HandleClientAsync(client, cancellation); }
+                    finally { _connections.Release(); }
+                });
             }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
@@ -137,8 +144,13 @@ public sealed class LanHostServer : IDisposable
                 if (_useTls && _certificate is not null)
                 {
                     ssl = new SslStream(stream, false);
-                    await ssl.AuthenticateAsServerAsync(_certificate, false,
-                        SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                    await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = _certificate,
+                        ClientCertificateRequired = false,
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                        CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                    }, timeout.Token);
                     stream = ssl;
                 }
                 try
@@ -215,20 +227,22 @@ public sealed class LanHostServer : IDisposable
                 response.Error = "Identitas perangkat terminal kosong.";
                 return response;
             }
-            if (!string.IsNullOrWhiteSpace(request.IssuedAtUtc))
+            if (string.IsNullOrWhiteSpace(request.IssuedAtUtc))
             {
-                if (!DateTimeOffset.TryParse(request.IssuedAtUtc, CultureInfo.InvariantCulture,
-                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issuedAt))
-                {
-                    response.Error = "Waktu permintaan LAN tidak valid.";
-                    return response;
-                }
-                var age = DateTimeOffset.UtcNow - issuedAt;
-                if (age > TimeSpan.FromMinutes(5) || age < TimeSpan.FromMinutes(-1))
-                {
-                    response.Error = "Permintaan LAN kedaluwarsa. Periksa jam komputer lalu coba lagi.";
-                    return response;
-                }
+                response.Error = "Waktu permintaan LAN wajib diisi. Perbarui aplikasi terminal lalu coba lagi.";
+                return response;
+            }
+            if (!DateTimeOffset.TryParse(request.IssuedAtUtc, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issuedAt))
+            {
+                response.Error = "Waktu permintaan LAN tidak valid.";
+                return response;
+            }
+            var age = DateTimeOffset.UtcNow - issuedAt;
+            if (age > TimeSpan.FromMinutes(5) || age < TimeSpan.FromMinutes(-1))
+            {
+                response.Error = "Permintaan LAN kedaluwarsa. Periksa jam komputer lalu coba lagi.";
+                return response;
             }
             var outletDatabasePath = OutletDatabaseService.ResolveDatabasePath(request.OutletCode);
             if (outletDatabasePath is not null) outletScope = Db.UseOutletDatabase(outletDatabasePath);
@@ -434,22 +448,6 @@ public sealed class LanHostServer : IDisposable
                     errors.Add($"Transfer stok {transfer.Number}: {ex.Message}");
                 }
             }
-            foreach (var sale in request.Sales)
-            {
-                try
-                {
-                    using var conn = Db.Open();
-                    using var tx = conn.BeginTransaction();
-                    var inserted = LanSyncService.ApplyRemoteSale(conn, tx, sale);
-                    tx.Commit();
-                    acceptedSales.Add(sale.SyncUuid);
-                }
-                catch (Exception ex)
-                {
-                    AppLog.Warning("lan", $"Penjualan {sale.Number} gagal diterapkan: {ex.Message}");
-                    errors.Add($"Penjualan {sale.Number}: {ex.Message}");
-                }
-            }
             foreach (var gift in request.GiftCards)
             {
                 try
@@ -465,6 +463,22 @@ public sealed class LanHostServer : IDisposable
                 {
                     AppLog.Warning("lan", $"Gift card {gift.Code} gagal diterapkan: {ex.Message}");
                     errors.Add($"Gift card {gift.Code}: {ex.Message}");
+                }
+            }
+            foreach (var sale in request.Sales)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var inserted = LanSyncService.ApplyRemoteSale(conn, tx, sale);
+                    tx.Commit();
+                    acceptedSales.Add(sale.SyncUuid);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Penjualan {sale.Number} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Penjualan {sale.Number}: {ex.Message}");
                 }
             }
             response.AcceptedSaleUuids = acceptedSales;

@@ -154,9 +154,11 @@ public sealed partial class LanSyncService
                 unit.AddParam("$p", product.Id); unit.AddParam("$n", item.UnitName.Trim());
                 if (unit.ExecuteScalar() is long uid) unitId = uid;
             }
-            var received = Math.Clamp(item.ReceivedQty, 0, item.Qty);
+            if (item.Qty < 0 || item.ReceivedQty < 0 || item.UnitCost < 0)
+                throw new InvalidOperationException($"Jumlah atau harga PO {dto.Number} tidak valid.");
             var key = item.Barcode.Trim() + "|" + (string.IsNullOrWhiteSpace(item.UnitName) ? product.Unit : item.UnitName.Trim());
             var previous = existingReceived.TryGetValue(key, out var old) ? old : 0L;
+            var received = Math.Max(previous, Math.Clamp(item.ReceivedQty, 0, item.Qty));
             var delta = received - previous;
             if (delta > 0 && !product.IsStockless)
             {

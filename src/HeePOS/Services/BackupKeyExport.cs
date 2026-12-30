@@ -61,9 +61,39 @@ public static class BackupKeyExport
             throw new InvalidOperationException("Pilih lokasi lain agar kunci asli tidak tertimpa.");
 
         var key = File.ReadAllBytes(source);
-        File.WriteAllBytes(destination, key);
-        if (!File.ReadAllBytes(destination).AsSpan().SequenceEqual(key))
-            throw new IOException("Salinan kunci tidak cocok dengan aslinya. Coba lokasi lain.");
+        if (key.Length != 32)
+            throw new InvalidOperationException("Kunci backup tidak valid. Pulihkan file backup.key dari cadangan.");
+        var directory = Path.GetDirectoryName(destination);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            throw new InvalidOperationException("Folder tujuan ekspor kunci tidak ditemukan.");
+        var temp = destination + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(key);
+                stream.Flush(flushToDisk: true);
+            }
+            if (!File.ReadAllBytes(temp).AsSpan().SequenceEqual(key))
+                throw new IOException("Salinan kunci sementara tidak cocok dengan aslinya.");
+            if (File.Exists(destination))
+            {
+                try { File.Move(temp, destination, overwrite: true); }
+                catch (IOException)
+                {
+                    File.Replace(temp, destination, null);
+                }
+            }
+            else File.Move(temp, destination);
+            temp = "";
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(temp))
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }
+            }
+        }
 
         settings.SetMany([(FingerprintSetting, Fingerprint(source)),
             (DateSetting, DateTime.Now.ToString("dd/MM/yyyy HH:mm"))],

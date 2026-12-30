@@ -5,7 +5,7 @@ rollback yang aman. **Migrasi skema bersifat satu arah**: binary versi lama
 menolak database yang skemanya lebih baru. Rollback karena itu selalu memakai
 cadangan pra-upgrade, bukan membuka database baru dengan aplikasi lama.
 
-Status: versi 1.11.1 memakai skema **22**. Jalankan prosedur ini pada salinan/VM
+Status: versi 1.16.0 memakai skema **22**. Jalankan prosedur ini pada salinan/VM
 terlebih dahulu bila memungkinkan.
 
 ## 1. Lokasi penting

@@ -300,6 +300,7 @@ public sealed class SyncAndReportTests
     {
         var settings = new SettingsRepository();
         var oldCode = settings.SyncPairCode;
+        var oldDashboardToken = settings.DashboardToken;
         var oldStore = settings.StoreName;
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
@@ -311,6 +312,9 @@ public sealed class SyncAndReportTests
         {
             settings.SetMany([("sync.pair_code", code), ("store.name", "Toko Dasbor Uji")], "uji dasbor");
             server.Start(settings, port);
+            var token = LanSyncService.EnsureDashboardToken(settings);
+            Assert.NotEqual(code, token);
+            Assert.True(token.Length >= 16);
             string Get(string target)
             {
                 using var client = new TcpClient();
@@ -321,20 +325,29 @@ public sealed class SyncAndReportTests
                 using var reader = new StreamReader(stream, Encoding.UTF8);
                 return reader.ReadToEnd();
             }
-            var html = Get("/?code=" + code);
+            var html = Get("/?code=" + token);
             Assert.Contains("200 OK", html);
             Assert.Contains("Toko Dasbor Uji", html);
             Assert.Contains("Penjualan hari ini", html);
+            Assert.Contains("X-Frame-Options: DENY", html);
+            Assert.Contains("Content-Security-Policy:", html);
+            var pairDenied = Get("/?code=" + code);
+            Assert.Contains("401 Unauthorized", pairDenied);
             var denied = Get("/?code=SALAH");
             Assert.Contains("401 Unauthorized", denied);
-            var json = Get("/api/summary?code=" + code);
+            var json = Get("/api/summary?code=" + token);
             Assert.Contains("200 OK", json);
             Assert.Contains("\"store\":\"Toko Dasbor Uji\"", json);
+            string throttled = "";
+            for (var i = 0; i < 6; i++) throttled = Get("/?code=SALAH" + i);
+            Assert.Contains("429 Too Many Requests", throttled);
+            Assert.Contains("Retry-After:", throttled);
+            Assert.Contains("Content-Security-Policy:", throttled);
         }
         finally
         {
             server.Stop();
-            settings.SetMany([("sync.pair_code", oldCode), ("store.name", oldStore)], "selesai uji dasbor");
+            settings.SetMany([("sync.pair_code", oldCode), ("dashboard.token", oldDashboardToken), ("store.name", oldStore)], "selesai uji dasbor");
         }
     }
 

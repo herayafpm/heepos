@@ -160,6 +160,17 @@ begin
   RaiseException(Message);
 end;
 
+function GetDataDirectory: String;
+var
+  CustomDir: String;
+begin
+  CustomDir := Trim(GetEnv('HEEPOS_DATA'));
+  if CustomDir <> '' then
+    Result := CustomDir
+  else
+    Result := ExpandConstant('{localappdata}\HeePOS');
+end;
+
 function RunRestoreEngine(const Operation, SourceFile, KeyFile: String): Boolean;
 var
   ExitCode: Integer;
@@ -175,7 +186,7 @@ begin
   ReportFile := ExpandConstant('{tmp}\restore-result.txt');
   DeleteFile(ReportFile);
   Parameters := Operation + ' "' + SourceFile + '" "' +
-    ExpandConstant('{localappdata}\HeePOS') + '" "' + ReportFile + '"';
+    GetDataDirectory + '" "' + ReportFile + '"';
   if KeyFile <> '' then
     Parameters := Parameters + ' "' + KeyFile + '"';
   ExitCode := -1;
@@ -263,7 +274,9 @@ begin
       Exit;
     end;
     // Di sini, bukan di ssInstall: pesan yang dikembalikan membatalkan pemasangan.
-    Result := MoveDataAside(ExpandConstant('{localappdata}\HeePOS'));
+    Result := MoveDataAside(GetDataDirectory);
+    if (Result = '') and (Lowercase(GetDataDirectory) <> Lowercase(ExpandConstant('{localappdata}\HeePOS'))) then
+      Result := MoveDataAside(ExpandConstant('{localappdata}\HeePOS'));
     if Result = '' then
       Result := MoveDataAside(ExpandConstant('{localappdata}\MinimarketPos'));
     Exit;
@@ -436,7 +449,7 @@ begin
   RestorePage := CreateInputFilePage(wpSelectDir,
     CustomMessage('RestorePageTitle'),
     CustomMessage('RestorePageSubtitle'),
-    FmtMessage(CustomMessage('RestorePageBody'), [ExpandConstant('{localappdata}\HeePOS')]));
+    FmtMessage(CustomMessage('RestorePageBody'), [GetDataDirectory]));
 
   RestorePage.Add(CustomMessage('RestoreFileLabel'), CustomMessage('RestoreFileFilter'), '.db');
 

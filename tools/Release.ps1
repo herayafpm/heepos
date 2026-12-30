@@ -148,15 +148,15 @@ if ($DryRun) {
     @(
         "Buat branch $releaseBranch dari main",
         "BumpRelease ke $Version ($ReleaseDate)",
-        'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest, UpdateKeyRotationSelfTest',
+        'Jalankan CheckPowerShellScripts, CheckVersionConsistency, CheckSecrets + self-test, CoverageCheckSelfTest, VersioningSelfTest, UpdateKeyRotationSelfTest, SbomSelfTest',
         'Restore locked, build Release -warnaserror, xUnit + coverage, smoke test, PowerLossTest, matriks restore',
         'Commit kode rilis + build installer (manifest bertanda tangan)',
-        'QA Windows Sandbox (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA',
+        'QA Windows Sandbox (installer/upgrade, update aplikasi mode folder, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan) + arsip ringkasan QA',
         'Commit metadata SHA256SUMS',
         "Push branch, buat PR, tunggu checks, merge PR, pull main",
         "Buat & push tag v$Version",
-        'Buat GitHub Release dan unggah installer, update.json, update.json.sig, SHA256SUMS.txt, qa-summary-*.json/.md',
-        'Unduh ulang aset rilis dan verifikasi checksum + VerifyRelease.ps1'
+        'Buat GitHub Release dan unggah installer, update.json, update.json.sig, SHA256SUMS.txt, SBOM, qa-summary-*.json/.md',
+        'Unduh ulang aset rilis dan verifikasi checksum + VerifyRelease.ps1 + SBOM'
     ) | ForEach-Object { Write-Host "  - $_" }
     Write-Host 'DryRun selesai: preflight lulus.'
     exit 0
@@ -169,6 +169,8 @@ $coverageDir = Join-Path $tempRoot 'coverage'
 $sandboxResults = Join-Path $tempRoot 'sandbox'
 $qaSummaryJsonPath = $null
 $qaSummaryMdPath = $null
+$qaExpectedQaBlocks = 7
+$sbomPath = $null
 try {
     Step 'Buat branch rilis dan bump versi'
     Git 'buat branch' @('switch', '-c', $releaseBranch)
@@ -183,6 +185,7 @@ try {
     Run-Pwsh 'CoverageCheckSelfTest' (Join-Path $root 'tests\CoverageCheckSelfTest.ps1')
     Run-Pwsh 'VersioningSelfTest' (Join-Path $root 'tests\VersioningSelfTest.ps1')
     Run-Pwsh 'UpdateKeyRotationSelfTest' (Join-Path $root 'tests\UpdateKeyRotationSelfTest.ps1')
+    Run-Pwsh 'SbomSelfTest' (Join-Path $root 'tests\SbomSelfTest.ps1')
 
     Step 'Build dan pengujian lokal'
     Run-External 'Restore locked' 'dotnet' @('restore', (Join-Path $root 'HeePOS.slnx'), '--locked-mode', '--nologo')
@@ -218,9 +221,13 @@ try {
             [string]$verification.authenticodeApp -ne 'Valid' -or [string]$verification.authenticodeHelper -ne 'Valid')) {
         Fail 'Authenticode paket tidak Valid padahal mode -RequireSigned dipakai.'
     }
+    $sbomPath = Join-Path $tempRoot "sbom-$Version.cdx.json"
+    Run-Pwsh 'Generate SBOM' (Join-Path $root 'tools\New-ReleaseSbom.ps1') @(
+        '-OutputPath', $sbomPath, '-Commit', $codeCommit)
+    if (-not (Test-Path -LiteralPath $sbomPath -PathType Leaf)) { Fail "SBOM rilis tidak ditemukan: $sbomPath" }
 
     if (-not $SkipSandboxQa) {
-        Step 'QA Windows Sandbox (installer/upgrade, restore wizard, backup/restore + kunci, LAN, PIN/idle, dasbor, ekspor laporan)'
+        Step 'QA Windows Sandbox (installer/upgrade, update aplikasi mode folder, restore wizard, backup/restore + kunci, LAN, PIN/idle, dasbor, ekspor laporan)'
         $previous = $null
         $candidates = @(Get-ChildItem -LiteralPath (Join-Path $root 'installer\output') -Filter 'HeePOS-Setup-*.exe' -File |
             Where-Object { $_.Name -ne "HeePOS-Setup-$Version.exe" })
@@ -238,6 +245,18 @@ try {
         if ($previous) { $installerArgs += @('-PreviousInstaller', $previous) }
         Reset-SandboxHost
         Run-Pwsh 'QA installer sandbox' (Join-Path $root 'tests\ui\Start-InstallerSandbox.ps1') $installerArgs
+        if ($previous) {
+            Reset-SandboxHost
+            Run-Pwsh 'QA update aplikasi mode folder' (Join-Path $root 'tests\ui\Start-AppUpdateSandbox.ps1') @(
+                '-OldInstaller', $previous,
+                '-NewVersion', $Version,
+                '-SourceMode', 'Folder',
+                '-LocalPackageDirectory', (Join-Path $root 'installer\output'),
+                '-OutputDirectory', (Join-Path $sandboxResults 'appupdate-folder'),
+                '-TimeoutSeconds', '560'
+            )
+            $qaExpectedQaBlocks++
+        }
         Reset-SandboxHost
         Run-Pwsh 'QA UI wizard restore installer' (Join-Path $root 'tests\ui\Start-InstallerRestoreSandbox.ps1') @(
             '-Installer', $installerPath,
@@ -288,6 +307,9 @@ try {
             Read-QaSummary 'dashboard' (Join-Path $sandboxResults 'dashboard') 'ui-checks.json'
             Read-QaSummary 'report-export' (Join-Path $sandboxResults 'report-export') 'ui-checks.json'
         )
+        if ($previous) {
+            $qaSummaries += Read-QaSummary 'app-update-folder' (Join-Path $sandboxResults 'appupdate-folder') 'ui-checks.json'
+        }
         foreach ($summary in $qaSummaries) {
             if ($summary.Contains('result') -and $summary.result -eq 'missing') {
                 Fail "Hasil QA $($summary.name) tidak ditemukan: $($summary.resultFile)"
@@ -385,6 +407,7 @@ try {
         "- Versi aplikasi/helper/installer: $Version.0. ``ProductVersion``: ``$($verification.appProductVersion)``.",
         "- ``tools/VerifyRelease.ps1``: **$(@($verification.checks).Count) pemeriksaan lulus**; manifest bertanda tangan; Authenticode: ``$($verification.authenticode)``.",
         "- Manifest ``update.json`` dan ``update.json.sig`` disertakan.",
+        "- SBOM CycloneDX 1.5: ``sbom-$Version.cdx.json``.",
         ''
     )
     $sig2Path = Join-Path $root 'installer\output\update.json.sig2'
@@ -393,7 +416,7 @@ try {
         $notesLines += ''
     }
     if (-not $SkipSandboxQa) {
-        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan).'
+        $notesLines += '- QA Windows Sandbox dijalankan sebelum rilis (installer/upgrade, update aplikasi mode folder, wizard restore, backup/restore + kunci, LAN host/terminal, PIN/idle, dasbor web, ekspor laporan).'
         $notesLines += "- Ringkasan bukti QA dilampirkan sebagai ``qa-summary-$Version.json`` dan ``qa-summary-$Version.md``."
         $notesLines += ''
     }
@@ -404,6 +427,7 @@ try {
         (Join-Path $root 'installer\output\update.json'),
         (Join-Path $root 'installer\output\update.json.sig')
     )
+    if ($sbomPath -and (Test-Path -LiteralPath $sbomPath -PathType Leaf)) { $releaseAssets += $sbomPath }
     if (Test-Path -LiteralPath $sig2Path -PathType Leaf) { $releaseAssets += $sig2Path }
     if ($qaSummaryJsonPath -and (Test-Path -LiteralPath $qaSummaryJsonPath -PathType Leaf)) {
         $releaseAssets += $qaSummaryJsonPath
@@ -442,11 +466,24 @@ try {
             Fail "Aset ringkasan QA tidak ditemukan di rilis: $downloadedSummary"
         }
         $parsedSummary = [IO.File]::ReadAllText($downloadedSummary) | ConvertFrom-Json
-        if ($parsedSummary.version -ne $Version -or @($parsedSummary.results).Count -lt 7) {
-            Fail 'Ringkasan QA yang diunduh tidak memuat semua hasil QA sandbox.'
+        if ($parsedSummary.version -ne $Version -or @($parsedSummary.results).Count -lt $qaExpectedQaBlocks) {
+            Fail "Ringkasan QA yang diunduh tidak memuat semua hasil QA sandbox (diharapkan $qaExpectedQaBlocks blok)."
+        }
+        if ($previous -and @($parsedSummary.results | Where-Object { $_.name -eq 'app-update-folder' }).Count -ne 1) {
+            Fail 'Ringkasan QA tidak memuat blok update aplikasi mode folder.'
         }
         Write-Host "Bukti QA rilis terverifikasi: $(@($parsedSummary.results).Count) blok QA."
     }
+    $downloadedSbom = Join-Path $downloadDir "sbom-$Version.cdx.json"
+    if (-not (Test-Path -LiteralPath $downloadedSbom -PathType Leaf)) {
+        Fail "Aset SBOM tidak ditemukan di rilis: $downloadedSbom"
+    }
+    $parsedSbom = [IO.File]::ReadAllText($downloadedSbom) | ConvertFrom-Json
+    if ($parsedSbom.bomFormat -ne 'CycloneDX' -or $parsedSbom.specVersion -ne '1.5' -or
+        $parsedSbom.metadata.component.version -ne $Version -or @($parsedSbom.components).Count -lt 1) {
+        Fail 'SBOM yang diunduh tidak valid atau versinya tidak sesuai.'
+    }
+    Write-Host "SBOM rilis terverifikasi: $(@($parsedSbom.components).Count) komponen NuGet."
 
     Write-Host ''
     Write-Host "Rilis $Version selesai: $releaseUrl" -ForegroundColor Green

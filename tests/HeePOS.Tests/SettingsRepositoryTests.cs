@@ -90,6 +90,32 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public void Settings_audit_records_sanitized_old_and_new_values()
+    {
+        var oldIdle = _settings.Get(IdleLockPolicy.SettingKey);
+        var oldCode = _settings.SyncPairCode;
+        try
+        {
+            _settings.Set(IdleLockPolicy.SettingKey, 0L);
+            _settings.Set(IdleLockPolicy.SettingKey, 15L);
+            var entry = _settings.GetAuditLogs(50).First(e => e.Action == "settings.saved" &&
+                e.Detail.Contains(IdleLockPolicy.SettingKey) && e.Detail.Contains("15"));
+            Assert.Contains("0", entry.Detail);
+            Assert.Contains("->", entry.Detail);
+
+            _settings.Set("sync.pair_code", "RAHASIA-PAIR-123");
+            var secretEntry = _settings.GetAuditLogs(50).First(e => e.Action == "settings.saved" &&
+                e.Detail.Contains("sync.pair_code") && e.Detail.Contains("(disembunyikan)"));
+            Assert.DoesNotContain("RAHASIA-PAIR-123", secretEntry.Detail);
+        }
+        finally
+        {
+            _settings.Set(IdleLockPolicy.SettingKey, oldIdle.Length == 0 ? "0" : oldIdle);
+            _settings.Set("sync.pair_code", oldCode);
+        }
+    }
+
+    [Fact]
     public void Changing_the_backup_folder_resets_the_schedule_markers()
     {
         var original = _settings.Get("backup.folder");

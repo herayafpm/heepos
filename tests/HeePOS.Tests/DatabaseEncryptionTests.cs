@@ -71,6 +71,9 @@ public sealed class DatabaseEncryptionTests
         {
             Db.ExportPlaintextDatabase(path, schemaVersion: 11);
             Assert.True(Db.IsPlaintextSqliteFile(path));
+            var audit = new SettingsRepository().GetAuditLogs(200)
+                .FirstOrDefault(e => e.Action == "backup.export.plaintext" && e.Detail.Contains(Path.GetFullPath(path)));
+            Assert.NotNull(audit);
 
             using var plain = new SqliteConnection(Db.BuildConnectionString(path));
             plain.Open();

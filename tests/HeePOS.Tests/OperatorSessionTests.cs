@@ -124,6 +124,36 @@ public sealed class OperatorSessionTests
     }
 
     [Fact]
+    public void Unknown_username_and_locked_account_login_failures_are_audited()
+    {
+        ClearOperators();
+        try
+        {
+            OperatorSession.Save(new OperatorAccount(0, "sess-lock", "Pemilik Kunci", "Pemilik", true), "password123");
+            OperatorSession.Logout();
+            Assert.False(OperatorSession.Login("sess-tidak-ada", "salah"));
+            var unknown = new SettingsRepository().GetAuditLogs(50).FirstOrDefault(e =>
+                e.Action == "operator.failed" && e.Detail.Contains("sess-tidak-ada"));
+            Assert.NotNull(unknown);
+
+            for (var i = 0; i < 5; i++)
+            {
+                OperatorSession.Logout();
+                Assert.False(OperatorSession.Login("sess-lock", "salah-" + i));
+            }
+            OperatorSession.Logout();
+            Assert.Throws<InvalidOperationException>(() => OperatorSession.Login("sess-lock", "password123"));
+            var locked = new SettingsRepository().GetAuditLogs(80).FirstOrDefault(e =>
+                e.Action == "operator.failed" && e.Detail.Contains("(akun terkunci)"));
+            Assert.NotNull(locked);
+        }
+        finally
+        {
+            ClearOperators();
+        }
+    }
+
+    [Fact]
     public void Operator_audit_actions_have_indonesian_labels()
     {
         Assert.Equal("Operator masuk", new AuditLogEntry { Action = "operator.login" }.ActionLabel);

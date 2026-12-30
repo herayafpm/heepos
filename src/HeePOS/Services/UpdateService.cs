@@ -465,6 +465,12 @@ public sealed class UpdateService
         var scriptPath = Path.Combine(tempDir, "apply-update.ps1");
         File.WriteAllText(scriptPath, BuildUpdaterScript(setupPath, targetExe));
 
+        try
+        {
+            _settings.AddAudit("update.apply",
+                $"Memasang pembaruan {update.NewVersion} (SHA256 {update.Sha256}, sumber {update.Repository})");
+        }
+        catch (Exception ex) { AppLog.Warning("update", "Audit pemasangan pembaruan gagal: " + ex.Message); }
         Process.Start(new ProcessStartInfo
         {
             FileName = "powershell.exe",

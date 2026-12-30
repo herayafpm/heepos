@@ -47,9 +47,14 @@ public sealed class RestoreService
         }
         finally
         {
-            DeleteIfExists(tempPath);
-            DeleteIfExists(tempPath + "-wal");
-            DeleteIfExists(tempPath + "-shm");
+            foreach (var file in new[] { tempPath, tempPath + "-wal", tempPath + "-shm" })
+            {
+                try { DeleteIfExists(file); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Warning("restore", "File validasi sementara gagal dihapus: " + file + " (" + ex.Message + ")");
+                }
+            }
         }
     }
 
@@ -159,6 +164,8 @@ public sealed class RestoreService
         var backupFolder = "";
         try
         {
+            if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(databasePath), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("File database aktif tidak dapat dipakai sebagai sumber restore. Pilih file backup.");
             Directory.CreateDirectory(dataDir);
             if (BackupCrypto.IsEncrypted(path))
                 BackupCrypto.DecryptToFile(path, tempFile, keyPath);

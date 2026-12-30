@@ -3,7 +3,9 @@
 param(
     [string]$Tag = 'appupdate',
     [string]$OldVersion = '1.12.0',
-    [string]$NewVersion = ''
+    [string]$NewVersion = '',
+    [ValidateSet('GitHub', 'Folder')][string]$SourceMode = 'GitHub',
+    [string]$UpdateFolder = ''
 )
 $ErrorActionPreference = 'Continue'
 $share = 'C:\QA'
@@ -11,7 +13,7 @@ $log = Join-Path $share 'guest-app-update-log.txt'
 function Log([string]$Message) {
     "$(Get-Date -Format o) $Message" | Add-Content -LiteralPath $script:log -Encoding UTF8
 }
-Log "begin app-update tag=$Tag versi=$OldVersion->$NewVersion user=$(whoami)"
+Log "begin app-update tag=$Tag mode=$SourceMode versi=$OldVersion->$NewVersion user=$(whoami)"
 $exitCode = 'not-run'
 $failures = ''
 try {
@@ -24,11 +26,22 @@ try {
     foreach ($name in @('UiTestLib.ps1', 'UiAppUpdateTest.ps1', "HeePOS-Setup-$OldVersion.exe")) {
         Copy-Item -LiteralPath (Join-Path $share $name) -Destination (Join-Path 'C:\qa-work' $name) -Force
     }
+    if ($SourceMode -eq 'Folder') {
+        if (-not $UpdateFolder) { throw 'Mode Folder memerlukan -UpdateFolder.' }
+        $sourceShare = Join-Path $share 'update-source'
+        if (-not (Test-Path -LiteralPath $sourceShare -PathType Container)) { throw "Folder update-source tidak ditemukan di share: $sourceShare" }
+        $destSource = 'C:\qa-work\update-source'
+        New-Item -ItemType Directory -Force -Path $destSource | Out-Null
+        foreach ($it in @(Get-ChildItem -LiteralPath $sourceShare -Force)) {
+            Copy-Item -LiteralPath $it.FullName -Destination $destSource -Recurse -Force
+        }
+    }
     & icacls.exe 'C:\qa-work' /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q | Out-Null
     Log "kit copied; icacls exit=$LASTEXITCODE"
 
-    $arguments = "-NoProfile -STA -ExecutionPolicy Bypass -File C:\qa-work\UiAppUpdateTest.ps1 -OldVersion $OldVersion"
+    $arguments = "-NoProfile -STA -ExecutionPolicy Bypass -File C:\qa-work\UiAppUpdateTest.ps1 -OldVersion $OldVersion -SourceMode $SourceMode"
     if ($NewVersion) { $arguments += " -NewVersion $NewVersion" }
+    if ($SourceMode -eq 'Folder') { $arguments += " -UpdateFolder $UpdateFolder" }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process powershell.exe -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\qa-work' `
         -ArgumentList $arguments -RedirectStandardOutput 'C:\qa-work\ui-out.txt' `
