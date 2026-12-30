@@ -161,6 +161,21 @@ public sealed class LanSecurityUnitTests
     }
 
     [Fact]
+    public void Per_outlet_session_key_differs_by_outlet_and_secret_from_legacy_key()
+    {
+        var legacy = LanCrypto.DeriveKey("PASANGAN-LAN-1");
+        var a = LanCrypto.DeriveKey("PASANGAN-LAN-1", "PUSAT", "RAHASIA-OUTLET-1");
+        var b = LanCrypto.DeriveKey("PASANGAN-LAN-1", "CBG", "RAHASIA-OUTLET-1");
+        var c = LanCrypto.DeriveKey("PASANGAN-LAN-1", "PUSAT", "RAHASIA-OUTLET-2");
+        Assert.Equal(32, a.Length);
+        Assert.NotEqual(legacy, a);
+        Assert.NotEqual(a, b);
+        Assert.NotEqual(a, c);
+        Assert.Equal(a, LanCrypto.DeriveKey("PASANGAN-LAN-1", " pusat ", "RAHASIA-OUTLET-1"));
+        Assert.Throws<InvalidOperationException>(() => LanCrypto.DeriveKey("PASANGAN-LAN-1", "PUSAT", ""));
+    }
+
+    [Fact]
     public void Outlet_secret_helpers_validate_and_roundtrip_editor_format()
     {
         var json = LanSyncService.ParseOutletSecretsEditor("pusat=RAHASIA-OUTLET-1; CBG=RAHASIA-OUTLET-2");

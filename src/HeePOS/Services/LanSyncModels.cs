@@ -14,6 +14,7 @@ public sealed class LanRequest
     public string Token { get; set; } = "";
     public long SinceSeq { get; set; }
     public List<LanSaleDto> Sales { get; set; } = new();
+    public List<LanSaleAdjustmentDto> SaleAdjustments { get; set; } = new();
     public List<LanShiftDto> Shifts { get; set; } = new();
     public List<LanProductDto> Products { get; set; } = new();
     public List<LanTransferDto> Transfers { get; set; } = new();
@@ -39,6 +40,7 @@ public sealed class LanResponse
     public List<LanChangeDto> Changes { get; set; } = new();
     public LanCatalogDto? Catalog { get; set; }
     public List<string> AcceptedSaleUuids { get; set; } = new();
+    public List<string> AcceptedSaleAdjustmentUuids { get; set; } = new();
     public List<string> AcceptedShiftUuids { get; set; } = new();
     public List<string> AcceptedProductUuids { get; set; } = new();
     public List<string> AcceptedTransferUuids { get; set; } = new();
@@ -308,6 +310,28 @@ public sealed class LanSaleItemDto
     public string UnitName { get; set; } = "";
     public long UnitFactor { get; set; } = 1;
     public bool IsStockless { get; set; }
+}
+
+public sealed class LanSaleAdjustmentDto
+{
+    public string OperationId { get; set; } = "";
+    public string SaleSyncUuid { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public long RefundAmount { get; set; }
+    public bool Restocked { get; set; }
+    public string Note { get; set; } = "";
+    public List<LanSaleAdjustmentItemDto> Items { get; set; } = new();
+}
+
+public sealed class LanSaleAdjustmentItemDto
+{
+    public int ItemIndex { get; set; }
+    public string Barcode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public long Qty { get; set; }
+    public long UnitFactor { get; set; } = 1;
+    public long Amount { get; set; }
 }
 
 public sealed class LanPaymentDto

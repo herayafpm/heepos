@@ -27,6 +27,27 @@ public static class LanCrypto
                 Encoding.UTF8.GetBytes("HeePOS-LAN-v1"), 100_000, HashAlgorithmName.SHA256, 32));
     }
 
+    /// <summary>
+    /// Kunci sesi per outlet: kode pasangan + kode outlet + rahasia outlet.
+    /// Kunci ini terpisah dari kunci legacy berbasis kode pasangan saja sehingga
+    /// terminal tanpa rahasia outlet tidak dapat mendekripsi bingkai outlet tersebut.
+    /// </summary>
+    public static byte[] DeriveKey(string pairCode, string outletCode, string outletSecret)
+    {
+        if (string.IsNullOrWhiteSpace(pairCode)) throw new InvalidOperationException("Kode pasangan LAN belum diatur.");
+        if (string.IsNullOrWhiteSpace(outletCode)) throw new InvalidOperationException("Kode outlet LAN belum diatur.");
+        if (string.IsNullOrWhiteSpace(outletSecret)) throw new InvalidOperationException("Rahasia outlet LAN belum diatur.");
+        var code = pairCode.Trim();
+        var outlet = outletCode.Trim().ToUpperInvariant();
+        var secret = outletSecret.Trim();
+        var secretHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
+        return KeyCache.GetOrAdd("v2|" + code + "|" + outlet + "|" + secretHash, _ =>
+            Rfc2898DeriveBytes.Pbkdf2(
+                Encoding.UTF8.GetBytes(code + "\n" + outlet + "\n" + secret),
+                Encoding.UTF8.GetBytes("HeePOS-LAN-v2|" + outlet),
+                100_000, HashAlgorithmName.SHA256, 32));
+    }
+
     public static async Task SendAsync(Stream stream, string json, byte[] key, CancellationToken cancellation = default)
     {
         var plain = Encoding.UTF8.GetBytes(json);
@@ -47,6 +68,31 @@ public static class LanCrypto
 
     public static async Task<string> ReceiveAsync(Stream stream, byte[] key, CancellationToken cancellation = default)
     {
+        var body = await ReadFrameBodyAsync(stream, cancellation).ConfigureAwait(false);
+        if (!TryDecryptBody(body, key, out var plain))
+            throw new InvalidDataException("Kode pasangan salah atau pesan LAN rusak.");
+        return Encoding.UTF8.GetString(plain);
+    }
+
+    /// <summary>
+    /// Membaca satu bingkai lalu mencoba mendekripsi dengan daftar kunci kandidat
+    /// (kunci legacy dan kunci sesi per outlet). Mengembalikan JSON dan kunci yang cocok.
+    /// </summary>
+    public static async Task<(string Json, byte[] Key)> ReceiveAnyAsync(Stream stream,
+        IReadOnlyList<byte[]> keys, CancellationToken cancellation = default)
+    {
+        if (keys is null || keys.Count == 0) throw new ArgumentException("Daftar kunci LAN kosong.", nameof(keys));
+        var body = await ReadFrameBodyAsync(stream, cancellation).ConfigureAwait(false);
+        foreach (var key in keys)
+        {
+            if (TryDecryptBody(body, key, out var plain))
+                return (Encoding.UTF8.GetString(plain), key);
+        }
+        throw new InvalidDataException("Kode pasangan, rahasia outlet, atau pesan LAN salah/rusak.");
+    }
+
+    private static async Task<byte[]> ReadFrameBodyAsync(Stream stream, CancellationToken cancellation)
+    {
         var header = new byte[4];
         await ReadExactAsync(stream, header, cancellation).ConfigureAwait(false);
         var length = BinaryPrimitives.ReadInt32BigEndian(header);
@@ -54,21 +100,28 @@ public static class LanCrypto
             throw new InvalidDataException("Ukuran frame LAN tidak valid.");
         var body = new byte[length];
         await ReadExactAsync(stream, body, cancellation).ConfigureAwait(false);
+        return body;
+    }
+
+    private static bool TryDecryptBody(byte[] body, byte[] key, out byte[] plain)
+    {
         var nonce = body.AsSpan(0, NonceSize);
-        var cipherLength = length - NonceSize - TagSize;
+        var cipherLength = body.Length - NonceSize - TagSize;
         var cipher = body.AsSpan(NonceSize, cipherLength);
         var tag = body.AsSpan(NonceSize + cipherLength, TagSize);
-        var plain = new byte[cipherLength];
+        plain = new byte[cipherLength];
         using var aes = new AesGcm(key, TagSize);
         try
         {
             aes.Decrypt(nonce, cipher, tag, plain, null);
+            return true;
         }
         catch (CryptographicException)
         {
-            throw new InvalidDataException("Kode pasangan salah atau pesan LAN rusak.");
+            CryptographicOperations.ZeroMemory(plain);
+            plain = Array.Empty<byte>();
+            return false;
         }
-        return Encoding.UTF8.GetString(plain);
     }
 
     private static async Task ReadExactAsync(Stream stream, byte[] buffer, CancellationToken cancellation)

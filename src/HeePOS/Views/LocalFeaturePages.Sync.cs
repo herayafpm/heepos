@@ -27,6 +27,7 @@ internal static partial class LocalFeaturePages
         var outletSecretsEditor = new HintBox { Hint = "Khusus host: KODE=RAHASIA; KODE2=RAHASIA2 (kosong = tanpa rahasia outlet)", MaxLength = 512 };
         var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
         var requireStrongPairCode = new CheckBox { Content = "Mode ketat: tolak kode pasangan lama (<8 karakter; wajib kode 8-20 karakter)" };
+        var giftCardOnline = new CheckBox { Content = "Mode terminal: tolak pembayaran gift card saat host LAN tidak terhubung (cegah saldo ganda offline)" };
         var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)" };
         var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
         var dashboardTls = new CheckBox { Content = "Gunakan HTTPS/TLS untuk dasbor web" };
@@ -44,6 +45,7 @@ internal static partial class LocalFeaturePages
             dashboardPort.Text = settings.DashboardPort.ToString();
             syncTls.IsChecked = settings.SyncTls;
             requireStrongPairCode.IsChecked = settings.SyncRequireStrongPairCode;
+            giftCardOnline.IsChecked = settings.SyncGiftCardRequireOnline;
             dashboardTls.IsChecked = settings.DashboardTls;
             syncOutletCode.Text = settings.SyncOutletCode;
             outletSecret.Text = settings.SyncOutletSecret;
@@ -97,6 +99,7 @@ internal static partial class LocalFeaturePages
         page.Body.Children.Add(auto);
         page.Body.Children.Add(syncTls);
         page.Body.Children.Add(requireStrongPairCode);
+        page.Body.Children.Add(giftCardOnline);
         page.Field("Port dasbor web pemilik", dashboardPort);
         page.Body.Children.Add(dashboardEnabled);
         page.Body.Children.Add(dashboardTls);
@@ -147,6 +150,7 @@ internal static partial class LocalFeaturePages
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
                 ("sync.tls", syncTls.IsChecked == true), ("sync.require_strong_pair_code", strictPairCode),
+                ("sync.gift_card_require_online", giftCardOnline.IsChecked == true),
                 ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
                 ("sync.outlet_secret", normalizedOutletSecret), ("sync.outlet_secrets", outletSecretsJson),
                 ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp),

@@ -40,6 +40,9 @@ public sealed partial class SaleRepository
         sale.ChangeAmount = PaymentSettlement.CalculateChange(sale.Total, sale.Payments);
         sale.PaidAmount = sale.Payments.Sum(p => p.Amount);
         sale.PaymentMethod = sale.Payments.Count > 1 ? "Campuran" : sale.Payments[0].Method;
+        var giftCardAmount = sale.Payments.Where(p => p.Method == "Gift Card").Sum(p => p.Amount);
+        if (!sale.FromSync && giftCardAmount > 0)
+            LanSyncService.EnsureGiftCardHostAvailable();
 
         if (sale.Rounding != 0 && (sale.Payments.Count != 1 || sale.Payments[0].Method != "Tunai"))
             throw new InvalidOperationException("Pembulatan hanya berlaku untuk pembayaran tunai penuh.");

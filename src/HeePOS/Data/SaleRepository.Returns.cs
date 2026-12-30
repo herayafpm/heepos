@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using HeePOS.Infrastructure;
 using HeePOS.Models;
@@ -71,6 +72,10 @@ public sealed partial class SaleRepository
             GiftCardRepository.Refund(conn, tx, sale.GiftCardCode, saleId, sale.GiftCardAmount, "Void " + sale.Number);
 
         AuditLog.Write(conn, tx, "sale.void", $"{sale.Number}, total {sale.Total:N0}, alasan: {reason}");
+        EnqueueSaleAdjustment(conn, tx, sale, new LanSaleAdjustmentDto
+        {
+            Kind = "void", CreatedAt = DateTime.Now, RefundAmount = sale.Total, Note = reason ?? ""
+        });
         tx.Commit();
         AppLog.Info("sale", $"void number={sale.Number} total={sale.Total} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
     }
@@ -240,10 +245,34 @@ public sealed partial class SaleRepository
 
         AuditLog.Write(conn, tx, "sale.return", $"{sale.Number}, refund {refund:N0}, " +
             (restock ? "barang kembali ke stok" : "barang tidak kembali ke stok"));
+        var adjustment = new LanSaleAdjustmentDto
+        {
+            Kind = "return", CreatedAt = saleReturn.CreatedAt, RefundAmount = refund,
+            Restocked = restock, Note = note ?? ""
+        };
+        foreach (var entry in selected)
+        {
+            adjustment.Items.Add(new LanSaleAdjustmentItemDto
+            {
+                ItemIndex = sale.Items.FindIndex(i => i.Id == entry.Item.Id),
+                Barcode = entry.Item.Barcode, Name = entry.Item.Name, Qty = entry.Qty,
+                UnitFactor = entry.Item.UnitFactor, Amount = amounts[entry.Item.Id]
+            });
+        }
+        EnqueueSaleAdjustment(conn, tx, sale, adjustment);
         tx.Commit();
         AppLog.Info("sale", $"return number={sale.Number} refund={saleReturn.RefundAmount} cash={saleReturn.CashRefund} restock={restock} operator={OperatorSession.Current?.Name ?? "Pemilik lokal"}");
 
         return saleReturn;
+    }
+
+    private static void EnqueueSaleAdjustment(SqliteConnection conn, SqliteTransaction tx, Sale sale,
+        LanSaleAdjustmentDto adjustment)
+    {
+        if (string.IsNullOrWhiteSpace(sale.SyncUuid)) return;
+        adjustment.SaleSyncUuid = sale.SyncUuid;
+        SyncRepository.EnqueueOutbox(conn, tx, "sale_adjustment", sale.SyncUuid,
+            JsonSerializer.Serialize(adjustment));
     }
 
     public List<SaleReturn> GetReturns(DateTime from, DateTime to)

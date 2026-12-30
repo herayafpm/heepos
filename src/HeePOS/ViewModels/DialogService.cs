@@ -111,6 +111,40 @@ public sealed class DialogService
         => AppMessageBox.Show(Owner, message, title, MessageBoxButton.YesNo,
             MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+    public string? AskSecret(string title, string message)
+    {
+        var dialog = new TradingDialog(title, 480, 280) { Owner = Owner };
+        dialog.Hint(message);
+        var password = dialog.Field("Kata sandi", HintPassword.Create("Kata sandi"));
+        string? result = null;
+        dialog.Action("Buka", () =>
+        {
+            if (password.Password.Length == 0) throw new InvalidOperationException("Kata sandi wajib diisi.");
+            result = password.Password;
+            dialog.DialogResult = true;
+        });
+        dialog.Action("Batal", () => dialog.DialogResult = false);
+        return dialog.ShowDialog() == true ? result : null;
+    }
+
+    public string? AskNewSecret(string title, string message)
+    {
+        var dialog = new TradingDialog(title, 500, 340) { Owner = Owner };
+        dialog.Hint(message);
+        var password = dialog.Field("Kata sandi (minimal 8 karakter)", HintPassword.Create("Minimal 8 karakter"));
+        var confirm = dialog.Field("Ulangi kata sandi", HintPassword.Create("Ketik ulang kata sandi"));
+        string? result = null;
+        dialog.Action("Lanjut", () =>
+        {
+            if (password.Password.Length < 8) throw new InvalidOperationException("Kata sandi minimal 8 karakter.");
+            if (password.Password != confirm.Password) throw new InvalidOperationException("Kata sandi dan ulangi kata sandi tidak sama.");
+            result = password.Password;
+            dialog.DialogResult = true;
+        });
+        dialog.Action("Batal", () => dialog.DialogResult = false);
+        return dialog.ShowDialog() == true ? result : null;
+    }
+
     public void Info(string message, string title = "Informasi")
         => AppMessageBox.Show(Owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
