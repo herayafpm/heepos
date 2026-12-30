@@ -16,12 +16,9 @@ public static class BackupKeyExport
     public const string FingerprintSetting = "backup.key_export_fingerprint";
     public const string DateSetting = "backup.key_export_date";
 
-    /// <summary>Short hash identifying the current key; reveals nothing usable about it.</summary>
+    /// <summary>Short hash identifying the current raw key; reveals nothing usable about it.</summary>
     public static string Fingerprint(string? keyPath = null)
-    {
-        var path = string.IsNullOrWhiteSpace(keyPath) ? BackupCrypto.KeyPath : keyPath;
-        return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))[..16].ToLowerInvariant();
-    }
+        => BackupCrypto.GetKeyFingerprint(keyPath);
 
     public static bool IsExported(SettingsRepository settings, string? keyPath = null)
     {
@@ -48,8 +45,9 @@ public static class BackupKeyExport
     }
 
     /// <summary>
-    /// Copies backup.key to <paramref name="target"/>, verifies the copy byte for byte
-    /// and records the export. Returns true if the copy is on the same drive as the data.
+    /// Writes the portable raw 32-byte key to <paramref name="target"/>, verifies the copy
+    /// byte for byte and records the export. Local backup.key is DPAPI-wrapped, so the
+    /// exported key is the only portable form. Returns true if the target is on the same drive.
     /// </summary>
     public static bool Export(string target, SettingsRepository settings, string? keyPath = null)
     {
@@ -60,7 +58,7 @@ public static class BackupKeyExport
         if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Pilih lokasi lain agar kunci asli tidak tertimpa.");
 
-        var key = File.ReadAllBytes(source);
+        var key = BackupCrypto.ReadRawKey(source);
         if (key.Length != 32)
             throw new InvalidOperationException("Kunci backup tidak valid. Pulihkan file backup.key dari cadangan.");
         var directory = Path.GetDirectoryName(destination);
@@ -89,6 +87,7 @@ public static class BackupKeyExport
         }
         finally
         {
+            CryptographicOperations.ZeroMemory(key);
             if (!string.IsNullOrEmpty(temp))
             {
                 try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }

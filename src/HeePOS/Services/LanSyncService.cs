@@ -71,6 +71,19 @@ public sealed partial class LanSyncService
         return length >= LegacyMinPairCodeLength && length < MinPairCodeLength;
     }
 
+    /// <summary>
+    /// Validasi panjang minimum kode pasangan; mode ketat menolak kode legacy 4-7 karakter.
+    /// </summary>
+    public static void ValidatePairCode(string? code, bool rejectLegacy)
+    {
+        var length = (code ?? "").Trim().Length;
+        if (length < LegacyMinPairCodeLength)
+            throw new InvalidOperationException("Kode pasangan minimal 4 karakter untuk mode Host/Terminal.");
+        if (rejectLegacy && length < MinPairCodeLength)
+            throw new InvalidOperationException(
+                "Mode ketat menolak kode pasangan lama (<8 karakter). Ganti dengan kode 8-20 karakter atau matikan mode ketat.");
+    }
+
     public LanResponse SyncNow()
     {
         if (_settings.SyncMode != "terminal")
@@ -79,6 +92,7 @@ public sealed partial class LanSyncService
         if (host.Length == 0) throw new InvalidOperationException("Alamat host LAN belum diisi.");
         var pairCode = _settings.SyncPairCode.Trim();
         if (pairCode.Length == 0) throw new InvalidOperationException("Kode pasangan LAN belum diisi.");
+        ValidatePairCode(pairCode, _settings.SyncRequireStrongPairCode);
         var device = _sync.EnsureDevice("terminal", _settings.SyncDeviceName);
         var pending = _sync.GetPendingOutbox(200);
         var sales = new List<LanSaleDto>();
@@ -162,6 +176,19 @@ public sealed partial class LanSyncService
         var sentGiftUuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in pending.Where(e => e.Entity == "gift_card"))
         {
+            var operation = ParseGiftCardOperation(entry.Payload);
+            if (operation is not null)
+            {
+                // Operasi delta dikirim satu per satu agar top up/penyesuaian tidak saling menimpa.
+                var opGift = LoadGiftCardDto(operation.GiftCardId);
+                if (opGift is null) { _sync.MarkOutboxSent([entry.Seq]); continue; }
+                opGift.OperationId = entry.OperationUuid;
+                opGift.OperationKind = operation.Kind;
+                opGift.OperationDelta = operation.Delta;
+                giftCards.Add(opGift); pendingGiftCards.Add(entry);
+                continue;
+            }
+            // Payload lama berisi id numerik: kirim sebagai snapshot seperti versi sebelumnya.
             if (!sentGiftUuids.Add(entry.EntityUuid)) { pendingGiftCards.Add(entry); continue; }
             if (!long.TryParse(entry.Payload, out var giftId)) continue;
             var gift = LoadGiftCardDto(giftId);
@@ -256,6 +283,7 @@ public sealed partial class LanSyncService
         var acceptedMembers = new HashSet<string>(response.AcceptedMemberUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedVouchers = new HashSet<string>(response.AcceptedVoucherUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedGiftCards = new HashSet<string>(response.AcceptedGiftCardUuids, StringComparer.OrdinalIgnoreCase);
+        var acceptedGiftOperations = new HashSet<string>(response.AcceptedGiftCardOperationIds, StringComparer.OrdinalIgnoreCase);
         var acceptedPurchaseOrders = new HashSet<string>(response.AcceptedPurchaseOrderUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedSupplierInvoices = new HashSet<string>(response.AcceptedSupplierInvoiceUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedSupplierPayments = new HashSet<string>(response.AcceptedSupplierPaymentUuids, StringComparer.OrdinalIgnoreCase);
@@ -268,7 +296,17 @@ public sealed partial class LanSyncService
         sentSeqs.AddRange(pendingTransfers.Where(e => acceptedTransfers.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingMembers.Where(e => acceptedMembers.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingVouchers.Where(e => acceptedVouchers.Contains(e.EntityUuid)).Select(e => e.Seq));
-        sentSeqs.AddRange(pendingGiftCards.Where(e => acceptedGiftCards.Contains(e.EntityUuid)).Select(e => e.Seq));
+        var acceptedGiftCount = 0;
+        foreach (var entry in pendingGiftCards)
+        {
+            var isOperation = ParseGiftCardOperation(entry.Payload) is not null;
+            var accepted = isOperation
+                ? (acceptedGiftOperations.Count > 0
+                    ? acceptedGiftOperations.Contains(entry.OperationUuid)
+                    : acceptedGiftCards.Contains(entry.EntityUuid))
+                : acceptedGiftCards.Contains(entry.EntityUuid);
+            if (accepted) { sentSeqs.Add(entry.Seq); acceptedGiftCount++; }
+        }
         sentSeqs.AddRange(pendingPurchaseOrders.Where(e => acceptedPurchaseOrders.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingSupplierInvoices.Where(e => acceptedSupplierInvoices.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingSupplierPayments.Where(e => acceptedSupplierPayments.Contains(e.EntityUuid)).Select(e => e.Seq));
@@ -287,8 +325,16 @@ public sealed partial class LanSyncService
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
         foreach (var entry in pendingVouchers.Where(e => !acceptedVouchers.Contains(e.EntityUuid)))
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
-        foreach (var entry in pendingGiftCards.Where(e => !acceptedGiftCards.Contains(e.EntityUuid)))
-            _sync.MarkOutboxFailed(entry.Seq, response.Error);
+        foreach (var entry in pendingGiftCards)
+        {
+            var isOperation = ParseGiftCardOperation(entry.Payload) is not null;
+            var accepted = isOperation
+                ? (acceptedGiftOperations.Count > 0
+                    ? acceptedGiftOperations.Contains(entry.OperationUuid)
+                    : acceptedGiftCards.Contains(entry.EntityUuid))
+                : acceptedGiftCards.Contains(entry.EntityUuid);
+            if (!accepted) _sync.MarkOutboxFailed(entry.Seq, response.Error);
+        }
         foreach (var entry in pendingPurchaseOrders.Where(e => !acceptedPurchaseOrders.Contains(e.EntityUuid)))
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
         foreach (var entry in pendingSupplierInvoices.Where(e => !acceptedSupplierInvoices.Contains(e.EntityUuid)))
@@ -309,7 +355,7 @@ public sealed partial class LanSyncService
         if (transfers.Count > 0) parts.Add($"{acceptedTransfers.Count}/{transfers.Count} transfer stok");
         if (members.Count > 0) parts.Add($"{acceptedMembers.Count}/{members.Count} member");
         if (vouchers.Count > 0) parts.Add($"{acceptedVouchers.Count}/{vouchers.Count} voucher");
-        if (giftCards.Count > 0) parts.Add($"{acceptedGiftCards.Count}/{giftCards.Count} gift card");
+        if (giftCards.Count > 0) parts.Add($"{acceptedGiftCount}/{giftCards.Count} gift card");
         if (purchaseOrders.Count > 0) parts.Add($"{acceptedPurchaseOrders.Count}/{purchaseOrders.Count} pembelian");
         if (supplierInvoices.Count > 0) parts.Add($"{acceptedSupplierInvoices.Count}/{supplierInvoices.Count} faktur pemasok");
         if (supplierPayments.Count > 0) parts.Add($"{acceptedSupplierPayments.Count}/{supplierPayments.Count} pembayaran pemasok");
@@ -321,10 +367,33 @@ public sealed partial class LanSyncService
         return response;
     }
 
+    /// <summary>True bila DTO membawa operasi delta idempoten (bukan snapshot lama).</summary>
+    internal static bool IsGiftCardOperation(LanGiftCardDto dto)
+        => !string.IsNullOrWhiteSpace(dto.OperationId) &&
+           dto.OperationKind is "create" or "topup" or "adjust" or "set_active";
+
+    /// <summary>Format payload outbox gift card delta; null untuk payload lama (id numerik).</summary>
+    internal static LanGiftCardOperation? ParseGiftCardOperation(string? payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload) || !payload.TrimStart().StartsWith('{')) return null;
+        try
+        {
+            var op = JsonSerializer.Deserialize<LanGiftCardOperation>(payload, JsonOptions);
+            if (op is null || op.GiftCardId <= 0 || op.Kind is not ("create" or "topup" or "adjust" or "set_active"))
+                return null;
+            return op;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public LanResponse TestConnection()
     {
         var host = _settings.SyncHostAddress.Trim();
         if (host.Length == 0) throw new InvalidOperationException("Alamat host LAN belum diisi.");
+        ValidatePairCode(_settings.SyncPairCode, _settings.SyncRequireStrongPairCode);
         var response = SendRequest(host, _settings.SyncPairCode.Trim(),
             new LanRequest { Type = "ping", DeviceId = "", DeviceName = _settings.SyncDeviceName }, timeoutMs: 5000,
             useTls: _settings.SyncTls,

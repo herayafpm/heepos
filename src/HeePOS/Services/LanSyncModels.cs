@@ -44,6 +44,7 @@ public sealed class LanResponse
     public List<string> AcceptedMemberUuids { get; set; } = new();
     public List<string> AcceptedVoucherUuids { get; set; } = new();
     public List<string> AcceptedGiftCardUuids { get; set; } = new();
+    public List<string> AcceptedGiftCardOperationIds { get; set; } = new();
     public List<string> AcceptedPurchaseOrderUuids { get; set; } = new();
     public List<string> AcceptedSupplierInvoiceUuids { get; set; } = new();
     public List<string> AcceptedSupplierPaymentUuids { get; set; } = new();
@@ -206,6 +207,18 @@ public sealed class LanGiftCardDto
     public string? ExpiresAt { get; set; }
     public string UpdatedAt { get; set; } = "";
     public string SyncUuid { get; set; } = "";
+    /// <summary>UUID operasi outbox untuk operasi delta idempoten; kosong untuk snapshot lama.</summary>
+    public string OperationId { get; set; } = "";
+    /// <summary>create, topup, adjust, atau set_active.</summary>
+    public string OperationKind { get; set; } = "";
+    public long OperationDelta { get; set; }
+}
+
+public sealed class LanGiftCardOperation
+{
+    public long GiftCardId { get; set; }
+    public string Kind { get; set; } = "";
+    public long Delta { get; set; }
 }
 
 public sealed class LanLocationDto

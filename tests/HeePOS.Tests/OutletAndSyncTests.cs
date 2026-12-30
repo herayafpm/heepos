@@ -24,6 +24,74 @@ public sealed class OutletAndSyncTests
     }
 
     [Fact]
+    public void Gift_card_delta_operations_are_additive_idempotent_and_reject_overdraft()
+    {
+        var repo = new GiftCardRepository();
+        var code = Unique("GD");
+        var card = repo.Create(code, 10_000);
+        var future = Db.Iso(DateTime.Now.AddSeconds(5));
+
+        bool Apply(string opId, string kind, long delta, string device = "terminal-1")
+        {
+            using var conn = Db.Open();
+            using var tx = conn.BeginTransaction();
+            var applied = LanSyncService.ApplyRemoteGiftCard(conn, tx, new LanGiftCardDto
+            {
+                SyncUuid = card.SyncUuid, Code = code, Balance = 10_000, InitialBalance = 10_000,
+                Active = true, UpdatedAt = future, OperationId = opId, OperationKind = kind,
+                OperationDelta = delta
+            }, device);
+            tx.Commit();
+            return applied;
+        }
+
+        Assert.True(Apply("op-topup-1", "topup", 5_000));
+        Assert.Equal(15_000, repo.GetByCode(code)!.Balance);
+        // Operasi yang sama dikirim ulang tidak menambah saldo dua kali.
+        Assert.True(Apply("op-topup-1", "topup", 5_000));
+        Assert.Equal(15_000, repo.GetByCode(code)!.Balance);
+        // Dua terminal menambah top up berbeda: keduanya diterapkan aditif, bukan snapshot saling menimpa.
+        Assert.True(Apply("op-topup-2", "topup", 7_000, "terminal-2"));
+        Assert.Equal(22_000, repo.GetByCode(code)!.Balance);
+        // Penyesuaian negatif yang membuat saldo minus ditolak dan dicatat sebagai konflik.
+        Assert.False(Apply("op-adjust-over", "adjust", -50_000));
+        Assert.Equal(22_000, repo.GetByCode(code)!.Balance);
+        Assert.True(Apply("op-adjust-ok", "adjust", -2_000));
+        Assert.Equal(20_000, repo.GetByCode(code)!.Balance);
+        Assert.Contains(new SyncRepository().GetConflicts(50), c => c.Entity == "gift_card" && c.EntityUuid == card.SyncUuid);
+    }
+
+    [Fact]
+    public void Gift_card_mutations_enqueue_delta_payloads_in_outbox()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var sync = new SyncRepository();
+        var before = sync.GetPendingOutbox(5000).Select(e => e.Seq).ToHashSet();
+        try
+        {
+            settings.SetMany([("sync.mode", "terminal")], "uji outbox delta gift card");
+            var repo = new GiftCardRepository();
+            var code = Unique("GO");
+            var card = repo.Create(code, 40_000);
+            repo.TopUp(code, 15_000, "uji delta");
+            repo.Adjust(code, -5_000, "uji delta");
+            repo.SetActive(card.Id, false);
+            var added = sync.GetPendingOutbox(5000).Where(e => e.Entity == "gift_card" && !before.Contains(e.Seq)).ToList();
+            var operations = added.Select(e => LanSyncService.ParseGiftCardOperation(e.Payload)).OfType<LanGiftCardOperation>().ToList();
+            Assert.Contains(operations, o => o.Kind == "create" && o.Delta == 40_000);
+            Assert.Contains(operations, o => o.Kind == "topup" && o.Delta == 15_000);
+            Assert.Contains(operations, o => o.Kind == "adjust" && o.Delta == -5_000);
+            Assert.Contains(operations, o => o.Kind == "set_active");
+            sync.MarkOutboxSent(added.Select(e => e.Seq));
+        }
+        finally
+        {
+            settings.SetMany([("sync.mode", oldMode)], "selesai uji outbox delta gift card");
+        }
+    }
+
+    [Fact]
     public void Outlet_attribution_report_and_general_ledger_balance()
     {
         var outlets = new OutletRepository();

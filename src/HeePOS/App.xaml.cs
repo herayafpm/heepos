@@ -66,6 +66,8 @@ public partial class App : Application
 
         try
         {
+            var cleaned = TemporaryFileCleanup.CleanupStartup();
+            if (cleaned > 0) AppLog.Info("app", $"Berkas sementara dibersihkan: {cleaned} entri");
             BackupCrypto.HardenExistingKey();
             Db.Initialize();
             var viewModel = new MainViewModel();

@@ -381,9 +381,11 @@ try {
     Start-Sleep -Milliseconds 500
     Check 'file kunci backup hasil ekspor tersimpan' (Test-Path -LiteralPath $exportedKey) $exportedKey
     $appKeyPath = Join-Path $env:LOCALAPPDATA 'HeePOS\backup.key'
-    $appKeyHash = (Get-FileHash -LiteralPath $appKeyPath -Algorithm SHA256).Hash
-    $exportedKeyHash = (Get-FileHash -LiteralPath $exportedKey -Algorithm SHA256).Hash
-    Check 'isi kunci hasil ekspor sama dengan kunci aplikasi' ($appKeyHash -eq $exportedKeyHash) ''
+    $appKeyBytes = [IO.File]::ReadAllBytes($appKeyPath)
+    $appKeyHeader = [Text.Encoding]::ASCII.GetString($appKeyBytes, 0, [Math]::Min(26, $appKeyBytes.Length))
+    $appKeyProtected = $appKeyHeader -eq 'HEEPOS-BACKUP-KEY-DPAPI-1' -and $appKeyBytes.Length -ne 32
+    $exportedKeyLength = (Get-Item -LiteralPath $exportedKey).Length
+    Check 'kunci hasil ekspor 32 byte dan kunci lokal terlindungi DPAPI' ($exportedKeyLength -eq 32 -and $appKeyProtected) "local=$($appKeyBytes.Length) exported=$exportedKeyLength"
     $keyStatusAfter = Find-UiaRegex -Root $mainRoot -Pattern 'Kunci backup terakhir diekspor:' -TimeoutMs 4000
     Check 'status kunci backup berubah menjadi sudah diekspor' ($null -ne $keyStatusAfter) ''
     Shot 'kunci-backup-diekspor'

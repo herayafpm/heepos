@@ -24,6 +24,7 @@ internal static partial class LocalFeaturePages
         var auto = new CheckBox { Content = "Sinkronkan otomatis setiap 3 detik (mode terminal)" };
         var syncOutletCode = new HintBox { Hint = "Contoh: PUSAT atau CABANG2 (kosong = outlet aktif perangkat)", MaxLength = 20 };
         var syncTls = new CheckBox { Content = "Gunakan TLS bersertifikat (self-signed, dipin terminal) untuk koneksi LAN" };
+        var requireStrongPairCode = new CheckBox { Content = "Mode ketat: tolak kode pasangan lama (<8 karakter; wajib kode 8-20 karakter)" };
         var dashboardEnabled = new CheckBox { Content = "Aktifkan dasbor web pemilik di host (read-only, dilindungi token dasbor)" };
         var dashboardPort = new HintBox { Hint = "Contoh: 47778", MaxLength = 5 };
         var dashboardTls = new CheckBox { Content = "Gunakan HTTPS/TLS untuk dasbor web" };
@@ -40,6 +41,7 @@ internal static partial class LocalFeaturePages
             dashboardEnabled.IsChecked = settings.DashboardEnabled;
             dashboardPort.Text = settings.DashboardPort.ToString();
             syncTls.IsChecked = settings.SyncTls;
+            requireStrongPairCode.IsChecked = settings.SyncRequireStrongPairCode;
             dashboardTls.IsChecked = settings.DashboardTls;
             syncOutletCode.Text = settings.SyncOutletCode;
             status.Text = string.IsNullOrWhiteSpace(settings.SyncLastStatus) ? "Belum ada sinkronisasi." : "Status: " + settings.SyncLastStatus;
@@ -84,6 +86,7 @@ internal static partial class LocalFeaturePages
         page.Field("Kode outlet di host (khusus terminal; kosong = outlet aktif perangkat)", syncOutletCode);
         page.Body.Children.Add(auto);
         page.Body.Children.Add(syncTls);
+        page.Body.Children.Add(requireStrongPairCode);
         page.Field("Port dasbor web pemilik", dashboardPort);
         page.Body.Children.Add(dashboardEnabled);
         page.Body.Children.Add(dashboardTls);
@@ -105,12 +108,13 @@ internal static partial class LocalFeaturePages
                 code = LanSyncService.GeneratePairCode();
                 pairCode.Text = code;
             }
-            if (selectedMode != "standalone" && code.Length < LanSyncService.LegacyMinPairCodeLength)
-                throw new InvalidOperationException("Kode pasangan minimal 4 karakter untuk mode Host/Terminal.");
+            var strictPairCode = requireStrongPairCode.IsChecked == true;
+            if (selectedMode != "standalone")
+                LanSyncService.ValidatePairCode(code, strictPairCode);
             if (selectedMode == "host" && code.Length < LanSyncService.MinPairCodeLength &&
                 !code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Kode pasangan host baru minimal 8 karakter. Kosongkan agar dibuat otomatis (12 karakter).");
-            if (selectedMode == "terminal" && LanSyncService.IsLegacyPairCode(code) &&
+            if (!strictPairCode && selectedMode == "terminal" && LanSyncService.IsLegacyPairCode(code) &&
                 !code.Equals(storedCode, StringComparison.OrdinalIgnoreCase))
                 page.Hint("Kode pasangan lama (<8 karakter) masih didukung untuk kompatibilitas. Minta host memakai kode 8-20 karakter bila memungkinkan.");
             if (selectedMode == "terminal" && address.Text.Trim().Length == 0)
@@ -124,7 +128,8 @@ internal static partial class LocalFeaturePages
             settings.SetMany([
                 ("sync.mode", selectedMode), ("sync.device_name", device.Text.Trim()), ("sync.host_port", (long)p),
                 ("sync.pair_code", code), ("sync.host_address", address.Text.Trim()), ("sync.auto_sync", auto.IsChecked == true),
-                ("sync.tls", syncTls.IsChecked == true), ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
+                ("sync.tls", syncTls.IsChecked == true), ("sync.require_strong_pair_code", strictPairCode),
+                ("sync.outlet_code", syncOutletCode.Text.Trim().ToUpperInvariant()),
                 ("dashboard.enabled", dashboardEnabled.IsChecked == true), ("dashboard.port", (long)dp),
                 ("dashboard.tls", dashboardTls.IsChecked == true)
             ], "Pengaturan sinkronisasi LAN diperbarui");

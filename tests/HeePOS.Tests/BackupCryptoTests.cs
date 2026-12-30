@@ -429,7 +429,9 @@ public sealed class BackupCryptoTests
 
             BackupCrypto.ImportKeyIfMissing(imported);
             Assert.True(BackupCrypto.IsValidKeyFile(BackupCrypto.KeyPath));
-            Assert.Equal(replacement, File.ReadAllBytes(BackupCrypto.KeyPath));
+            Assert.Equal(replacement, BackupCrypto.ReadRawKey());
+            if (OperatingSystem.IsWindows())
+                Assert.NotEqual(replacement, File.ReadAllBytes(BackupCrypto.KeyPath));
             Assert.Empty(Directory.GetFiles(TestBootstrap.DataDirectory, "backup.key.tmp-*"));
         }
         finally
@@ -438,6 +440,60 @@ public sealed class BackupCryptoTests
             File.WriteAllBytes(BackupCrypto.KeyPath, original);
             TryDelete(imported);
         }
+    }
+
+    [Fact]
+    public void Local_key_is_wrapped_with_dpapi_and_legacy_raw_key_is_migrated()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        BackupCrypto.GetOrCreateRawKeySql();
+        var wrapped = File.ReadAllBytes(BackupCrypto.KeyPath);
+        Assert.NotEqual(32, wrapped.Length);
+        Assert.StartsWith("HEEPOS-BACKUP-KEY-DPAPI-1", System.Text.Encoding.ASCII.GetString(wrapped));
+        var raw = BackupCrypto.ReadRawKey();
+        Assert.Equal(32, raw.Length);
+        Assert.NotEqual(raw, wrapped);
+
+        var original = File.ReadAllBytes(BackupCrypto.KeyPath);
+        try
+        {
+            // Kunci mentah dari versi lama (termasuk atribut Hidden) harus tetap terbaca lalu dimigrasikan ke DPAPI.
+            File.SetAttributes(BackupCrypto.KeyPath, FileAttributes.Normal);
+            File.WriteAllBytes(BackupCrypto.KeyPath, raw);
+            File.SetAttributes(BackupCrypto.KeyPath, FileAttributes.Hidden);
+            Assert.Equal(raw, BackupCrypto.ReadRawKey());
+            Assert.True(BackupCrypto.IsValidKeyFile(BackupCrypto.KeyPath));
+            Assert.True(BackupCrypto.HardenExistingKey());
+            Assert.Equal(raw, BackupCrypto.ReadRawKey());
+            Assert.NotEqual(raw, File.ReadAllBytes(BackupCrypto.KeyPath));
+            Assert.True((File.GetAttributes(BackupCrypto.KeyPath) & FileAttributes.Hidden) != 0);
+        }
+        finally
+        {
+            File.SetAttributes(BackupCrypto.KeyPath, FileAttributes.Normal);
+            File.WriteAllBytes(BackupCrypto.KeyPath, original);
+            BackupCrypto.HardenExistingKey();
+        }
+    }
+
+    [Fact]
+    public void Rejects_tampered_dpapi_key_file()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        BackupCrypto.GetOrCreateRawKeySql();
+        var wrapped = File.ReadAllBytes(BackupCrypto.KeyPath);
+        var tampered = Path.Combine(TestBootstrap.DataDirectory, "tampered-" + Guid.NewGuid().ToString("N") + ".key");
+        wrapped[^1] ^= 0x5A;
+        File.WriteAllBytes(tampered, wrapped);
+        try
+        {
+            Assert.False(BackupCrypto.IsValidKeyFile(tampered));
+            var error = Assert.Throws<InvalidOperationException>(() => BackupCrypto.ReadRawKey(tampered));
+            Assert.Contains("DPAPI", error.Message);
+        }
+        finally { TryDelete(tampered); }
     }
 
     private static string TempFile(string prefix)
