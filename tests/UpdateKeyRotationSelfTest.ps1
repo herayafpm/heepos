@@ -64,7 +64,9 @@ try {
     Expect (Test-Signature $pub2 $payload $sig2) 'Signature tambahan cocok dengan kunci baru'
     Expect (-not (Test-Signature $pub2 $payload $sig1) -and -not (Test-Signature $pub1 $payload $sig2)) 'Signature tidak saling tertukar kunci'
 
-    # Tanpa kunci tambahan, sig2 lama harus dibersihkan.
+    # Tanpa kunci tambahan, sig2 lama harus dibersihkan. Variabel lingkungan dari
+    # pemanggil (mis. rilis transisi) tidak boleh ikut mengaktifkan mode dual-key.
+    [Environment]::SetEnvironmentVariable('HEEPOS_UPDATE_KEY_NEXT', $null)
     & $hostExe -NoProfile -ExecutionPolicy Bypass -File $signScript `
         -Installer $installer -Version 9.9.9 -Notes 'kembali satu kunci' -KeyPath $key1 -OutputFolder $output | Out-Host
     Expect ($LASTEXITCODE -eq 0) 'SignUpdate satu kunci berhasil'
