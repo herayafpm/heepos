@@ -362,6 +362,125 @@ public sealed class OutletAndSyncTests
     }
 
     [Fact]
+    public void Terminal_gift_card_payment_requires_host_connection_by_default()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldAddress = settings.SyncHostAddress;
+        var oldRequire = settings.Get("sync.gift_card_require_online");
+        var code = Unique("GG");
+        var card = new GiftCardRepository().Create(code, 50_000);
+        var product = NewProduct("Produk guard gift card", 50_000, 20_000, 5);
+        Sale Make() => new()
+        {
+            Subtotal = 50_000, Total = 50_000, PaidAmount = 50_000, PaymentMethod = "Gift Card",
+            GiftCardCode = code,
+            Payments = [new SalePayment { Method = "Gift Card", Amount = 50_000 }],
+            Items = [new SaleItem
+            {
+                ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                UnitPrice = 50_000, UnitCost = 20_000, LineTotal = 50_000, UnitName = product.Unit
+            }]
+        };
+        try
+        {
+            settings.SetMany([("sync.mode", "terminal"), ("sync.host_address", "127.0.0.1:1"),
+                ("sync.gift_card_require_online", true)], "uji guard gift card");
+            var error = Assert.Throws<InvalidOperationException>(() => new SaleRepository().CreateSale(Make()));
+            Assert.Contains("Gift Card", error.Message);
+            Assert.Equal(50_000, new GiftCardRepository().GetByCode(code)!.Balance);
+
+            settings.SetMany([("sync.gift_card_require_online", false)], "uji guard gift card nonaktif");
+            var sold = new SaleRepository().CreateSale(Make());
+            Assert.Equal(0, new GiftCardRepository().GetByCode(code)!.Balance);
+            Assert.True(sold.Id > 0);
+        }
+        finally
+        {
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_address", oldAddress),
+                ("sync.gift_card_require_online", oldRequire)], "selesai uji guard gift card");
+        }
+    }
+
+    [Fact]
+    public void Host_applies_remote_sale_return_and_void_adjustments_idempotently()
+    {
+        var product = NewProduct("Produk adjustment", 10_000, 4_000, 10);
+        LanSaleDto MakeSale() => new()
+        {
+            SyncUuid = Guid.NewGuid().ToString("D"), Number = "ADJ-" + Unique("1")[..10],
+            CreatedAt = DateTime.Now, Subtotal = 20_000, Total = 20_000, PaidAmount = 20_000,
+            PaymentMethod = "QRIS", CostTotal = 8_000, OperatorName = "Kasir Adjustment",
+            Items =
+            [
+                new LanSaleItemDto
+                {
+                    Barcode = product.Barcode, Name = product.Name, Qty = 2, UnitPrice = 10_000,
+                    UnitCost = 4_000, LineTotal = 20_000, UnitName = product.Unit, UnitFactor = 1
+                }
+            ],
+            Payments = [new LanPaymentDto { Method = "QRIS", Amount = 20_000 }]
+        };
+        void ApplySale(LanSaleDto dto)
+        {
+            using var conn = Db.Open();
+            using var tx = conn.BeginTransaction();
+            Assert.True(LanSyncService.ApplyRemoteSale(conn, tx, dto));
+            tx.Commit();
+        }
+        bool ApplyAdjustment(LanSaleAdjustmentDto dto)
+        {
+            using var conn = Db.Open();
+            using var tx = conn.BeginTransaction();
+            var result = LanSyncService.ApplyRemoteSaleAdjustment(conn, tx, dto);
+            tx.Commit();
+            return result;
+        }
+
+        var returnedSale = MakeSale();
+        ApplySale(returnedSale);
+        Assert.Equal(8, new ProductRepository().GetById(product.Id)!.Stock);
+        var returnDto = new LanSaleAdjustmentDto
+        {
+            OperationId = "ret-" + Guid.NewGuid().ToString("N"), SaleSyncUuid = returnedSale.SyncUuid,
+            Kind = "return", CreatedAt = DateTime.Now, RefundAmount = 10_000, Restocked = true, Note = "retur uji",
+            Items = [new LanSaleAdjustmentItemDto
+            {
+                ItemIndex = 0, Barcode = product.Barcode, Name = product.Name, Qty = 1, UnitFactor = 1, Amount = 10_000
+            }]
+        };
+        Assert.True(ApplyAdjustment(returnDto));
+        Assert.True(ApplyAdjustment(returnDto));
+        Assert.Equal(9, new ProductRepository().GetById(product.Id)!.Stock);
+        using (var conn = Db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COUNT(*) FROM sale_returns r JOIN sales s ON s.id=r.sale_id WHERE s.sync_uuid=$u";
+            cmd.AddParam("$u", returnedSale.SyncUuid);
+            Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
+        }
+
+        var voidedSale = MakeSale();
+        ApplySale(voidedSale);
+        Assert.Equal(7, new ProductRepository().GetById(product.Id)!.Stock);
+        var voidDto = new LanSaleAdjustmentDto
+        {
+            OperationId = "void-" + Guid.NewGuid().ToString("N"), SaleSyncUuid = voidedSale.SyncUuid,
+            Kind = "void", CreatedAt = DateTime.Now, RefundAmount = 20_000, Note = "void uji"
+        };
+        Assert.True(ApplyAdjustment(voidDto));
+        Assert.True(ApplyAdjustment(voidDto));
+        Assert.Equal(9, new ProductRepository().GetById(product.Id)!.Stock);
+        using (var conn = Db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT status FROM sales WHERE sync_uuid=$u";
+            cmd.AddParam("$u", voidedSale.SyncUuid);
+            Assert.Equal("Voided", cmd.ExecuteScalar() as string);
+        }
+    }
+
+    [Fact]
     public void Host_requires_per_outlet_secret_when_configured()
     {
         var settings = new SettingsRepository();
@@ -396,9 +515,9 @@ public sealed class OutletAndSyncTests
 
             request.RequestId = Guid.NewGuid().ToString("N");
             request.OutletSecret = "RAHASIA-SALAH-123";
-            var wrong = LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request);
-            Assert.False(wrong.Ok);
-            Assert.Contains("Rahasia outlet tidak cocok", wrong.Error);
+            var wrongError = Assert.Throws<InvalidOperationException>(() =>
+                LanSyncService.SendRequest($"127.0.0.1:{port}", pairCode, request));
+            Assert.Contains("Host menolak", wrongError.Message);
 
             request.RequestId = Guid.NewGuid().ToString("N");
             request.OutletSecret = secret;

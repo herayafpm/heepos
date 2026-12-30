@@ -6,7 +6,7 @@
 
 Database dan backup dienkripsi dengan berkas `backup.key`. **Bila kunci hilang, data tidak bisa dibuka oleh siapa pun.**
 
-Di folder data HeePOS, `backup.key` lokal dilindungi Windows DPAPI untuk akun dan komputer tersebut. Untuk cadangan atau memulihkan di komputer lain, gunakan **Ekspor Kunci Backup** yang menghasilkan file `backup.key` mentah 32 byte yang portabel. Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Simpan salinannya di tempat aman, terpisah dari komputer toko.
+Di folder data HeePOS, `backup.key` lokal dilindungi Windows DPAPI untuk akun dan komputer tersebut. Untuk cadangan atau memulihkan di komputer lain, gunakan **Ekspor Kunci Backup** yang menghasilkan file `backup.key` mentah 32 byte yang portabel, atau **Ekspor Kunci Backup (Terkunci Kata Sandi)** yang menghasilkan file terenkripsi PBKDF2-SHA256 + AES-256-GCM. File terenkripsi dapat dibuka lewat tombol **Pulihkan dari Backup** di aplikasi (aplikasi meminta kata sandi) atau didekripsi dengan `tools/Decrypt-BackupKey.ps1` sebelum restore installer. Setelah masuk, pemilik diingatkan mengekspor kunci sampai selesai dilakukan. Simpan salinannya di tempat aman, terpisah dari komputer toko.
 
 ![Kunci backup](../images/backup-kunci.png)
 
@@ -38,6 +38,7 @@ Di **Pengaturan → Backup**, kartu **EKSPOR LAPORAN OTOMATIS** dapat mengekspor
 | --- | --- |
 | **Backup Sekarang** | Buat backup saat ini juga (dan salin otomatis ke tujuan bila aktif) |
 | **Ekspor Kunci Backup** | Ekspor `backup.key` mentah portabel (file lokal di folder data dilindungi DPAPI) |
+| **Ekspor Kunci Backup (Terkunci Kata Sandi)** | Ekspor kunci mentah terbungkus kata sandi (PBKDF2-SHA256 + AES-256-GCM) |
 | **Salin Backup ke USB** | Salin backup terbaru dengan verifikasi. Ada pengingat tiap 7 hari (0 = mati) |
 | **Enkripsi Backup Lama** | Enkripsi backup dari versi lama |
 | **Pulihkan dari Backup** | Kembalikan data |

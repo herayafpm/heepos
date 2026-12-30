@@ -31,6 +31,22 @@ public sealed class BackupKeyExportTests
             Assert.True(BackupKeyExport.IsExported(settings));
             Assert.Contains("diekspor", BackupKeyExport.StatusText(settings));
             Assert.Throws<InvalidOperationException>(() => BackupKeyExport.Export(BackupCrypto.KeyPath, settings));
+
+            var encrypted = Path.Combine(dir, "backup.key.terkunci");
+            BackupKeyExport.ExportEncrypted(encrypted, "sandi-uji-123", settings);
+            Assert.True(BackupKeyExport.IsEncryptedKeyFile(encrypted));
+            Assert.NotEqual(32, File.ReadAllBytes(encrypted).Length);
+            Assert.Equal(rawKey, BackupKeyExport.DecryptKeyFile(encrypted, "sandi-uji-123"));
+            var wrong = Assert.Throws<InvalidOperationException>(() => BackupKeyExport.DecryptKeyFile(encrypted, "sandi-salah-123"));
+            Assert.Contains("Kata sandi", wrong.Message);
+            var restoredTemp = BackupKeyExport.DecryptToTemporaryFile(encrypted, "sandi-uji-123");
+            try
+            {
+                Assert.True(BackupCrypto.IsValidKeyFile(restoredTemp));
+                Assert.Equal(rawKey, BackupCrypto.ReadRawKey(restoredTemp));
+            }
+            finally { File.Delete(restoredTemp); }
+            Assert.Throws<InvalidOperationException>(() => BackupKeyExport.ExportEncrypted(encrypted, "pendek", settings));
             // Kunci hasil ekspor dapat dipakai sebagai kunci eksplisit di komputer lain.
             Assert.True(BackupCrypto.IsValidKeyFile(target));
         }

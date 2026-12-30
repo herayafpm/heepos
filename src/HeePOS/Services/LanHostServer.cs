@@ -27,6 +27,7 @@ public sealed class LanHostServer : IDisposable
     private Task? _loop;
     private string _pairCode = "";
     private Dictionary<string, string> _outletSecrets = new(StringComparer.OrdinalIgnoreCase);
+    private List<byte[]> _candidateKeys = new();
     private string _hostDeviceId = "";
     private string _hostName = "";
     private bool _useTls;
@@ -51,6 +52,9 @@ public sealed class LanHostServer : IDisposable
         if (LanSyncService.IsLegacyPairCode(_pairCode))
             AppLog.Warning("lan", "Kode pasangan LAN lama (<8 karakter) masih diterima; ganti dengan kode baru agar lebih kuat.");
         _outletSecrets = LanSyncService.ParseOutletSecrets(settings.SyncOutletSecrets);
+        _candidateKeys = new List<byte[]> { LanCrypto.DeriveKey(_pairCode) };
+        foreach (var entry in _outletSecrets)
+            _candidateKeys.Add(LanCrypto.DeriveKey(_pairCode, entry.Key, entry.Value));
         _rateLimiter = new LanRateLimiter();
         _authLimiter = new LanRateLimiter();
         _replayCache = new LanReplayCache();
@@ -156,11 +160,17 @@ public sealed class LanHostServer : IDisposable
                 }
                 try
                 {
-                    var key = LanCrypto.DeriveKey(_pairCode);
+                    byte[]? sessionKey = null;
                     while (!timeout.IsCancellationRequested)
                     {
                         string json;
-                        try { json = await LanCrypto.ReceiveAsync(stream, key, timeout.Token); }
+                        try
+                        {
+                            if (sessionKey is null)
+                                (json, sessionKey) = await LanCrypto.ReceiveAnyAsync(stream, _candidateKeys, timeout.Token);
+                            else
+                                json = await LanCrypto.ReceiveAsync(stream, sessionKey, timeout.Token);
+                        }
                         catch (EndOfStreamException) { break; }
                         catch (InvalidDataException ex)
                         {
@@ -176,7 +186,7 @@ public sealed class LanHostServer : IDisposable
                         if (request is null) break;
                         var response = Process(request, remoteKey);
                         var reply = JsonSerializer.Serialize(response);
-                        await LanCrypto.SendAsync(stream, reply, key, timeout.Token);
+                        await LanCrypto.SendAsync(stream, reply, sessionKey, timeout.Token);
                     }
                 }
                 finally
@@ -278,6 +288,7 @@ public sealed class LanHostServer : IDisposable
 
             var errors = new List<string>();
             var acceptedSales = new List<string>();
+            var acceptedSaleAdjustments = new List<string>();
             var acceptedShifts = new List<string>();
             var acceptedProducts = new List<string>();
             var acceptedTransfers = new List<string>();
@@ -494,7 +505,24 @@ public sealed class LanHostServer : IDisposable
                     errors.Add($"Penjualan {sale.Number}: {ex.Message}");
                 }
             }
+            foreach (var adjustment in request.SaleAdjustments)
+            {
+                try
+                {
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    LanSyncService.ApplyRemoteSaleAdjustment(conn, tx, adjustment);
+                    tx.Commit();
+                    acceptedSaleAdjustments.Add(adjustment.OperationId);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning("lan", $"Retur/batal penjualan {adjustment.SaleSyncUuid} gagal diterapkan: {ex.Message}");
+                    errors.Add($"Retur/batal penjualan: {ex.Message}");
+                }
+            }
             response.AcceptedSaleUuids = acceptedSales;
+            response.AcceptedSaleAdjustmentUuids = acceptedSaleAdjustments;
             response.AcceptedShiftUuids = acceptedShifts;
             response.AcceptedProductUuids = acceptedProducts;
             response.AcceptedTransferUuids = acceptedTransfers;

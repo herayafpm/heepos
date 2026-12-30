@@ -110,6 +110,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
         BackupNowCommand = new RelayCommand(BackupNow);
         EncryptLegacyBackupsCommand = new RelayCommand(EncryptLegacyBackups);
         ExportBackupKeyCommand = new RelayCommand(ExportBackupKey);
+        ExportBackupKeyEncryptedCommand = new RelayCommand(ExportBackupKeyEncrypted);
         SaveBackupSettingsCommand = new RelayCommand(SaveBackupConfiguration);
         ChooseReportExportFolderCommand = new RelayCommand(ChooseReportExportFolder);
         SaveReportExportSettingsCommand = new RelayCommand(SaveReportExportConfiguration);
@@ -160,6 +161,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IRefreshable
     public RelayCommand BackupNowCommand { get; }
     public RelayCommand EncryptLegacyBackupsCommand { get; }
     public RelayCommand ExportBackupKeyCommand { get; }
+    public RelayCommand ExportBackupKeyEncryptedCommand { get; }
     public RelayCommand SaveBackupSettingsCommand { get; }
     public RelayCommand ChooseReportExportFolderCommand { get; }
     public RelayCommand SaveReportExportSettingsCommand { get; }

@@ -191,6 +191,23 @@ public sealed partial class LanSyncService
             sales.Add(dto);
             pendingSales.Add(entry);
         }
+        var saleAdjustments = new List<LanSaleAdjustmentDto>();
+        var pendingSaleAdjustments = new List<SyncOutboxEntry>();
+        foreach (var entry in pending.Where(e => e.Entity == "sale_adjustment"))
+        {
+            try
+            {
+                var adjustment = JsonSerializer.Deserialize<LanSaleAdjustmentDto>(entry.Payload, JsonOptions);
+                if (adjustment is null) { _sync.MarkOutboxSent([entry.Seq]); continue; }
+                adjustment.OperationId = entry.OperationUuid;
+                saleAdjustments.Add(adjustment);
+                pendingSaleAdjustments.Add(entry);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+        }
         var shifts = new List<LanShiftDto>();
         var pendingShifts = new List<SyncOutboxEntry>();
         var sentShiftUuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -335,7 +352,7 @@ public sealed partial class LanSyncService
             OutletCode = outletCode,
             OutletSecret = _settings.SyncOutletSecret.Trim(),
             Token = _settings.SyncToken, SinceSeq = _settings.SyncLastHostSeq,
-            Sales = sales, Shifts = shifts, Products = products, Transfers = transfers,
+            Sales = sales, SaleAdjustments = saleAdjustments, Shifts = shifts, Products = products, Transfers = transfers,
             Members = members, Vouchers = vouchers, GiftCards = giftCards, PurchaseOrders = purchaseOrders,
             SupplierInvoices = supplierInvoices, SupplierPayments = supplierPayments,
             SupplierReturns = supplierReturns, SupplierRefunds = supplierRefunds
@@ -356,6 +373,7 @@ public sealed partial class LanSyncService
         if (!string.IsNullOrWhiteSpace(response.Token) && response.Token != _settings.SyncToken)
             _settings.SyncToken = response.Token;
         var acceptedSales = new HashSet<string>(response.AcceptedSaleUuids, StringComparer.OrdinalIgnoreCase);
+        var acceptedSaleAdjustments = new HashSet<string>(response.AcceptedSaleAdjustmentUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedShifts = new HashSet<string>(response.AcceptedShiftUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedProducts = new HashSet<string>(response.AcceptedProductUuids, StringComparer.OrdinalIgnoreCase);
         var acceptedTransfers = new HashSet<string>(response.AcceptedTransferUuids, StringComparer.OrdinalIgnoreCase);
@@ -370,6 +388,7 @@ public sealed partial class LanSyncService
         var acceptedSupplierRefunds = new HashSet<string>(response.AcceptedSupplierRefundUuids, StringComparer.OrdinalIgnoreCase);
         var sentSeqs = new List<long>();
         sentSeqs.AddRange(pendingSales.Where(e => acceptedSales.Contains(e.EntityUuid)).Select(e => e.Seq));
+        sentSeqs.AddRange(pendingSaleAdjustments.Where(e => acceptedSaleAdjustments.Contains(e.OperationUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingShifts.Where(e => acceptedShifts.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingProducts.Where(e => acceptedProducts.Contains(e.EntityUuid)).Select(e => e.Seq));
         sentSeqs.AddRange(pendingTransfers.Where(e => acceptedTransfers.Contains(e.EntityUuid)).Select(e => e.Seq));
@@ -393,6 +412,8 @@ public sealed partial class LanSyncService
         sentSeqs.AddRange(pendingSupplierRefunds.Where(e => acceptedSupplierRefunds.Contains(e.EntityUuid)).Select(e => e.Seq));
         if (sentSeqs.Count > 0) _sync.MarkOutboxSent(sentSeqs);
         foreach (var entry in pendingSales.Where(e => !acceptedSales.Contains(e.EntityUuid)))
+            _sync.MarkOutboxFailed(entry.Seq, response.Error);
+        foreach (var entry in pendingSaleAdjustments.Where(e => !acceptedSaleAdjustments.Contains(e.OperationUuid)))
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
         foreach (var entry in pendingShifts.Where(e => !acceptedShifts.Contains(e.EntityUuid)))
             _sync.MarkOutboxFailed(entry.Seq, response.Error);
@@ -429,6 +450,7 @@ public sealed partial class LanSyncService
         _settings.SyncLastSyncAt = DateTime.Now.ToString("O", CultureInfo.InvariantCulture);
         var parts = new List<string>();
         if (sales.Count > 0) parts.Add($"{acceptedSales.Count}/{sales.Count} penjualan");
+        if (saleAdjustments.Count > 0) parts.Add($"{acceptedSaleAdjustments.Count}/{saleAdjustments.Count} retur/batal penjualan");
         if (shifts.Count > 0) parts.Add($"{acceptedShifts.Count}/{shifts.Count} shift kas");
         if (products.Count > 0) parts.Add($"{acceptedProducts.Count}/{products.Count} produk");
         if (transfers.Count > 0) parts.Add($"{acceptedTransfers.Count}/{transfers.Count} transfer stok");
@@ -465,6 +487,26 @@ public sealed partial class LanSyncService
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Di mode Terminal, pembayaran gift card memerlukan host LAN terhubung (default)
+    /// agar saldo kartu bersama tidak dipakai ganda saat offline.
+    /// </summary>
+    public static void EnsureGiftCardHostAvailable(SettingsRepository? settings = null)
+    {
+        settings ??= new SettingsRepository();
+        if (settings.SyncMode != "terminal" || !settings.SyncGiftCardRequireOnline) return;
+        try
+        {
+            new LanSyncService(settings).TestConnection();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            throw new InvalidOperationException(
+                "Pembayaran Gift Card di mode Terminal memerlukan koneksi ke host LAN agar saldo kartu tidak terpakai ganda. " +
+                "Sambungkan host lalu coba lagi, atau nonaktifkan 'Tolak pembayaran gift card saat host tidak terhubung' di Pengaturan → Sinkronisasi.", ex);
         }
     }
 
@@ -524,7 +566,11 @@ public sealed partial class LanSyncService
                 }, cts.Token).GetAwaiter().GetResult();
                 stream = ssl;
             }
-            var key = LanCrypto.DeriveKey(pairCode);
+            var keyOutlet = (request.OutletCode ?? "").Trim().ToUpperInvariant();
+            if (keyOutlet.Length == 0) keyOutlet = "PUSAT";
+            var key = string.IsNullOrWhiteSpace(request.OutletSecret)
+                ? LanCrypto.DeriveKey(pairCode)
+                : LanCrypto.DeriveKey(pairCode, keyOutlet, request.OutletSecret);
             if (string.IsNullOrWhiteSpace(request.IssuedAtUtc))
                 request.IssuedAtUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             var json = JsonSerializer.Serialize(request);
@@ -547,7 +593,7 @@ public sealed partial class LanSyncService
         catch (SocketException ex) { throw new InvalidOperationException("Tidak dapat terhubung ke host LAN: " + ex.Message); }
         catch (AuthenticationException ex) { throw new InvalidOperationException("TLS LAN gagal: " + ex.Message + ". Periksa pengaturan TLS host/terminal dan fingerprint sertifikat host."); }
         catch (InvalidDataException ex) { throw new InvalidOperationException(ex.Message); }
-        catch (EndOfStreamException) { throw new InvalidOperationException("Host menolak pesan: kode pasangan/TLS salah atau koneksi ditutup."); }
+        catch (EndOfStreamException) { throw new InvalidOperationException("Host menolak pesan: kode pasangan, rahasia outlet, atau TLS salah/koneksi ditutup."); }
         catch (IOException ex) { throw new InvalidOperationException("Komunikasi LAN gagal: " + ex.Message); }
         finally
         {

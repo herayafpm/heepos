@@ -255,6 +255,219 @@ public sealed partial class LanSyncService
         return true;
     }
 
+    /// <summary>
+    /// Menerapkan retur/void penjualan terminal ke penjualan yang sudah tersinkron di host.
+    /// Idempoten berdasarkan OperationId (disimpan di sync_inbox).
+    /// </summary>
+    public static bool ApplyRemoteSaleAdjustment(SqliteConnection conn, SqliteTransaction tx, LanSaleAdjustmentDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.OperationId))
+            throw new InvalidOperationException("Retur/batal penjualan tanpa OperationId.");
+        if (string.IsNullOrWhiteSpace(dto.SaleSyncUuid))
+            throw new InvalidOperationException("Retur/batal penjualan tanpa UUID penjualan.");
+        var operationUuid = "sale_adjustment:" + dto.OperationId.Trim();
+        using (var applied = conn.CreateCommand())
+        {
+            applied.Transaction = tx;
+            applied.CommandText = "SELECT 1 FROM sync_inbox WHERE operation_uuid=$u";
+            applied.AddParam("$u", operationUuid);
+            if (applied.ExecuteScalar() is not null) return true;
+        }
+
+        var now = Db.Iso(DateTime.Now);
+        long saleId;
+        string number;
+        string status;
+        long? memberId;
+        long total, pointsEarned, pointsRedeemed;
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = "SELECT id,number,status,member_id,total,points_earned,points_redeemed FROM sales WHERE sync_uuid=$u LIMIT 1";
+            find.AddParam("$u", dto.SaleSyncUuid.Trim());
+            using var r = find.ExecuteReader();
+            if (!r.Read()) throw new InvalidOperationException($"Penjualan {dto.SaleSyncUuid} belum tersinkron di host.");
+            saleId = r.GetInt64(0); number = r.GetString(1); status = r.GetString(2);
+            memberId = r.IsDBNull(3) ? null : r.GetInt64(3);
+            total = r.GetInt64(4); pointsEarned = r.GetInt64(5); pointsRedeemed = r.GetInt64(6);
+        }
+
+        var items = new List<HostSaleItem>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                SELECT id,product_id,barcode,name,qty,unit_cost,unit_factor,returned_qty,is_stockless
+                FROM sale_items WHERE sale_id=$id ORDER BY id
+                """;
+            cmd.AddParam("$id", saleId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                items.Add(new HostSaleItem
+                {
+                    Id = r.GetInt64(0), ProductId = r.GetInt64(1), Barcode = r.GetString(2), Name = r.GetString(3),
+                    Qty = r.GetInt64(4), UnitCost = r.GetInt64(5), UnitFactor = r.GetInt64(6),
+                    ReturnedQty = r.GetInt64(7), IsStockless = r.GetInt64(8) != 0
+                });
+            }
+        }
+
+        var kind = (dto.Kind ?? "").Trim().ToLowerInvariant();
+        var note = dto.Note ?? "";
+        if (kind == "void")
+        {
+            if (status == "Voided")
+            {
+                RecordAdjustmentInbox(conn, tx, operationUuid, now);
+                return true;
+            }
+            if (status != "Completed") throw new InvalidOperationException($"Penjualan {number} berstatus {status}, tidak dapat dibatalkan.");
+            if (items.Any(i => i.ReturnedQty > 0))
+                throw new InvalidOperationException($"Penjualan {number} sudah memiliki retur dan tidak dapat dibatalkan.");
+            using (var update = conn.CreateCommand())
+            {
+                update.Transaction = tx;
+                update.CommandText = "UPDATE sales SET status='Voided', note=$note WHERE id=$id";
+                update.AddParam("$note", note); update.AddParam("$id", saleId);
+                update.ExecuteNonQuery();
+            }
+            foreach (var item in items) RestoreHostStock(conn, tx, item, item.Qty, "void", number, note);
+            if (memberId.HasValue)
+            {
+                MemberRepository.AddTransactionPoints(conn, tx, memberId.Value,
+                    -pointsEarned, -pointsRedeemed, -total, now, reference: number, kind: "Pembatalan");
+                long kasbonPaid;
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.Transaction = tx;
+                    cmd.CommandText = "SELECT COALESCE(SUM(amount),0) FROM sale_payments WHERE sale_id=$id AND method='Kasbon'";
+                    cmd.AddParam("$id", saleId);
+                    kasbonPaid = Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+                }
+                if (kasbonPaid > 0)
+                    MemberCreditRepository.Reverse(conn, tx, memberId.Value, saleId, kasbonPaid, "Pembatalan", "Void " + number);
+            }
+            AuditLog.Write(conn, tx, "sale.void.sync", $"{number}, alasan: {note}");
+        }
+        else if (kind == "return")
+        {
+            if (status != "Completed") throw new InvalidOperationException($"Penjualan {number} tidak dapat diretur (status {status}).");
+            if (dto.Items.Count == 0) throw new InvalidOperationException($"Retur penjualan {number} tidak memiliki item.");
+            long returnId;
+            using (var insert = conn.CreateCommand())
+            {
+                insert.Transaction = tx;
+                insert.CommandText = """
+                    INSERT INTO sale_returns(sale_id,created_at,refund_amount,restocked,note)
+                    VALUES($sale,$created,$refund,$restocked,$note)
+                    """;
+                insert.AddParam("$sale", saleId);
+                insert.AddParam("$created", Db.Iso(dto.CreatedAt == default ? DateTime.Now : dto.CreatedAt));
+                insert.AddParam("$refund", Math.Max(0, dto.RefundAmount));
+                insert.AddParam("$restocked", dto.Restocked ? 1 : 0);
+                insert.AddParam("$note", note);
+                insert.ExecuteNonQuery();
+                insert.CommandText = "SELECT last_insert_rowid()";
+                returnId = Convert.ToInt64(insert.ExecuteScalar());
+            }
+            foreach (var line in dto.Items)
+            {
+                if (line.ItemIndex < 0 || line.ItemIndex >= items.Count)
+                    throw new InvalidOperationException($"Indeks item retur tidak valid pada penjualan {number}.");
+                var item = items[line.ItemIndex];
+                if (!string.IsNullOrWhiteSpace(line.Barcode) &&
+                    !item.Barcode.Equals(line.Barcode.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Item retur tidak cocok dengan penjualan {number}.");
+                if (line.Qty <= 0 || line.Qty > item.Qty - item.ReturnedQty)
+                    throw new InvalidOperationException($"Jumlah retur tidak valid untuk {item.Name} pada penjualan {number}.");
+                using (var update = conn.CreateCommand())
+                {
+                    update.Transaction = tx;
+                    update.CommandText = "UPDATE sale_items SET returned_qty=returned_qty+$q WHERE id=$id";
+                    update.AddParam("$q", line.Qty); update.AddParam("$id", item.Id);
+                    update.ExecuteNonQuery();
+                }
+                using (var insert = conn.CreateCommand())
+                {
+                    insert.Transaction = tx;
+                    insert.CommandText = """
+                        INSERT INTO sale_return_items(return_id,sale_item_id,name,qty,amount)
+                        VALUES($ret,$item,$name,$qty,$amount)
+                        """;
+                    insert.AddParam("$ret", returnId); insert.AddParam("$item", item.Id);
+                    insert.AddParam("$name", string.IsNullOrWhiteSpace(line.Name) ? item.Name : line.Name);
+                    insert.AddParam("$qty", line.Qty); insert.AddParam("$amount", Math.Max(0, line.Amount));
+                    insert.ExecuteNonQuery();
+                }
+                item.ReturnedQty += line.Qty;
+                if (!item.IsStockless)
+                {
+                    if (dto.Restocked) RestoreHostStock(conn, tx, item, line.Qty, "return", number, note);
+                    else ProductRepository.InsertMovement(conn, item.ProductId, 0, "return-damaged", number,
+                        item.UnitFactor <= 0 ? item.UnitCost : item.UnitCost / item.UnitFactor, note, tx);
+                }
+            }
+            AuditLog.Write(conn, tx, "sale.return.sync", $"{number}, refund {dto.RefundAmount:N0}");
+        }
+        else
+        {
+            throw new InvalidOperationException($"Jenis penyesuaian penjualan tidak dikenal: {dto.Kind}.");
+        }
+
+        RecordAdjustmentInbox(conn, tx, operationUuid, now);
+        SyncRepository.LogChange(conn, tx, "sale", dto.SaleSyncUuid, "upsert",
+            new { number, adjustment = kind, from = "terminal" });
+        return true;
+    }
+
+    private sealed class HostSaleItem
+    {
+        public long Id { get; init; }
+        public long ProductId { get; init; }
+        public string Barcode { get; init; } = "";
+        public string Name { get; init; } = "";
+        public long Qty { get; init; }
+        public long UnitCost { get; init; }
+        public long UnitFactor { get; init; }
+        public long ReturnedQty { get; set; }
+        public bool IsStockless { get; init; }
+    }
+
+    private static void RestoreHostStock(SqliteConnection conn, SqliteTransaction tx, HostSaleItem item,
+        long qty, string movementType, string reference, string note)
+    {
+        if (item.IsStockless) return;
+        var factor = item.UnitFactor < 1 ? 1 : item.UnitFactor;
+        var baseQty = checked(qty * factor);
+        using (var update = conn.CreateCommand())
+        {
+            update.Transaction = tx;
+            update.CommandText = "UPDATE products SET stock=stock+$q, updated_at=$now WHERE id=$id";
+            update.AddParam("$q", baseQty); update.AddParam("$now", Db.Iso(DateTime.Now)); update.AddParam("$id", item.ProductId);
+            if (update.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException($"Produk item {item.Name} tidak ditemukan di host.");
+        }
+        StockBatchLedger.Restore(conn, tx, new SaleItem
+        {
+            Id = item.Id, ProductId = item.ProductId, Barcode = item.Barcode, Name = item.Name,
+            Qty = item.Qty, UnitCost = item.UnitCost, UnitFactor = factor,
+            ReturnedQty = movementType == "return" ? item.ReturnedQty - qty : item.ReturnedQty,
+            IsStockless = item.IsStockless
+        }, qty);
+        ProductRepository.InsertMovement(conn, item.ProductId, baseQty, movementType, reference,
+            item.UnitCost / factor, note, tx);
+    }
+
+    private static void RecordAdjustmentInbox(SqliteConnection conn, SqliteTransaction tx, string operationUuid, string now)
+    {
+        using var inbox = conn.CreateCommand();
+        inbox.Transaction = tx;
+        inbox.CommandText = "INSERT OR IGNORE INTO sync_inbox(operation_uuid,device_id,applied_at) VALUES($u,'terminal',$now)";
+        inbox.AddParam("$u", operationUuid); inbox.AddParam("$now", now);
+        inbox.ExecuteNonQuery();
+    }
+
     private static void ValidateRemoteSale(SqliteConnection conn, SqliteTransaction tx, LanSaleDto dto, long? memberId)
     {
         if (string.IsNullOrWhiteSpace(dto.PaymentMethod))

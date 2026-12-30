@@ -87,6 +87,17 @@ public static class BackupCrypto
     public static byte[] ReadRawKey(string? keyPath = null)
         => ReadKey(ResolveKeyPath(keyPath));
 
+    /// <summary>Menulis kunci mentah ke file lokal dengan pembungkus DPAPI (Windows) + ACL ketat.</summary>
+    public static void WriteProtectedKeyFile(string path, byte[] rawKey)
+    {
+        if (rawKey is null || rawKey.Length != KeySize)
+            throw new InvalidOperationException("Kunci backup tidak valid. Pulihkan file backup.key dari cadangan.");
+        WriteKeyAtomically(path, rawKey, overwrite: true);
+        try { File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden); }
+        catch (Exception) { /* hidden is cosmetic */ }
+        ProtectKeyFile(path);
+    }
+
     /// <summary>Hash pendek identitas kunci mentah; tidak membocorkan materi kunci.</summary>
     public static string GetKeyFingerprint(string? keyPath = null)
     {

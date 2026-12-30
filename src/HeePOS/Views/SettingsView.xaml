@@ -366,6 +366,7 @@
                                     <Button Content="Backup Sekarang" Style="{StaticResource PrimaryButton}" Command="{Binding BackupNowCommand}" Margin="0,0,8,8" />
                                     <Button Content="Enkripsi Backup Lama" Command="{Binding EncryptLegacyBackupsCommand}" Margin="0,0,8,8" />
                                     <Button Content="Ekspor Kunci Backup" Command="{Binding ExportBackupKeyCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Ekspor Kunci Backup (Terkunci Kata Sandi)" Command="{Binding ExportBackupKeyEncryptedCommand}" Margin="0,0,8,8" />
                                     <Button Content="Salin Backup ke USB" Command="{Binding CopyToUsbCommand}" Margin="0,0,0,8" />
                                 </WrapPanel>
                                 <TextBlock Text="Ingatkan salin backup ke USB setiap (hari, 0 = nonaktif)" Style="{StaticResource FieldLabelText}" Margin="0,10,0,4" />

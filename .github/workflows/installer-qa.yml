@@ -103,3 +103,19 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           path: ${{ runner.temp }}/heepos-installer-qa-results/**
+
+  published-release-qa:
+    name: Published release update QA
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify published GitHub release update assets
+        shell: pwsh
+        run: ./tests/VerifyPublishedRelease.ps1 -Repository ${{ github.repository }} -Tag ${{ github.ref_name }} -WaitSeconds 600
