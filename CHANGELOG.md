@@ -1,5 +1,9 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- **Bukti QA pasca-rilis 1.17.0 -> 1.18.0:** update dalam aplikasi via GitHub Releases lulus 32 pemeriksaan, mode folder lokal/USB lulus 35 pemeriksaan, dan wizard upgrade UI lulus mode Advanced (118), OpenApp (113), Clean (94); bukti diperbarui di `docs/UJI-LAPANGAN.md` dan `docs/PENGEMBANGAN.md`. Rilis 1.18.0 lulus 8 blok QA sandbox (`qa-summary-1.18.0.json/.md`: installer-restore 47/47 termasuk migrasi DPAPI) dengan manifest ditandatangani hanya oleh kunci rotasi baru.
+
 ## [1.18.0] - 30 Desember 2026
 
 - **Hardening backup key dengan DPAPI:** salinan lokal `backup.key` di folder data kini dibungkus Windows DPAPI (`CurrentUser`) dengan entropi aplikasi dan ACL ketat; file mentah 32 byte dari versi lama tetap diterima lalu otomatis dimigrasikan saat aplikasi dibuka. **Ekspor Kunci Backup** tetap menulis kunci mentah portabel untuk restore di komputer lain dan cadangan, dengan verifikasi salinan serta sidik jari kunci mentah yang kompatibel dengan ekspor lama. Restore, fixture QA, dan tes backup/restore diperbarui; `backup.key` lokal yang disalin ke akun/komputer lain ditolak dengan pesan jelas.
