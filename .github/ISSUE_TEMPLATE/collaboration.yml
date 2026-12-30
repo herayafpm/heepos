@@ -1,0 +1,42 @@
+name: Kolaborasi / uji perangkat
+description: Ajukan kolaborasi pengembangan, bantuan sertifikat code signing, atau pengujian perangkat fisik/lapangan.
+title: "[Kolaborasi]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih atas minat untuk berkolaborasi mengembangkan HeePOS. Jangan menyertakan kunci privat, data pelanggan, PIN, kode pasangan LAN, atau kredensial sensitif.
+  - type: dropdown
+    id: jenis
+    attributes:
+      label: Jenis kolaborasi
+      options:
+        - Bantuan sertifikat code signing produksi
+        - Uji perangkat fisik / lapangan
+        - Pengembangan kode bersama
+        - Lainnya
+    validations:
+      required: true
+  - type: textarea
+    id: kontribusi
+    attributes:
+      label: Apa yang dapat Anda kontribusikan?
+      description: Misalnya model perangkat, jenis sertifikat, lingkungan lab, atau area kode yang diminati.
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Detail tambahan
+      description: Opsional. Rencana pengujian, jadwal, atau tautan referensi.
+    validations:
+      required: false
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya tidak menyertakan data sensitif, kunci privat, atau kerentanan keamanan di issue ini.
+          required: true
+        - label: Saya bersedia berdiskusi terbuka sesuai Code of Conduct proyek.
+          required: true

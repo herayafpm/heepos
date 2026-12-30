@@ -6,6 +6,16 @@ Kontribusi dalam bentuk laporan bug, usulan fitur, perbaikan kode, dokumentasi, 
 
 Harap patuhi [Code of Conduct](CODE_OF_CONDUCT.md). Untuk kerentanan keamanan, jangan buka issue publik — ikuti [SECURITY.md](SECURITY.md).
 
+## Peluang kolaborasi saat ini
+
+Kami secara khusus mengundang kontribusi untuk:
+
+- **Sertifikat code signing produksi** (OV/EV atau Azure Trusted Signing) atau dukungan proses penandatanganan installer agar peringatan SmartScreen dapat dihilangkan.
+- **Uji perangkat fisik dan lapangan:** printer struk 58/80 mm dan A4, scanner barcode, timbangan, laci kas, QRIS nyata, jaringan multi-PC dengan firewall, SmartScreen/Smart App Control di PC bersih, serta pengujian listrik mati fisik. Sertakan model perangkat, versi Windows, dan log bukti tanpa data pelanggan.
+- **Pengembangan bersama** untuk isolasi secret per outlet, sinkronisasi gift card yang lebih aman saat offline, dan peningkatan keandalan backup/restore.
+
+Untuk mengajukan kolaborasi, buka issue dengan templat **Kolaborasi / uji perangkat** atau hubungi [@herayafpm](https://github.com/herayafpm). Kontribusi kode tetap mengikuti alur pull request di bawah.
+
 ## Prasyarat
 
 - Windows 10/11 64-bit (aplikasi memakai WPF).

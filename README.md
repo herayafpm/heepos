@@ -87,6 +87,16 @@ Struktur, tes lengkap, installer, paket pembaruan, dan code signing: [docs/PENGE
 
 Panduan lain: [code signing](docs/CODE-SIGNING.md) | [checklist rilis](docs/CHECKLIST-RILIS.md) | [daftar periksa uji lapangan](docs/UJI-LAPANGAN.md) | [templat log uji lapangan](docs/TEMPLATE-LOG-UJI-LAPANGAN.md) | [provenance & SBOM](docs/PROVENANCE.md) | [migrasi & rollback](docs/MIGRASI-ROLLBACK.md) | [panduan pengguna](docs/panduan/README.md).
 
+## Keterbatasan saat ini dan peluang kolaborasi
+
+Proyek ini dikembangkan terbuka dan saat ini masih memiliki keterbatasan berikut:
+
+- **Installer belum ditandatangani secara digital (Authenticode).** Sertifikat code signing produksi (OV/EV atau Azure Trusted Signing) belum tersedia, sehingga Windows SmartScreen dapat menampilkan peringatan dan Smart App Control dapat memblokir installer. Manifest pembaruan tetap ditandatangani RSA-PSS dan diverifikasi aplikasi.
+- **Uji perangkat fisik dan lapangan belum dijalankan.** Pengujian otomatis sudah mencakup Windows Sandbox dan data sintetis, tetapi printer termal/A4, scanner barcode, timbangan, laci kas, QRIS nyata, jaringan multi-PC dengan firewall, SmartScreen di PC bersih, dan simulasi listrik mati fisik perlu diuji di perangkat nyata.
+- Batasan desain lain (isolasi secret per outlet, `backup.key` ekspor mentah, layanan GitHub lanjutan, dan repo arsip privat) dijelaskan di [SECURITY.md](SECURITY.md).
+
+**Ajakan berkontribusi:** jika Anda memiliki sertifikat/akses code signing, perangkat toko nyata, laboratorium pengujian Windows bersih, atau ingin mengembangkan HeePOS bersama, silakan buka issue melalui [templat kolaborasi](https://github.com/herayafpm/heepos/issues/new/choose) atau hubungi pemelihara [@herayafpm](https://github.com/herayafpm). Kami terbuka untuk diskusi pengembangan bersama, pengujian lapangan bersama, atau dukungan sertifikat penandatanganan.
+
 ## Kontribusi dan keamanan
 
 Kontribusi terbuka untuk siapa saja. Baca [CONTRIBUTING.md](CONTRIBUTING.md) untuk prasyarat, pedoman kode, dan daftar pemeriksaan sebelum membuat pull request. Laporkan kerentanan keamanan secara privat sesuai [SECURITY.md](SECURITY.md), bukan melalui issue publik. Partisipasi dalam proyek ini tunduk pada [Code of Conduct](CODE_OF_CONDUCT.md).
