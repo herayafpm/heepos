@@ -210,12 +210,19 @@ Setelah rilis transisi terpasang luas, langkah 4 memakai `HEEPOS_UPDATE_KEY` =
 kunci baru tanpa `HEEPOS_UPDATE_KEY_NEXT`, lalu hapus blok public key lama dari
 `update-public.pem`.
 
-Status persiapan rotasi (30 Desember 2026): public key baru dengan fingerprint
-SHA-256 `bddfc82ac1ad7a234bf70dcb7b284baf6c7ebeb90fa04e765a06ed67251db577`
-sudah ditambahkan ke `src/HeePOS/Resources/update-public.pem`; blok kunci lama
-tetap dipertahankan. Kunci privat baru disimpan di luar repositori dan belum
-dipakai sebagai penanda tangan utama. Rilis berikutnya harus menjadi rilis
-transisi dual-sign dengan `HEEPOS_UPDATE_KEY_NEXT` menunjuk kunci privat baru.
+Status rotasi (30 Desember 2026): **selesai**. Rilis transisi 1.17.0 ditandatangani
+dua kunci (`update.json.sig` dengan kunci lama dan `update.json.sig2` dengan kunci
+baru fingerprint SHA-256 `bddfc82ac1ad7a234bf70dcb7b284baf6c7ebeb90fa04e765a06ed67251db577`).
+Karena 1.17.0 belum dipakai luas, rotasi diselesaikan pada persiapan rilis 1.18.0:
+kunci baru menjadi penanda tangan utama (`HEEPOS_UPDATE_KEY` menunjuk
+`heepos-update-key.private.pem` di luar repo, tanpa `HEEPOS_UPDATE_KEY_NEXT`),
+dan blok public key lama sudah dihapus dari `src/HeePOS/Resources/update-public.pem`.
+Rilis 1.18.0 ke atas ditandatangani hanya dengan kunci baru. Pengguna versi 1.16.0
+atau lebih lama yang belum pernah memasang 1.17.0 harus memasang installer 1.17.0
+atau 1.18.0 secara manual sekali; setelah 1.17.0/1.18.0 terpasang, pembaruan
+otomatis berikutnya memakai kunci baru. Kunci privat lama di
+`tools/UpdateKey/update-key.private.pem` sudah tidak dipakai dan sebaiknya
+dihapus/diarsipkan setelah cadangan terenkripsi dipastikan aman.
 
 `VerifyRelease.ps1` tetap menghitung satu pemeriksaan tanda tangan manifest
 (tidak mengubah jumlah pemeriksaan paket) dan menerima `.sig` atau `.sig2` yang

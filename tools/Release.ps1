@@ -118,7 +118,7 @@ $updateKeyOverride = [Environment]::GetEnvironmentVariable('HEEPOS_UPDATE_KEY')
 $updateKey = if (-not [string]::IsNullOrWhiteSpace($updateKeyOverride)) { $updateKeyOverride }
     else { Join-Path $root 'tools\UpdateKey\update-key.private.pem' }
 if (-not (Test-Path -LiteralPath $updateKey -PathType Leaf)) {
-    Fail "Kunci privat manifest pembaruan tidak ditemukan: $updateKey. Atur HEEPOS_UPDATE_KEY atau sediakan path kunci lama."
+    Fail "Kunci privat manifest pembaruan tidak ditemukan: $updateKey. Atur HEEPOS_UPDATE_KEY ke kunci privat pembaruan di luar repo."
 }
 $updateKeyNext = [Environment]::GetEnvironmentVariable('HEEPOS_UPDATE_KEY_NEXT')
 if (-not [string]::IsNullOrWhiteSpace($updateKeyNext) -and -not (Test-Path -LiteralPath $updateKeyNext -PathType Leaf)) {
