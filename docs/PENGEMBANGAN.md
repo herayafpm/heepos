@@ -2,7 +2,7 @@
 
 [README utama](../README.md) · [Panduan pengguna](panduan/README.md) · [Kontribusi](../CONTRIBUTING.md) · [Keamanan](../SECURITY.md)
 
-Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.21.0**, skema data **22**.
+Aplikasi WPF (.NET 10) dengan database SQLite terenkripsi SQLCipher 4. Versi **1.22.0**, skema data **22**.
 
 ## Menyiapkan
 
@@ -76,13 +76,13 @@ pwsh -NoProfile -STA -Command '& ./tests/RunSmokeTest.ps1 -Configuration Release
 
 # Uji installer/restore/uninstall/upgrade sebagai user non-admin
 pwsh -NoProfile -File tests/ui/Start-InstallerSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures") `
   -PreviousInstaller <path-HeePOS-Setup-sebelumnya.exe>
 
 # Uji upgrade UI interaktif (Advanced/OpenApp/Clean)
 pwsh -NoProfile -File tests/ui/Start-UiSandbox.ps1 -Mode Advanced `
-  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.21.0.exe
+  -OldInstaller <path-HeePOS-Setup-lama.exe> -NewInstaller installer/output/HeePOS-Setup-1.22.0.exe
 
 # Uji update dalam aplikasi dari GitHub Releases (butuh koneksi internet di guest)
 pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
@@ -90,29 +90,29 @@ pwsh -NoProfile -File tests/ui/Start-AppUpdateSandbox.ps1 `
 
 # Uji UI ekspor laporan terjadwal (Excel + PDF) di Windows Sandbox
 pwsh -NoProfile -File tests/ui/Start-ReportExportSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe
 
 # Uji UI backup + kunci + backup lama + restore di Windows Sandbox
 pwsh -NoProfile -File tests/ui/Start-BackupRestoreSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures")
 
 # Uji UI wizard restore installer (backup terenkripsi + backup.key lintas komputer)
 pwsh -NoProfile -File tests/ui/Start-InstallerRestoreSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe `
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe `
   -FixtureDirectory (Join-Path $env:TEMP "heepos-fixtures-qa/fixtures")
 
 # Uji UI LAN end-to-end (host + terminal + TLS + rotasi sertifikat)
 pwsh -NoProfile -File tests/ui/Start-LanSyncSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe
 
 # Uji UI PIN step-up + kunci otomatis idle saat dialog modal terbuka
 pwsh -NoProfile -File tests/ui/Start-AuditUxSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe
 
 # Uji UI dasbor web pemilik LAN (HTTP/HTTPS, kode salah, rate limit)
 pwsh -NoProfile -File tests/ui/Start-DashboardSandbox.ps1 `
-  -Installer installer/output/HeePOS-Setup-1.21.0.exe
+  -Installer installer/output/HeePOS-Setup-1.22.0.exe
 
 # Uji mandiri penandatanganan transisi rotasi kunci manifest
 pwsh -NoProfile -File tests/UpdateKeyRotationSelfTest.ps1
@@ -143,7 +143,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1
 pwsh -NoProfile -File build-installer.ps1
 ```
 
-Hasil: `installer\output\HeePOS-Setup-1.21.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
+Hasil: `installer\output\HeePOS-Setup-1.22.0.exe`. Folder `publish\` hanya bahan installer, bukan versi portable. Detail di [installer/README.md](../installer/README.md).
 
 Kunci privat pembaruan dapat berada di luar repo lewat `HEEPOS_UPDATE_KEY` (menggantikan path default `tools/UpdateKey/update-key.private.pem`); `HEEPOS_UPDATE_KEY_NEXT` menandatangani manifest transisi `update.json.sig2` dengan kunci berikutnya. Bila kunci utama tidak ada, manifest `update.json`/`update.json.sig` tidak dibuat dan verifikasi otomatis berjalan dalam mode `-AllowUnsignedManifest` (hanya untuk paket uji, bukan pembaruan otomatis). Bila kunci tersedia, PowerShell 7 menandatangani manifest lalu verifikasi default mewajibkan manifest bertanda tangan.
 
@@ -154,7 +154,7 @@ Mulai rilis 1.6.3 sumber update dapat berupa **GitHub Releases** (bawaan instala
 Restore senyap:
 
 ```powershell
-.\HeePOS-Setup-1.21.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\HeePOS-Setup-1.22.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /RESTOREFILE="D:\Backup\pos-20261106-120000.db"
 ```
 
@@ -222,8 +222,8 @@ Updater hanya menerima `update.json` dengan `update.json.sig` valid (atau `updat
 
 ```json
 {
-  "version": "1.21.0",
-  "file": "HeePOS-Setup-1.21.0.exe",
+  "version": "1.22.0",
+  "file": "HeePOS-Setup-1.22.0.exe",
   "sha256": "hash-sha256-file-installer",
   "notes": "Ringkasan perubahan."
 }

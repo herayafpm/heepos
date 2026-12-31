@@ -1,6 +1,6 @@
 # Riwayat Perubahan
 
-## Belum dirilis
+## [1.22.0] - 31 Desember 2026
 
 - **Pelepasan reservasi gift card eksplisit:** terminal dapat mengirim `gift_card_release` idempoten; checkout yang gagal setelah reservasi berhasil melepaskan saldo di host secara otomatis (fallback kedaluwarsa 15 menit tetap ada).
 - **Fuzzing/property tests:** FsCheck ditambahkan untuk parser QRIS TLV, nominal uang, token bantuan, dan kunci backup terenkripsi; fuzz test menemukan dan memperbaiki bug panjang TLV negatif di `QrisService`.
