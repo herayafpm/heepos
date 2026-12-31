@@ -551,6 +551,54 @@ public sealed partial class LanSyncService
         return reservationId;
     }
 
+    /// <summary>
+    /// Melepas reservasi gift card di host secara best-effort ketika checkout gagal
+    /// setelah reservasi berhasil dibuat. Kegagalan koneksi hanya dicatat; reservasi
+    /// tetap akan kedaluwarsa otomatis dalam 15 menit.
+    /// </summary>
+    public static bool ReleaseGiftCardReservation(string? reservationId, SettingsRepository? settings = null)
+    {
+        if (string.IsNullOrWhiteSpace(reservationId)) return false;
+        settings ??= new SettingsRepository();
+        if (settings.SyncMode != "terminal") return false;
+        var host = settings.SyncHostAddress.Trim();
+        var pairCode = settings.SyncPairCode.Trim();
+        if (host.Length == 0 || pairCode.Length == 0) return false;
+        try
+        {
+            ValidatePairCode(pairCode);
+            var device = new SyncRepository().EnsureDevice("terminal", settings.SyncDeviceName);
+            var request = new LanRequest
+            {
+                Type = "gift_card_release",
+                DeviceId = device.Id, DeviceName = settings.SyncDeviceName,
+                OutletCode = settings.SyncOutletCode.Trim(), OutletSecret = settings.SyncOutletSecret.Trim(),
+                Token = settings.SyncToken, ReservationId = reservationId.Trim()
+            };
+            var response = SendRequest(host, pairCode, request, timeoutMs: 10000,
+                useTls: settings.SyncTls,
+                pinnedFingerprint: string.IsNullOrWhiteSpace(settings.SyncHostCert) ? null : settings.SyncHostCert,
+                learnFingerprint: fp =>
+                {
+                    if (settings.SyncTls && string.IsNullOrWhiteSpace(settings.SyncHostCert))
+                        settings.SyncHostCert = fp;
+                });
+            if (!string.IsNullOrWhiteSpace(response.Token) && response.Token != settings.SyncToken)
+                settings.SyncToken = response.Token;
+            if (!response.Ok)
+            {
+                AppLog.Warning("lan", "Host menolak pelepasan reservasi gift card: " + response.Error);
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            AppLog.Warning("lan", "Pelepasan reservasi gift card gagal (akan kedaluwarsa otomatis): " + ex.Message);
+            return false;
+        }
+    }
+
     public LanResponse TestConnection()
     {
         var host = _settings.SyncHostAddress.Trim();
