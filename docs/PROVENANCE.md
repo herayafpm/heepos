@@ -104,10 +104,11 @@ bagian artefak rilis. Daftar dependensi langsung tetap dapat diperiksa di
 Workflow `.github/workflows/scorecard.yml` menjalankan OpenSSF Scorecard pada
 push ke `main`, mingguan, perubahan aturan branch protection, dan manual; hasil
 SARIF diunggah ke GitHub Code Scanning dan badge publik dipasang di README.
-Skor publik per 30 Desember 2026 adalah **7,2** pada commit `041679d`.
+Skor publik per 31 Desember 2026 adalah **7,8** pada commit `17a627c`.
 Pemeriksaan yang sudah penuh (10/10): `Security-Policy`, `Dangerous-Workflow`,
 `Token-Permissions`, `Dependency-Update-Tool`, `Binary-Artifacts`,
-`Pinned-Dependencies`, `License`, `Vulnerabilities`, `SAST`, dan `CI-Tests`.
+`Pinned-Dependencies`, `License`, `Vulnerabilities`, `SAST`, `CI-Tests`, dan
+`Fuzzing`.
 
 Tindak lanjut yang sudah dilakukan dan yang membutuhkan faktor eksternal:
 
@@ -115,11 +116,13 @@ Tindak lanjut yang sudah dilakukan dan yang membutuhkan faktor eksternal:
   tag mengunduh installer rilis, memverifikasi aset publik, menerbitkan
   attestation provenance GitHub (`actions/attest-build-provenance`), lalu
   menerbitkan bundle `provenance-<versi>.intoto.jsonl` ke aset rilis dan
-  memverifikasinya secara offline. Rilis 1.21.0 sudah memiliki attestation yang
-  terverifikasi, dan aset provenance backfill `provenance-1.21.0.intoto.jsonl`
-  diterbitkan dari attestation tersebut. Skor `Signed-Releases` akan meningkat
-  seiring rilis berikutnya memiliki aset provenance; empat rilis lama (1.17–1.20)
-  tidak memiliki attestation historis sehingga tidak dibuat provenance palsu.
+  memverifikasinya secara offline. Rilis 1.22.0 menerbitkan aset
+  `provenance-1.22.0.intoto.jsonl` secara otomatis dan lolos verifikasi offline;
+  rilis 1.21.0 memiliki attestation terverifikasi dan aset backfill
+  `provenance-1.21.0.intoto.jsonl`. Skor `Signed-Releases` masih 8 karena tiga
+  rilis lama dalam jendela lima rilis terakhir (1.18–1.20) tidak memiliki
+  attestation historis sehingga tidak dibuat provenance palsu; skor naik seiring
+  rilis baru menggantikan jendela tersebut.
 - **Code-Review (0/10)**: aturan branch `main` mewajibkan pull request dan check
   `verify` + `package`, tetapi pemelihara tunggal saat ini menggabungkan PR
   sendiri sehingga belum ada persetujuan reviewer kedua. Ini membutuhkan
@@ -128,13 +131,12 @@ Tindak lanjut yang sudah dilakukan dan yang membutuhkan faktor eksternal:
   naik otomatis setelah melewati ambang usia tersebut.
 - **CII-Best-Practices (0/10)**: pendaftaran OpenSSF Best Practices Badge
   membutuhkan komitmen dan pengisian formulir publik di luar repositori.
-- **Fuzzing (0/10 → target 10)**: `tests/HeePOS.Tests/FuzzingTests.cs`
+- **Fuzzing (0/10 -> 10/10)**: `tests/HeePOS.Tests/FuzzingTests.cs`
   menambahkan property-based/fuzz test FsCheck (300 kasus per properti) untuk
   validator QRIS TLV, parser uang, verifier token bantuan, dan format kunci
   backup terenkripsi. Fuzz test menemukan bug panjang TLV negatif pada
-  `QrisService` yang kemudian diperbaiki. Scorecard mengenali integrasi
-  property-based C# melalui `FsCheck`; skor publik akan diperbarui pada evaluasi
-  berikutnya.
+  `QrisService` yang kemudian diperbaiki. Scorecard publik kini mengenali
+  integrasi property-based C# melalui `FsCheck` dan memberi skor Fuzzing 10/10.
 - **Packaging (-1)**: tidak ada workflow publikasi paket; HeePOS didistribusikan
   sebagai installer desktop lewat GitHub Releases, bukan paket registry bahasa.
 - **Branch-Protection**: Scorecard melaporkan error token internal saat membaca
