@@ -46,7 +46,20 @@ public sealed partial class SaleRepository
         var giftReservationId = !sale.FromSync && giftCardAmount > 0
             ? LanSyncService.ReserveGiftCardForPayment(sale.GiftCardCode, giftCardAmount)
             : null;
+        try
+        {
+            return CreateSaleCore(sale, giftReservationId);
+        }
+        catch
+        {
+            if (!string.IsNullOrWhiteSpace(giftReservationId))
+                LanSyncService.ReleaseGiftCardReservation(giftReservationId);
+            throw;
+        }
+    }
 
+    private Sale CreateSaleCore(Sale sale, string? giftReservationId)
+    {
         if (sale.Rounding != 0 && (sale.Payments.Count != 1 || sale.Payments[0].Method != "Tunai"))
             throw new InvalidOperationException("Pembulatan hanya berlaku untuk pembayaran tunai penuh.");
 

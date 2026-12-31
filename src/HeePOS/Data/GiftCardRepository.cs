@@ -270,44 +270,84 @@ public sealed class GiftCardRepository
         return cardBalance;
     }
 
-    /// <summary>Melepas reservasi gift card yang kedaluwarsa (belum dipakai penjualan).</summary>
-    public static int ReleaseExpiredReservations(SqliteConnection conn, SqliteTransaction tx, string cutoffIso, string now)
+    /// <summary>
+    /// Melepas reservasi yang belum dipakai penjualan secara eksplisit (mis. checkout
+    /// gagal). Idempoten: reservasi yang tidak ditemukan atau sudah dilepas/kedaluwarsa
+    /// tidak mengubah saldo lagi. Reservasi yang sudah dikonsumsi penjualan tidak disentuh.
+    /// </summary>
+    public static bool ReleaseReservation(SqliteConnection conn, SqliteTransaction tx,
+        string reservationId, string reasonPrefix, string now)
     {
-        var expired = new List<(long Id, long CardId, long Amount, string? SyncUuid, string Code)>();
+        if (string.IsNullOrWhiteSpace(reservationId))
+            throw new InvalidOperationException("ID reservasi gift card kosong.");
+        var note = "reservasi:" + reservationId.Trim();
+        long id, cardId, amount;
+        string? syncUuid;
+        string code;
         using (var find = conn.CreateCommand())
         {
             find.Transaction = tx;
             find.CommandText = """
                 SELECT t.id,t.gift_card_id,t.amount,c.sync_uuid,c.code
                 FROM gift_card_transactions t JOIN gift_cards c ON c.id=t.gift_card_id
+                WHERE t.kind='redeem' AND t.sale_id IS NULL AND t.note=$note LIMIT 1
+                """;
+            find.AddParam("$note", note);
+            using var r = find.ExecuteReader();
+            if (!r.Read()) return false;
+            id = r.GetInt64(0); cardId = r.GetInt64(1); amount = r.GetInt64(2);
+            syncUuid = r.IsDBNull(3) ? null : r.GetString(3); code = r.GetString(4);
+        }
+        var prefix = string.IsNullOrWhiteSpace(reasonPrefix) ? "dibatalkan" : reasonPrefix.Trim();
+        ReleaseReservationRow(conn, tx, id, cardId, amount, syncUuid, code, prefix + ":" + note, now);
+        return true;
+    }
+
+    /// <summary>Melepas reservasi gift card yang kedaluwarsa (belum dipakai penjualan).</summary>
+    public static int ReleaseExpiredReservations(SqliteConnection conn, SqliteTransaction tx, string cutoffIso, string now)
+    {
+        var expired = new List<(long Id, long CardId, long Amount, string? SyncUuid, string Code, string Note)>();
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = """
+                SELECT t.id,t.gift_card_id,t.amount,c.sync_uuid,c.code,t.note
+                FROM gift_card_transactions t JOIN gift_cards c ON c.id=t.gift_card_id
                 WHERE t.kind='redeem' AND t.sale_id IS NULL AND t.note LIKE 'reservasi:%' AND t.created_at < $cutoff
                 """;
             find.AddParam("$cutoff", cutoffIso);
             using var r = find.ExecuteReader();
             while (r.Read())
-                expired.Add((r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetString(4)));
+                expired.Add((r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.IsDBNull(3) ? null : r.GetString(3),
+                    r.GetString(4), r.GetString(5)));
         }
         foreach (var item in expired)
-        {
-            var restore = -item.Amount;
-            using (var update = conn.CreateCommand())
-            {
-                update.Transaction = tx;
-                update.CommandText = "UPDATE gift_cards SET balance=balance+$r, updated_at=$now WHERE id=$id";
-                update.AddParam("$r", restore); update.AddParam("$now", now); update.AddParam("$id", item.CardId);
-                update.ExecuteNonQuery();
-            }
-            using (var mark = conn.CreateCommand())
-            {
-                mark.Transaction = tx;
-                mark.CommandText = "UPDATE gift_card_transactions SET note='kedaluwarsa:'||note WHERE id=$id";
-                mark.AddParam("$id", item.Id);
-                mark.ExecuteNonQuery();
-            }
-            if (!string.IsNullOrWhiteSpace(item.SyncUuid))
-                SyncRepository.LogChange(conn, tx, "gift_card", item.SyncUuid, "upsert", new { Code = item.Code, delta = restore });
-        }
+            ReleaseReservationRow(conn, tx, item.Id, item.CardId, item.Amount, item.SyncUuid, item.Code,
+                "kedaluwarsa:" + item.Note, now);
         return expired.Count;
+    }
+
+    private static void ReleaseReservationRow(SqliteConnection conn, SqliteTransaction tx,
+        long transactionId, long cardId, long amount, string? syncUuid, string code, string newNote, string now)
+    {
+        var restore = -amount;
+        using (var update = conn.CreateCommand())
+        {
+            update.Transaction = tx;
+            update.CommandText = "UPDATE gift_cards SET balance=balance+$r, updated_at=$now WHERE id=$id";
+            update.AddParam("$r", restore); update.AddParam("$now", now); update.AddParam("$id", cardId);
+            update.ExecuteNonQuery();
+        }
+        using (var mark = conn.CreateCommand())
+        {
+            mark.Transaction = tx;
+            mark.CommandText = "UPDATE gift_card_transactions SET note=$note WHERE id=$id AND sale_id IS NULL";
+            mark.AddParam("$note", newNote); mark.AddParam("$id", transactionId);
+            if (mark.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("Reservasi gift card sudah berubah. Coba lagi.");
+        }
+        if (!string.IsNullOrWhiteSpace(syncUuid))
+            SyncRepository.LogChange(conn, tx, "gift_card", syncUuid, "upsert", new { Code = code, delta = restore });
     }
 
     public static void SaveSaleReservationId(SqliteConnection conn, SqliteTransaction tx, long saleId, string reservationId)

@@ -740,6 +740,13 @@ public sealed class OutletAndSyncTests
                 cmd.CommandText = "SELECT COUNT(*) FROM gift_card_transactions WHERE note='Pembayaran penjualan (reservasi)' AND amount=-20000";
                 Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
             }
+            using (var conn = Db.Open())
+            using (var tx = conn.BeginTransaction())
+            {
+                Assert.False(GiftCardRepository.ReleaseReservation(conn, tx, reservationId, "dibatalkan", Db.Iso(DateTime.Now)));
+                tx.Commit();
+            }
+            Assert.Equal(30_000, new GiftCardRepository().GetByCode(code)!.Balance);
         }
         finally
         {
@@ -759,6 +766,7 @@ public sealed class OutletAndSyncTests
         var oldName = settings.SyncDeviceName;
         var oldAddress = settings.SyncHostAddress;
         var oldRequire = settings.Get("sync.gift_card_require_online");
+        var oldDeviceId = settings.Get("sync.device_id");
         var oldToken = settings.SyncToken;
         var code = Unique("GC");
         new GiftCardRepository().Create(code, 50_000);
@@ -774,7 +782,8 @@ public sealed class OutletAndSyncTests
                 ("sync.pair_code", pairCode), ("sync.device_name", "Host Klien Reservasi")], "uji klien reservasi");
             host.Start(settings, port);
             settings.SetMany([("sync.mode", "terminal"), ("sync.host_address", $"127.0.0.1:{port}"),
-                ("sync.gift_card_require_online", true)], "uji klien reservasi");
+                ("sync.gift_card_require_online", true),
+                ("sync.device_id", Guid.NewGuid().ToString("D")), ("sync.token", "")], "uji klien reservasi");
             var reservationId = LanSyncService.ReserveGiftCardForPayment(code, 12_000, settings);
             Assert.False(string.IsNullOrWhiteSpace(reservationId));
             Assert.Equal(32, reservationId!.Length);
@@ -792,7 +801,80 @@ public sealed class OutletAndSyncTests
             settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldHostPort),
                 ("sync.pair_code", oldCode), ("sync.device_name", oldName),
                 ("sync.host_address", oldAddress), ("sync.gift_card_require_online", oldRequire),
-                ("sync.token", oldToken)], "selesai uji klien reservasi");
+                ("sync.device_id", oldDeviceId), ("sync.token", oldToken)], "selesai uji klien reservasi");
+        }
+    }
+
+    [Fact]
+    public void Failed_gift_card_checkout_releases_hold_and_explicit_release_is_idempotent()
+    {
+        var settings = new SettingsRepository();
+        var oldMode = settings.SyncMode;
+        var oldHostPort = settings.SyncHostPort;
+        var oldCode = settings.SyncPairCode;
+        var oldName = settings.SyncDeviceName;
+        var oldAddress = settings.SyncHostAddress;
+        var oldRequire = settings.Get("sync.gift_card_require_online");
+        var oldDeviceId = settings.Get("sync.device_id");
+        var oldToken = settings.SyncToken;
+        var code = Unique("GH");
+        new GiftCardRepository().Create(code, 50_000);
+        var product = NewProduct("Produk release reservasi", 10_000, 4_000, 5);
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var pairCode = Unique("PAIR");
+        using var host = new LanHostServer();
+        try
+        {
+            settings.SetMany([("sync.mode", "host"), ("sync.host_port", (long)port),
+                ("sync.pair_code", pairCode), ("sync.device_name", "Host Release Reservasi")], "uji release reservasi");
+            host.Start(settings, port);
+            settings.SetMany([("sync.mode", "terminal"), ("sync.host_address", $"127.0.0.1:{port}"),
+                ("sync.gift_card_require_online", true),
+                ("sync.device_id", Guid.NewGuid().ToString("D")), ("sync.token", "")], "uji release reservasi");
+            var invalid = new Sale
+            {
+                Subtotal = 10_000, Total = 9_900, Rounding = 100, PaidAmount = 9_900,
+                PaymentMethod = "Gift Card", GiftCardCode = code,
+                Payments = [new SalePayment { Method = "Gift Card", Amount = 9_900 }],
+                Items = [new SaleItem
+                {
+                    ProductId = product.Id, Barcode = product.Barcode, Name = product.Name, Qty = 1,
+                    UnitPrice = 10_000, UnitCost = 4_000, LineTotal = 10_000, UnitName = product.Unit
+                }]
+            };
+            var error = Assert.Throws<InvalidOperationException>(() => new SaleRepository().CreateSale(invalid));
+            Assert.Contains("Pembulatan", error.Message);
+            Assert.Equal(50_000, new GiftCardRepository().GetByCode(code)!.Balance);
+            using (var conn = Db.Open())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM gift_card_transactions t JOIN gift_cards c ON c.id=t.gift_card_id WHERE c.code=$c AND t.note LIKE 'reservasi:%'";
+                cmd.AddParam("$c", code);
+                Assert.Equal(0L, Convert.ToInt64(cmd.ExecuteScalar()));
+                cmd.CommandText = "SELECT COUNT(*) FROM gift_card_transactions t JOIN gift_cards c ON c.id=t.gift_card_id WHERE c.code=$c AND t.note LIKE 'dibatalkan:reservasi:%'";
+                Assert.Equal(1L, Convert.ToInt64(cmd.ExecuteScalar()));
+            }
+
+            // Muat ulang cache token sesi yang disimpan oleh reservasi internal CreateSale.
+            _ = settings.GetSnapshot(refresh: true);
+            var reservationId = LanSyncService.ReserveGiftCardForPayment(code, 12_000, settings);
+            Assert.NotNull(reservationId);
+            Assert.Equal(38_000, new GiftCardRepository().GetByCode(code)!.Balance);
+            Assert.True(LanSyncService.ReleaseGiftCardReservation(reservationId, settings));
+            Assert.Equal(50_000, new GiftCardRepository().GetByCode(code)!.Balance);
+            Assert.True(LanSyncService.ReleaseGiftCardReservation(reservationId, settings));
+            Assert.Equal(50_000, new GiftCardRepository().GetByCode(code)!.Balance);
+        }
+        finally
+        {
+            host.Stop();
+            settings.SetMany([("sync.mode", oldMode), ("sync.host_port", (long)oldHostPort),
+                ("sync.pair_code", oldCode), ("sync.device_name", oldName),
+                ("sync.host_address", oldAddress), ("sync.gift_card_require_online", oldRequire),
+                ("sync.device_id", oldDeviceId), ("sync.token", oldToken)], "selesai uji release reservasi");
         }
     }
 

@@ -256,6 +256,14 @@ function Wait-MatchingDialog([int]$ProcessId, [scriptblock]$Predicate, [int]$Tim
     } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
     return $null
 }
+function Start-AppInstance([string]$DataDir) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $script:appExe
+    $psi.WorkingDirectory = Split-Path $script:appExe -Parent
+    $psi.UseShellExecute = $false
+    $psi.EnvironmentVariables['HEEPOS_DATA'] = $DataDir
+    return [System.Diagnostics.Process]::Start($psi)
+}
 function Login-Owner([int]$ProcessId) {
     $login = Wait-AppWindow -ProcessId $ProcessId -Title 'Masuk operator' -TimeoutMs 20000
     Check 'halaman Masuk operator tampil' ($null -ne $login) ''
@@ -548,6 +556,114 @@ try {
     $found = Find-UiaRegex -Root $main2Root -Pattern 'Toko Backup Uji' -TimeoutMs 8000
     Check 'nama toko dari backup kembali setelah restore' ($null -ne $found) ''
     Shot 'setelah-restore-login'
+
+    # ---------- Restore di komputer baru dengan kunci terenkripsi + prompt aplikasi ----------
+    $freshData = Join-Path (Split-Path $BackupFolder -Parent) 'komputer-baru'
+    if (Test-Path -LiteralPath $freshData) { Remove-Item -LiteralPath $freshData -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $freshData | Out-Null
+    $app3 = Start-AppInstance $freshData
+    $auth3 = Wait-AppWindow -ProcessId $app3.Id -Title 'Buat akun pemilik' -TimeoutMs 30000
+    Check 'instance komputer baru menampilkan halaman Buat akun pemilik' ($null -ne $auth3) ''
+    $auth3Root = Uia-Root -Hwnd $auth3.Handle
+    $edits3 = @(Get-EditElementsSorted $auth3Root)
+    Check 'form akun pemilik komputer baru punya 4 isian' ($edits3.Count -ge 4) "count=$($edits3.Count)"
+    $values3 = @($OwnerUser, "$OwnerName (komputer baru)", $OwnerPass, $OwnerPass)
+    for ($i = 0; $i -lt 4; $i++) { Set-UiaValue -Element $edits3[$i] -Value $values3[$i] }
+    Start-Sleep -Milliseconds 300
+    Invoke-Button -Root $auth3Root -Name 'Buat akun' -TimeoutMs 5000
+    Check 'akun pemilik komputer baru dibuat' (Wait-WindowGone -Hwnd $auth3.Handle -TimeoutMs 8000) ''
+    $main3 = Wait-AppWindow -ProcessId $app3.Id -Title 'HeePOS' -Exact -TimeoutMs 15000
+    Check 'jendela utama komputer baru terbuka' ($null -ne $main3) ''
+    Check 'prompt awal komputer baru ditangani' (Resolve-StartupPrompts -ProcessId $app3.Id -MainHwnd $main3.Handle -TimeoutMs 20000) ''
+    $main3Root = Uia-Root -Hwnd $main3.Handle
+    Check 'buka Pengaturan di komputer baru' (Select-Nav -MainRoot $main3Root -Title 'Pengaturan') ''
+    Check 'pilih tab Backup di komputer baru' (Select-TabItem -Root $main3Root -Name 'Backup') ''
+
+    $restorePassword = 'KunciBackupQa2026'
+    Invoke-Button -Root $main3Root -Name 'Pulihkan dari Backup' -TimeoutMs 5000
+    $backupDlg3 = Wait-TopWindow -TimeoutMs 15000 -Description 'dialog pilih backup komputer baru' -Predicate {
+        param($w) $w.Pid -eq $app3.Id -and $w.Visible -and $w.Class -eq '#32770' -and $w.Title -match 'Pulihkan Data dari Backup'
+    }
+    Check 'dialog pilih backup muncul di komputer baru' ($null -ne $backupDlg3) ''
+    if ($null -ne $backupDlg3) { Submit-RestoreFileDialog -Hwnd $backupDlg3.Handle -Path $latestBackup.FullName }
+    $keyDlg3 = Wait-TopWindow -TimeoutMs 15000 -Description 'dialog pilih kunci backup komputer baru' -Predicate {
+        param($w) $w.Pid -eq $app3.Id -and $w.Visible -and $w.Class -eq '#32770' -and $w.Title -match 'Pilih Kunci Backup'
+    }
+    Check 'dialog pilih kunci backup muncul untuk kunci terenkripsi' ($null -ne $keyDlg3) ''
+    if ($null -ne $keyDlg3) { Submit-RestoreFileDialog -Hwnd $keyDlg3.Handle -Path $encryptedKey }
+    $pwPrompt3 = Wait-AppWindow -ProcessId $app3.Id -Title 'Kunci Backup Terenkripsi' -TimeoutMs 10000
+    Check 'prompt kata sandi kunci backup terenkripsi muncul di aplikasi' ($null -ne $pwPrompt3) ''
+    if ($null -ne $pwPrompt3) {
+        $pwRoot3 = Uia-Root -Hwnd $pwPrompt3.Handle
+        $pwEdits3 = @(Get-EditElementsSorted $pwRoot3)
+        Check 'prompt kata sandi kunci backup punya 1 isian' ($pwEdits3.Count -ge 1) "count=$($pwEdits3.Count)"
+        Set-UiaValue -Element $pwEdits3[0] -Value 'Sandi-salah-uji-123'
+        Start-Sleep -Milliseconds 200
+        Invoke-Button -Root $pwRoot3 -Name 'Buka' -TimeoutMs 5000
+    }
+    $pwErr3 = Wait-ProcessDialog -ProcessId $app3.Id -TimeoutMs 15000
+    Check 'kata sandi kunci salah menampilkan dialog error di aplikasi' ($null -ne $pwErr3) ''
+    if ($null -ne $pwErr3) {
+        $pwErr3Text = Get-DialogText -Hwnd $pwErr3.Handle
+        Log "dialog kunci terenkripsi salah: title='$($pwErr3.Title)' text='$pwErr3Text'"
+        Check 'dialog error kunci terenkripsi menjelaskan kegagalan dekripsi' ($pwErr3Text -match 'Kata sandi kunci backup salah|rusak') $pwErr3Text
+        Shot 'kunci-terenkripsi-salah'
+        [void](Close-DialogButton -Hwnd $pwErr3.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $pwErr3.Handle -TimeoutMs 5000)
+    }
+    Start-Sleep -Milliseconds 600
+    Check 'aplikasi komputer baru tetap berjalan setelah kata sandi salah' ((Get-Process -Id $app3.Id -ErrorAction SilentlyContinue) -and [UiNative]::IsWindow($main3.Handle)) ''
+
+    Invoke-Button -Root $main3Root -Name 'Pulihkan dari Backup' -TimeoutMs 5000
+    $backupDlg3b = Wait-TopWindow -TimeoutMs 15000 -Description 'dialog pilih backup kedua' -Predicate {
+        param($w) $w.Pid -eq $app3.Id -and $w.Visible -and $w.Class -eq '#32770' -and $w.Title -match 'Pulihkan Data dari Backup'
+    }
+    Check 'dialog pilih backup muncul lagi setelah kegagalan' ($null -ne $backupDlg3b) ''
+    if ($null -ne $backupDlg3b) { Submit-RestoreFileDialog -Hwnd $backupDlg3b.Handle -Path $latestBackup.FullName }
+    $keyDlg3b = Wait-TopWindow -TimeoutMs 15000 -Description 'dialog pilih kunci backup kedua' -Predicate {
+        param($w) $w.Pid -eq $app3.Id -and $w.Visible -and $w.Class -eq '#32770' -and $w.Title -match 'Pilih Kunci Backup'
+    }
+    Check 'dialog pilih kunci backup muncul lagi' ($null -ne $keyDlg3b) ''
+    if ($null -ne $keyDlg3b) { Submit-RestoreFileDialog -Hwnd $keyDlg3b.Handle -Path $encryptedKey }
+    $pwPrompt3b = Wait-AppWindow -ProcessId $app3.Id -Title 'Kunci Backup Terenkripsi' -TimeoutMs 10000
+    Check 'prompt kata sandi kunci backup muncul lagi' ($null -ne $pwPrompt3b) ''
+    if ($null -ne $pwPrompt3b) {
+        $pwRoot3b = Uia-Root -Hwnd $pwPrompt3b.Handle
+        $pwEdits3b = @(Get-EditElementsSorted $pwRoot3b)
+        Set-UiaValue -Element $pwEdits3b[0] -Value $restorePassword
+        Start-Sleep -Milliseconds 200
+        Invoke-Button -Root $pwRoot3b -Name 'Buka' -TimeoutMs 5000
+    }
+    $confirm3 = Wait-ProcessDialog -ProcessId $app3.Id -TimeoutMs 20000
+    Check 'konfirmasi pulihkan data muncul setelah kata sandi benar' ($null -ne $confirm3) ''
+    if ($null -ne $confirm3) {
+        $confirm3Text = Get-DialogText -Hwnd $confirm3.Handle
+        Log "dialog konfirmasi komputer baru: title='$($confirm3.Title)' text='$confirm3Text'"
+        Check 'konfirmasi restore komputer baru menyebut data dicadangkan' ($confirm3Text -match 'dicadangkan|Lanjutkan\?') $confirm3Text
+        [void](Close-DialogButton -Hwnd $confirm3.Handle -Kind YES)
+        [void](Wait-WindowGone -Hwnd $confirm3.Handle -TimeoutMs 5000)
+    }
+    $success3 = Wait-ProcessDialog -ProcessId $app3.Id -TimeoutMs 30000
+    Check 'dialog pemulihan berhasil muncul di komputer baru' ($null -ne $success3) ''
+    if ($null -ne $success3) {
+        $success3Text = Get-DialogText -Hwnd $success3.Handle
+        Log "dialog sukses komputer baru: title='$($success3.Title)' text='$success3Text'"
+        Check 'dialog sukses komputer baru menyebut pemulihan berhasil' ($success3Text -match 'Pemulihan Berhasil|Aplikasi akan ditutup') $success3Text
+        Shot 'restore-komputer-baru-berhasil'
+        [void](Close-DialogButton -Hwnd $success3.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $success3.Handle -TimeoutMs 5000)
+    }
+    $swExit3 = [Diagnostics.Stopwatch]::StartNew()
+    while ($swExit3.ElapsedMilliseconds -lt 20000 -and (Get-Process -Id $app3.Id -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 250 }
+    Check 'aplikasi komputer baru menutup setelah restore' (-not (Get-Process -Id $app3.Id -ErrorAction SilentlyContinue)) ''
+    Check 'database dan kunci hasil restore tersedia di folder data komputer baru' ((Test-Path -LiteralPath (Join-Path $freshData 'pos.db')) -and (Test-Path -LiteralPath (Join-Path $freshData 'backup.key'))) $freshData
+
+    $app4 = Start-AppInstance $freshData
+    $main4 = Login-Owner -ProcessId $app4.Id
+    $main4Root = Uia-Root -Hwnd $main4.Handle
+    $found4 = Find-UiaRegex -Root $main4Root -Pattern 'Toko Backup Uji' -TimeoutMs 8000
+    Check 'nama toko dari backup muncul di komputer baru setelah login' ($null -ne $found4) ''
+    Shot 'komputer-baru-setelah-restore'
     Log 'SEMUA TAHAP SELESAI'
 }
 catch {

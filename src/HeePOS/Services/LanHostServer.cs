@@ -227,7 +227,8 @@ public sealed class LanHostServer : IDisposable
                 return response;
             }
             var isReserve = string.Equals(request.Type, "gift_card_reserve", StringComparison.OrdinalIgnoreCase);
-            if (!isReserve && !string.Equals(request.Type, "sync", StringComparison.OrdinalIgnoreCase))
+            var isRelease = string.Equals(request.Type, "gift_card_release", StringComparison.OrdinalIgnoreCase);
+            if (!isReserve && !isRelease && !string.Equals(request.Type, "sync", StringComparison.OrdinalIgnoreCase))
             {
                 response.Error = "Jenis permintaan LAN tidak dikenal.";
                 return response;
@@ -300,6 +301,28 @@ public sealed class LanHostServer : IDisposable
                     GiftCardRepository.ReleaseExpiredReservations(conn, tx, Db.Iso(DateTime.Now.AddMinutes(-15)), now);
                     response.GiftCardBalance = GiftCardRepository.Reserve(conn, tx,
                         request.GiftCardCode.Trim().ToUpperInvariant(), request.GiftCardAmount, reservationId, now);
+                    tx.Commit();
+                    response.Ok = true;
+                }
+                catch (Exception ex)
+                {
+                    response.Ok = false;
+                    response.Error = ex.Message;
+                }
+                if (requestId.Length > 0) _replayCache.Put(replayKey, response);
+                return response;
+            }
+            if (isRelease)
+            {
+                try
+                {
+                    var reservationId = (request.ReservationId ?? "").Trim();
+                    if (reservationId.Length is < 8 or > 64)
+                        throw new InvalidOperationException("ID reservasi gift card tidak valid.");
+                    using var conn = Db.Open();
+                    using var tx = conn.BeginTransaction();
+                    var now = Db.Iso(DateTime.Now);
+                    GiftCardRepository.ReleaseReservation(conn, tx, reservationId, "dibatalkan", now);
                     tx.Commit();
                     response.Ok = true;
                 }

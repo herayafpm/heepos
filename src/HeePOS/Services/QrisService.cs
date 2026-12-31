@@ -158,7 +158,8 @@ public static class QrisService
             }
 
             var id = payload.Substring(index, 2);
-            if (!int.TryParse(payload.Substring(index + 2, 2), out var length))
+            if (!int.TryParse(payload.Substring(index + 2, 2), NumberStyles.None,
+                    CultureInfo.InvariantCulture, out var length) || length < 0)
             {
                 error = "Panjang data QRIS tidak valid.";
                 return false;

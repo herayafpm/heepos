@@ -369,6 +369,170 @@ function Add-Product([IntPtr]$MainHwnd, [object]$MainRoot, [int]$ProcessId, [str
     Check "produk tersimpan ($Name)" $gone ''
     Start-Sleep -Milliseconds 500
 }
+function Get-UiaRowText([object]$Element) {
+    if ($null -eq $Element) { return '' }
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $node = $Element
+    for ($depth = 0; $depth -lt 8 -and $null -ne $node; $depth++) {
+        try {
+            if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::DataItem) {
+                $names = @(Get-UiaAll -Root $node | ForEach-Object { try { [string]$_.Current.Name } catch { '' } } |
+                    Where-Object { $_ -and $_.Trim().Length -gt 0 })
+                return ($names -join ' | ')
+            }
+            $node = $walker.GetParent($node)
+        } catch { break }
+    }
+    return ''
+}
+function Refresh-SalesPage([object]$Root) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $today = Find-UiaByName -Root $Root -Name 'Hari Ini' -ControlType ([System.Windows.Automation.ControlType]::Button) -TimeoutMs 800
+        if ($null -ne $today) {
+            try { Invoke-Element -Element $today; Start-Sleep -Milliseconds 700; break } catch { }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ($sw.ElapsedMilliseconds -lt 5000)
+}
+function Open-SaleDetail([int]$ProcessId, [object]$Root, [string]$Invoice, [IntPtr]$MainHwnd) {
+    $invEl = Find-UiaRegex -Root $Root -Pattern ([regex]::Escape($Invoice)) -TimeoutMs 8000
+    if ($null -eq $invEl) { return $null }
+    [UiNative]::Activate($MainHwnd)
+    Start-Sleep -Milliseconds 200
+    Click-ElementPhysical -Element $invEl
+    Start-Sleep -Milliseconds 400
+    $detailBtn = Find-UiaByName -Root $Root -Name 'Lihat Detail' -ControlType ([System.Windows.Automation.ControlType]::Button) -TimeoutMs 5000
+    if ($null -eq $detailBtn) { return $null }
+    Invoke-Element -Element $detailBtn
+    return (Wait-AppWindow -ProcessId $ProcessId -Title 'Detail Transaksi' -Exact -TimeoutMs 8000)
+}
+function Ensure-TerminalShift([int]$ProcessId, [object]$Root) {
+    Check 'terminal buka menu Kas' (Select-Nav -MainRoot $Root -Title 'Kas') ''
+    $buka = Find-UiaByName -Root $Root -Name 'Buka Kas' -ControlType ([System.Windows.Automation.ControlType]::Button) -TimeoutMs 8000
+    Check 'tombol Buka Kas tersedia' ($null -ne $buka) ''
+    if ($null -eq $buka) { return $false }
+    Invoke-Element -Element $buka
+    $dlg = Wait-AppWindow -ProcessId $ProcessId -Title 'Buka Kas' -Exact -TimeoutMs 8000
+    Check 'dialog Buka Kas terbuka' ($null -ne $dlg) ''
+    if ($null -eq $dlg) { return $false }
+    $kroot = Uia-Root -Hwnd $dlg.Handle
+    Set-UiaValue -Element (Find-UiaById -Root $kroot -Id 'AmountBox' -TimeoutMs 4000) -Value '100000'
+    Start-Sleep -Milliseconds 250
+    Invoke-Button -Root $kroot -Name 'Buka Kas' -TimeoutMs 5000
+    Check 'dialog Buka Kas tersimpan' (Wait-WindowGone -Hwnd $dlg.Handle -TimeoutMs 6000) ''
+    $info = Wait-ProcessDialog -ProcessId $ProcessId -TimeoutMs 8000
+    if ($null -ne $info) {
+        Log "dialog info buka kas: title='$($info.Title)' text='$(Get-DialogText -Hwnd $info.Handle)'"
+        [void](Close-DialogButton -Hwnd $info.Handle -Kind OK)
+        [void](Wait-WindowGone -Hwnd $info.Handle -TimeoutMs 5000)
+    }
+    return $true
+}
+function New-TerminalCashSale([int]$ProcessId, [object]$Root, [IntPtr]$MainHwnd, [string]$Barcode,
+    [int]$ScanCount, [string]$Cash, [string]$Label) {
+    Check "buka menu Kasir ($Label)" (Select-Nav -MainRoot $Root -Title 'Kasir') ''
+    for ($i = 1; $i -le $ScanCount; $i++) {
+        $scanEl = Find-UiaById -Root $Root -Id 'ScanBox' -TimeoutMs 8000
+        Check "ScanBox tersedia ($Label scan $i)" ($null -ne $scanEl) ''
+        if ($null -eq $scanEl) { return '' }
+        [UiNative]::Activate($MainHwnd)
+        Click-ElementPhysical -Element $scanEl
+        Start-Sleep -Milliseconds 200
+        [System.Windows.Forms.SendKeys]::SendWait($Barcode)
+        Start-Sleep -Milliseconds 150
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Start-Sleep -Milliseconds 700
+    }
+    $payBtn = Find-UiaRegex -Root $Root -Pattern '^BAYAR\s*\(' -ControlType ([System.Windows.Automation.ControlType]::Button) -TimeoutMs 6000
+    Check "tombol BAYAR tersedia ($Label)" ($null -ne $payBtn -and $payBtn.Current.IsEnabled) ''
+    if ($null -eq $payBtn) { return '' }
+    Invoke-Element -Element $payBtn
+    $payWin = Wait-AppWindow -ProcessId $ProcessId -Title 'Pembayaran' -Exact -TimeoutMs 8000
+    Check "popup Pembayaran terbuka ($Label)" ($null -ne $payWin) ''
+    if ($null -eq $payWin) { return '' }
+    $payRoot = Uia-Root -Hwnd $payWin.Handle
+    $cashBox = Find-UiaById -Root $payRoot -Id 'CashBox' -TimeoutMs 4000
+    Set-UiaValue -Element $cashBox -Value $Cash
+    Start-Sleep -Milliseconds 350
+    $bayarNow = Find-UiaRegex -Root $payRoot -Pattern '^BAYAR SEKARANG' -ControlType ([System.Windows.Automation.ControlType]::Button) -TimeoutMs 6000
+    Check "tombol BAYAR SEKARANG tersedia ($Label)" ($null -ne $bayarNow -and $bayarNow.Current.IsEnabled) ''
+    if ($null -eq $bayarNow) { return '' }
+    Invoke-Element -Element $bayarNow
+    $successWin = $null
+    $swPay = [Diagnostics.Stopwatch]::StartNew()
+    while ($swPay.ElapsedMilliseconds -lt 20000 -and $null -eq $successWin) {
+        foreach ($w in @([UiNative]::TopWindows() | Where-Object { $_.Visible -and $_.Pid -eq $ProcessId })) {
+            if ($w.Class -like 'HwndWrapper*' -and $w.Title -eq 'Pembayaran Berhasil') { $successWin = $w; break }
+            if ($w.Class -eq '#32770') {
+                $text = Get-DialogText -Hwnd $w.Handle
+                Log "dialog saat bayar ${Label}: title='$($w.Title)' text='$text'"
+                [void](Close-DialogButton -Hwnd $w.Handle -Kind OK)
+                [void](Wait-WindowGone -Hwnd $w.Handle -TimeoutMs 4000)
+                Start-Sleep -Milliseconds 700
+                break
+            }
+        }
+        if ($null -eq $successWin) { Start-Sleep -Milliseconds 250 }
+    }
+    Check "dialog Pembayaran Berhasil muncul ($Label)" ($null -ne $successWin) ''
+    if ($null -eq $successWin) { return '' }
+    $sroot = Uia-Root -Hwnd $successWin.Handle
+    $invEl = Find-UiaById -Root $sroot -Id 'InvoiceText' -TimeoutMs 4000
+    $invoice = if ($null -ne $invEl) { [string]$invEl.Current.Name } else { '' }
+    Check "nomor invoice terbaca ($Label)" ($invoice -match '^INV') "invoice='$invoice'"
+    Invoke-Button -Root $sroot -Name 'Selesai' -TimeoutMs 5000
+    Check "dialog sukses ditutup ($Label)" (Wait-WindowGone -Hwnd $successWin.Handle -TimeoutMs 6000) ''
+    Start-Sleep -Milliseconds 500
+    return $invoice
+}
+function Sync-TerminalNow([object]$Root, [string]$Label) {
+    Check "terminal buka menu Sinkronisasi ($Label)" (Select-Nav -MainRoot $Root -Title 'Sinkronisasi') ''
+    Invoke-Button -Root $Root -Name 'Sinkronkan Sekarang' -TimeoutMs 5000
+    Start-Sleep -Seconds 3
+    $status = Find-UiaRegex -Root $Root -Pattern '^Status: Tersinkron' -TimeoutMs 10000
+    $err = Find-UiaRegex -Root $Root -Pattern 'Host menolak pesan|TLS LAN gagal|Gagal:' -TimeoutMs 1000
+    Check "sinkron terminal berhasil tanpa error ($Label)" ($null -ne $status -and $null -eq $err) `
+        $(if ($err) { $err.Current.Name } elseif ($status) { $status.Current.Name } else { '' })
+}
+function Set-ReturnQty([object]$Root, [string]$ProductPattern, [string]$Qty) {
+    $productEl = Find-UiaRegex -Root $Root -Pattern $ProductPattern -TimeoutMs 5000
+    if ($null -eq $productEl) { return $false }
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $row = $null; $node = $productEl
+    for ($depth = 0; $depth -lt 8 -and $null -ne $node; $depth++) {
+        try {
+            if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::DataItem) { $row = $node; break }
+            $node = $walker.GetParent($node)
+        } catch { break }
+    }
+    if ($null -eq $row) { return $false }
+    $header = Find-UiaByName -Root $Root -Name 'Qty Retur' -TimeoutMs 3000
+    if ($null -eq $header) { return $false }
+    $hr = $header.Current.BoundingRectangle
+    $rr = $row.Current.BoundingRectangle
+    [UiNative]::ClickAt([int]($hr.Left + $hr.Width / 2), [int]($rr.Top + $rr.Height / 2))
+    Start-Sleep -Milliseconds 350
+    $edit = $null
+    foreach ($e in @(Get-UiaAll -Root $Root -ControlType ([System.Windows.Automation.ControlType]::Edit))) {
+        try {
+            $er = $e.Current.BoundingRectangle
+            if ($er.Width -gt 10 -and $er.Width -le 130 -and $er.Height -le 45 -and
+                $er.Top -ge ($rr.Top - 10) -and $er.Top -le ($rr.Bottom + 10)) { $edit = $e; break }
+        } catch { }
+    }
+    if ($null -ne $edit) {
+        Set-UiaValue -Element $edit -Value $Qty
+        Start-Sleep -Milliseconds 200
+        [UiNative]::SendKey(0x09)
+    } else {
+        [System.Windows.Forms.SendKeys]::SendWait($Qty)
+        Start-Sleep -Milliseconds 150
+        [UiNative]::SendKey(0x09)
+    }
+    Start-Sleep -Milliseconds 500
+    return $true
+}
 
 $fatal = $null
 try {
@@ -479,6 +643,119 @@ try {
     $hostTermProd = Find-UiaRegex -Root $hostRoot -Pattern 'Produk Terminal QA' -TimeoutMs 10000
     Check 'produk dari terminal tersinkron ke host' ($null -ne $hostTermProd) ''
     Shot 'host-produk-terminal-tersinkron'
+
+    # ---------- Sinkron penjualan, void, dan retur lewat UI LAN ----------
+    Check 'terminal buka shift untuk penjualan UI' (Ensure-TerminalShift -ProcessId $termProc.Id -Root $termRoot) ''
+    $invoiceVoid = New-TerminalCashSale -ProcessId $termProc.Id -Root $termRoot -MainHwnd $termMain.Handle `
+        -Barcode '8999999000011' -ScanCount 1 -Cash '10000' -Label 'void'
+    Check 'invoice penjualan terminal untuk void terbaca' ($invoiceVoid -match '^INV') "invoice='$invoiceVoid'"
+    Sync-TerminalNow -Root $termRoot -Label 'penjualan pertama'
+    Check 'host buka Riwayat untuk penjualan terminal' (Select-Nav -MainRoot $hostRoot -Title 'Riwayat') ''
+    Refresh-SalesPage $hostRoot
+    $hostInvVoid = Find-UiaRegex -Root $hostRoot -Pattern ([regex]::Escape($invoiceVoid)) -TimeoutMs 10000
+    Check 'penjualan terminal tampil di host setelah sinkron' ($null -ne $hostInvVoid) ''
+    $hostRowVoid = Get-UiaRowText $hostInvVoid
+    Check 'baris penjualan host berstatus Selesai sebelum void' ($hostRowVoid -match 'Selesai') $hostRowVoid
+    Shot 'host-penjualan-terminal-tersinkron'
+
+    Check 'terminal buka Riwayat untuk void' (Select-Nav -MainRoot $termRoot -Title 'Riwayat') ''
+    Refresh-SalesPage $termRoot
+    $detailVoid = Open-SaleDetail -ProcessId $termProc.Id -Root $termRoot -Invoice $invoiceVoid -MainHwnd $termMain.Handle
+    Check 'dialog detail penjualan terminal terbuka untuk void' ($null -ne $detailVoid) ''
+    if ($null -ne $detailVoid) {
+        $detailVoidRoot = Uia-Root -Hwnd $detailVoid.Handle
+        Invoke-Button -Root $detailVoidRoot -Name 'Batalkan' -TimeoutMs 5000
+        $voidConfirm = Wait-ProcessDialog -ProcessId $termProc.Id -TimeoutMs 10000
+        Check 'konfirmasi batalkan transaksi muncul' ($null -ne $voidConfirm) ''
+        if ($null -ne $voidConfirm) {
+            $voidText = Get-DialogText -Hwnd $voidConfirm.Handle
+            Log "dialog void terminal: title='$($voidConfirm.Title)' text='$voidText'"
+            Check 'konfirmasi void menyebut transaksi dan stok dikembalikan' ($voidText -match 'Batalkan transaksi' -and $voidText -match 'Stok akan dikembalikan') $voidText
+            [void](Close-DialogButton -Hwnd $voidConfirm.Handle -Kind YES)
+            [void](Wait-WindowGone -Hwnd $voidConfirm.Handle -TimeoutMs 5000)
+        }
+        [UiNative]::CloseWindow($detailVoid.Handle)
+        [void](Wait-WindowGone -Hwnd $detailVoid.Handle -TimeoutMs 5000)
+    }
+    $termVoidRow = ''
+    $swVoidRow = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $termVoidRowEl = Find-UiaRegex -Root $termRoot -Pattern ([regex]::Escape($invoiceVoid)) -TimeoutMs 1000
+        $termVoidRow = Get-UiaRowText $termVoidRowEl
+        if ($termVoidRow -match 'Dibatalkan') { break }
+        Start-Sleep -Milliseconds 250
+    } while ($swVoidRow.ElapsedMilliseconds -lt 8000)
+    Check 'baris terminal berubah menjadi Dibatalkan' ($termVoidRow -match 'Dibatalkan') $termVoidRow
+    Shot 'terminal-void-lokal'
+
+    Sync-TerminalNow -Root $termRoot -Label 'setelah void penjualan'
+    Check 'host buka Riwayat setelah void' (Select-Nav -MainRoot $hostRoot -Title 'Riwayat') ''
+    Refresh-SalesPage $hostRoot
+    $hostInvVoid2 = Find-UiaRegex -Root $hostRoot -Pattern ([regex]::Escape($invoiceVoid)) -TimeoutMs 10000
+    Check 'penjualan tetap tampil di host setelah void' ($null -ne $hostInvVoid2) ''
+    $hostRowVoid2 = Get-UiaRowText $hostInvVoid2
+    Check 'baris penjualan host menjadi Dibatalkan setelah sinkron void' ($hostRowVoid2 -match 'Dibatalkan') $hostRowVoid2
+    Shot 'host-void-tersinkron'
+
+    $invoiceReturn = New-TerminalCashSale -ProcessId $termProc.Id -Root $termRoot -MainHwnd $termMain.Handle `
+        -Barcode '8999999000011' -ScanCount 2 -Cash '20000' -Label 'retur'
+    Check 'invoice penjualan terminal untuk retur terbaca' ($invoiceReturn -match '^INV') "invoice='$invoiceReturn'"
+    Sync-TerminalNow -Root $termRoot -Label 'penjualan kedua'
+    Check 'host buka Riwayat untuk penjualan kedua' (Select-Nav -MainRoot $hostRoot -Title 'Riwayat') ''
+    Refresh-SalesPage $hostRoot
+    $hostInvRet = Find-UiaRegex -Root $hostRoot -Pattern ([regex]::Escape($invoiceReturn)) -TimeoutMs 10000
+    Check 'penjualan kedua tampil di host' ($null -ne $hostInvRet) ''
+    $hostRowRet = Get-UiaRowText $hostInvRet
+    Check 'baris penjualan kedua host berstatus Selesai' ($hostRowRet -match 'Selesai') $hostRowRet
+
+    Check 'terminal buka Riwayat untuk retur' (Select-Nav -MainRoot $termRoot -Title 'Riwayat') ''
+    Refresh-SalesPage $termRoot
+    $detailReturn = Open-SaleDetail -ProcessId $termProc.Id -Root $termRoot -Invoice $invoiceReturn -MainHwnd $termMain.Handle
+    Check 'dialog detail penjualan terminal terbuka untuk retur' ($null -ne $detailReturn) ''
+    if ($null -ne $detailReturn) {
+        $detailReturnRoot = Uia-Root -Hwnd $detailReturn.Handle
+        Invoke-Button -Root $detailReturnRoot -Name 'Retur' -TimeoutMs 5000
+        $retDialog = Wait-AppWindow -ProcessId $termProc.Id -Title 'Retur Transaksi' -Exact -TimeoutMs 10000
+        Check 'dialog Retur Transaksi terbuka' ($null -ne $retDialog) ''
+        if ($null -ne $retDialog) {
+            $retRoot = Uia-Root -Hwnd $retDialog.Handle
+            Check 'qty retur terisi 1' (Set-ReturnQty -Root $retRoot -ProductPattern 'Produk LAN QA' -Qty '1') ''
+            $retTotal = Find-UiaRegex -Root $retRoot -Pattern 'Rp 7\.000' -TimeoutMs 4000
+            Check 'total pengembalian retur terupdate ke Rp 7.000' ($null -ne $retTotal) $(if ($retTotal) { $retTotal.Current.Name } else { '' })
+            Shot 'terminal-dialog-retur' $retDialog.Handle
+            Invoke-Button -Root $retRoot -Name 'Proses Retur' -TimeoutMs 5000
+            [void](Wait-WindowGone -Hwnd $retDialog.Handle -TimeoutMs 6000)
+        }
+        $retInfo = Wait-ProcessDialog -ProcessId $termProc.Id -TimeoutMs 15000
+        Check 'dialog hasil retur muncul' ($null -ne $retInfo) ''
+        if ($null -ne $retInfo) {
+            $retInfoText = Get-DialogText -Hwnd $retInfo.Handle
+            Log "dialog hasil retur terminal: title='$($retInfo.Title)' text='$retInfoText'"
+            Check 'dialog retur menyebut retur berhasil dan pengembalian Rp 7.000' ($retInfoText -match 'Retur berhasil dicatat' -and $retInfoText -match 'Rp 7\.000') $retInfoText
+            [void](Close-DialogButton -Hwnd $retInfo.Handle -Kind OK)
+            [void](Wait-WindowGone -Hwnd $retInfo.Handle -TimeoutMs 5000)
+        }
+        [UiNative]::CloseWindow($detailReturn.Handle)
+        [void](Wait-WindowGone -Hwnd $detailReturn.Handle -TimeoutMs 5000)
+    }
+    $termRetRowEl = Find-UiaRegex -Root $termRoot -Pattern ([regex]::Escape($invoiceReturn)) -TimeoutMs 6000
+    $termRetRow = Get-UiaRowText $termRetRowEl
+    Check 'baris transaksi retur tetap tampil Selesai di terminal' (($null -ne $termRetRowEl) -and ($termRetRow -match 'Selesai')) $termRetRow
+    Shot 'terminal-retur-lokal'
+
+    Sync-TerminalNow -Root $termRoot -Label 'setelah retur penjualan'
+    Check 'host buka Riwayat setelah retur' (Select-Nav -MainRoot $hostRoot -Title 'Riwayat') ''
+    Refresh-SalesPage $hostRoot
+    $hostInvRet2 = Find-UiaRegex -Root $hostRoot -Pattern ([regex]::Escape($invoiceReturn)) -TimeoutMs 10000
+    Check 'penjualan kedua tetap tampil di host setelah retur' ($null -ne $hostInvRet2) ''
+    $hostRowRet2 = Get-UiaRowText $hostInvRet2
+    Check 'baris penjualan kedua host tetap Selesai setelah retur' ($hostRowRet2 -match 'Selesai') $hostRowRet2
+    Check 'host buka Produk untuk verifikasi stok setelah void dan retur' (Select-Nav -MainRoot $hostRoot -Title 'Produk') ''
+    Invoke-Button -Root $hostRoot -Name 'Muat Ulang' -TimeoutMs 5000
+    $hostRetProdEl = Find-UiaRegex -Root $hostRoot -Pattern 'Produk LAN QA' -TimeoutMs 8000
+    $hostRetProdRow = Get-UiaRowText $hostRetProdEl
+    Check 'stok host kembali ke 9 setelah void (+1) dan retur (+1) dari dua penjualan' ($hostRetProdRow -match '9 pcs') $hostRetProdRow
+    Shot 'host-stok-setelah-void-retur'
 
     # ---------- Rotasi sertifikat TLS + reset pin ----------
     Check 'host buka menu Sinkronisasi untuk rotasi' (Select-Nav -MainRoot $hostRoot -Title 'Sinkronisasi') ''

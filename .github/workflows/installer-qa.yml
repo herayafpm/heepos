@@ -110,7 +110,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
       id-token: write
       attestations: write
     steps:
@@ -137,3 +137,32 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ env.HEEPOS_RELEASE_INSTALLER }}
+      - name: Publish provenance bundle asset for Scorecard and offline verification
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $version = $tag.TrimStart('v')
+          $dir = Join-Path $env:RUNNER_TEMP 'heepos-release-provenance'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Push-Location $dir
+          try {
+            gh attestation download "$env:HEEPOS_RELEASE_INSTALLER" --repo '${{ github.repository }}' --predicate-type 'https://slsa.dev/provenance/v1'
+            if ($LASTEXITCODE -ne 0) { throw 'Gagal mengunduh attestation provenance installer.' }
+          } finally { Pop-Location }
+          $bundles = @(Get-ChildItem -LiteralPath $dir -Filter '*.jsonl' -File)
+          if ($bundles.Count -ne 1) { throw "Bundle provenance harus tepat satu berkas (ditemukan $($bundles.Count))." }
+          $provenanceName = "provenance-$version.intoto.jsonl"
+          $provenance = Join-Path $dir $provenanceName
+          Move-Item -LiteralPath $bundles[0].FullName -Destination $provenance -Force
+          if ((Get-Item -LiteralPath $provenance).Length -le 0) { throw 'Bundle provenance kosong.' }
+          gh release upload $tag $provenance --repo '${{ github.repository }}' --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengunggah $provenanceName ke rilis $tag." }
+          $assets = @(gh release view $tag --repo '${{ github.repository }}' --json assets --jq '.assets[].name')
+          if ($LASTEXITCODE -ne 0 -or $assets -notcontains $provenanceName) {
+            throw "Aset $provenanceName tidak ditemukan pada rilis $tag."
+          }
+          gh attestation verify "$env:HEEPOS_RELEASE_INSTALLER" --repo '${{ github.repository }}' --bundle $provenance
+          if ($LASTEXITCODE -ne 0) { throw 'Verifikasi bundle provenance offline gagal.' }
+          Write-Host "Aset provenance terbit dan terverifikasi: $provenanceName ($((Get-Item -LiteralPath $provenance).Length) byte)"

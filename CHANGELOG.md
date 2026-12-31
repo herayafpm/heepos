@@ -1,5 +1,13 @@
 # Riwayat Perubahan
 
+## Belum dirilis
+
+- **Pelepasan reservasi gift card eksplisit:** terminal dapat mengirim `gift_card_release` idempoten; checkout yang gagal setelah reservasi berhasil melepaskan saldo di host secara otomatis (fallback kedaluwarsa 15 menit tetap ada).
+- **Fuzzing/property tests:** FsCheck ditambahkan untuk parser QRIS TLV, nominal uang, token bantuan, dan kunci backup terenkripsi; fuzz test menemukan dan memperbaiki bug panjang TLV negatif di `QrisService`.
+- **Provenance untuk Scorecard:** workflow tag menerbitkan bundle `provenance-<versi>.intoto.jsonl` dari attestation GitHub, diverifikasi offline dengan `gh attestation verify --bundle`, dan aset provenance v1.21.0 di-backfill dari attestation yang sudah ada.
+- **QA UI tambahan:** aplikasi diuji restore dari kunci terenkripsi lintas data folder (prompt kata sandi salah ditolak, benar berhasil); LAN UI diuji penjualan terminal tersinkron, void, dan retur parsial tampil di host.
+- **Tindak lanjut Scorecard:** migrasi ruleset tidak dilakukan karena Scorecard v5.7.0 belum membaca ruleset dan branch protection klasik `main` tetap aktif/diverifikasi; temuan serta bukti diperbarui di `docs/PROVENANCE.md`.
+
 ## [1.21.0] - 30 Desember 2026
 
 - **Reservasi saldo gift card online:** di mode Terminal pembayaran gift card meminta host menahan saldo (`gift_card_reserve`, idempoten per ReservationId, kedaluwarsa otomatis 15 menit); penjualan tersinkron mengonsumsi reservasi tanpa memotong saldo dua kali. Guard `sync.gift_card_require_online` tetap aktif default; mode offline dapat diizinkan secara sadar dengan risiko terdokumentasi.
